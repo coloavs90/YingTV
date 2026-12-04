@@ -67,10 +67,6 @@
     el('stop', { offset: '0.5', 'stop-color': '#b9708a', 'stop-opacity': '0.07' }, glow);
     el('stop', { offset: '1', 'stop-color': '#b9708a', 'stop-opacity': '0' }, glow);
 
-    var moonGlow = el('radialGradient', { id: 'moonGlow' }, defs);
-    el('stop', { offset: '0', 'stop-color': '#dfe9ff', 'stop-opacity': '0.25' }, moonGlow);
-    el('stop', { offset: '1', 'stop-color': '#dfe9ff', 'stop-opacity': '0' }, moonGlow);
-
     var mist = el('linearGradient', { id: 'mist', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
     el('stop', { offset: '0', 'stop-color': '#8ea3c4', 'stop-opacity': '0' }, mist);
     el('stop', { offset: '0.5', 'stop-color': '#8ea3c4', 'stop-opacity': '0.09' }, mist);
@@ -89,13 +85,6 @@
         opacity: (0.15 + rand() * 0.6 * (1 - sy / 600)).toFixed(2)
       }, stars);
     }
-
-    // Moon, placed in the gap between the clock and the weather cards.
-    el('circle', { cx: 700, cy: 150, r: 150, fill: 'url(#moonGlow)' }, svg);
-    var mask = el('mask', { id: 'moonMask' }, defs);
-    el('rect', { x: 600, y: 50, width: 200, height: 200, fill: '#fff' }, mask);
-    el('circle', { cx: 716, cy: 140, r: 31, fill: '#000' }, mask);
-    el('circle', { cx: 700, cy: 150, r: 34, fill: '#e9eef8', opacity: 0.85, mask: 'url(#moonMask)' }, svg);
 
     // Mountain ranges, far to near.
     var layers = [

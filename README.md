@@ -23,7 +23,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 
 | | |
 |---|---|
-| 🏔️ **Mountain scenery** | Five layered ridgelines, stars and a crescent moon, drawn as SVG when the app starts. No photos, nothing downloaded. |
+| 🏔️ **Mountain scenery** | Five layered ridgelines under a starry sky, drawn as SVG when the app starts. No photos, nothing downloaded. |
 | 🕒 **Clock & date** | Large and easy to read across the room. |
 | ⛅ **Weather for 3 places** | Current temperature, conditions icon, and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key). Refreshes every 30 minutes and keeps showing the last good data when offline. |
 | ▶️ **App tiles** | YouTube, YouTube TV and Jellyfin. It tries known app IDs first, then falls back to finding the app by name, so it adapts to your TV. |
