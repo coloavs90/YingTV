@@ -107,7 +107,6 @@ If you already made a certificate, delete the `YingTV` profile in Certificate Ma
 ## Using YingTV
 
 - **Arrow buttons** move between tiles. **OK** opens the highlighted tile.
-- **HDMI tiles** show that input full-screen inside YingTV. Press **Back** to return to the launcher.
 - **Back** never closes YingTV or does anything surprising. On the launcher, it just moves the highlight back to YouTube.
 - Weather updates every 30 minutes. If the internet is down, you'll see the last weather it got, with a note saying when.
 
@@ -119,7 +118,6 @@ If you already made a certificate, delete the `YingTV` profile in Certificate Ma
 |---|---|
 | "Could not reach the TV" | Make sure the TV is on, Developer Mode is still on (Part 3), and the IP address hasn't changed. |
 | Install fails with a **certificate** or **signature** error | Repeat Part 4. Make sure the TV was connected *before* you made the certificate. |
-| Install fails with a **privilege** error | Open `app/config.xml` in TextEdit, delete the line containing `tv.window`, save, and run Part 5 again. The HDMI tiles will then show a message instead of switching. |
 | A tile says the app "isn't installed" | Make sure the app is installed from the Samsung app store. To see what YingTV can find, highlight a tile in the top row and press **Up 5 times quickly**. This shows every installed app and its ID. |
 | YingTV disappears or stops opening later | This can happen after a TV reset or software update. Repeat Parts 3–5. |
 | The TV's IP address keeps changing | In your router's settings, "reserve" an IP address for the TV. This step is optional. |

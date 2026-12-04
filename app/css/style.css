@@ -103,7 +103,7 @@ header {
 .wx.empty .temp { color: #6b788a; }
 
 /* ---------- Rows & tiles ---------- */
-main { margin-top: 58px; }
+main { margin-top: 150px; }
 
 .row-label {
   font-size: 22px;
@@ -115,7 +115,6 @@ main { margin-top: 58px; }
 }
 .row { display: -webkit-flex; display: flex; }
 .row .tile + .tile { margin-left: 40px; }
-.row.apps { margin-bottom: 52px; }
 
 .tile {
   position: relative;
@@ -152,44 +151,15 @@ main { margin-top: 58px; }
 .tile.pressed { -webkit-transform: scale(1.02); transform: scale(1.02); }
 
 .tile.app {
-  height: 270px;
+  height: 340px;
   display: -webkit-flex; display: flex;
   -webkit-flex-direction: column; flex-direction: column;
   -webkit-align-items: center; align-items: center;
   -webkit-justify-content: center; justify-content: center;
 }
-.tile.app .icon svg { height: 104px; width: 150px; display: block; }
-.tile.app .label { margin-top: 26px; }
-.tile .label { font-size: 36px; font-weight: 400; }
-
-.tile.input {
-  height: 150px;
-  display: -webkit-flex; display: flex;
-  -webkit-align-items: center; align-items: center;
-  padding: 0 36px;
-  text-align: left;
-}
-.tile.input .label { font-size: 34px; margin-left: 26px; }
-.tile.input .status { margin-left: auto; font-size: 20px; color: #6b788a; }
-.tile.input .status.on { color: #8fe3b0; }
-.port {
-  -webkit-flex: none; flex: none;
-  width: 64px;
-  height: 30px;
-  border: 4px solid #95a3b6;
-  border-radius: 4px 4px 12px 12px;
-  position: relative;
-}
-.port:after {
-  content: "";
-  position: absolute;
-  left: 9px; right: 9px; top: 7px;
-  height: 5px;
-  background: #95a3b6;
-  border-radius: 2px;
-}
-.tile.focused .port { border-color: #d8ecff; }
-.tile.focused .port:after { background: #d8ecff; }
+.tile.app .icon svg { height: 124px; width: 180px; display: block; }
+.tile.app .label { margin-top: 30px; }
+.tile .label { font-size: 40px; font-weight: 400; }
 
 /* ---------- Overlays ---------- */
 .toast {
@@ -222,40 +192,6 @@ main { margin-top: 58px; }
 }
 .preview .preview-badge { display: block; }
 
-/* HDMI mode: page goes transparent so the TV window shows through. */
-html.hdmi, html.hdmi body, html.hdmi #stage { background: transparent !important; }
-html.hdmi #ui, html.hdmi #scenery, html.hdmi .preview-badge { opacity: 0; visibility: hidden; }
-
-.hdmi-hint {
-  position: absolute;
-  top: 48px;
-  right: 56px;
-  padding: 16px 28px;
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.7);
-  font-size: 26px;
-  opacity: 0;
-  -webkit-transition: opacity 400ms ease;
-  transition: opacity 400ms ease;
-  pointer-events: none;
-}
-.hdmi-hint.show { opacity: 1; }
-
-.hdmi-sim {
-  position: absolute;
-  left: 0; top: 0; right: 0; bottom: 0;
-  display: none;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: center; justify-content: center;
-  background: #444;
-  background: repeating-linear-gradient(90deg, #333 0, #333 240px, #555 240px, #555 480px);
-  font-size: 96px;
-  font-weight: 200;
-  text-align: center;
-}
-.hdmi-sim small { display: block; font-size: 30px; color: #ddd; margin-top: 12px; }
-html.hdmi.preview .hdmi-sim { display: -webkit-flex; display: flex; }
-
 .diag {
   position: absolute;
   left: 160px; top: 80px; right: 160px; bottom: 80px;
@@ -272,6 +208,5 @@ html.hdmi.preview .hdmi-sim { display: -webkit-flex; display: flex; }
 .diag p { margin-top: 16px; font-size: 22px; color: #6b788a; }
 
 /* Overlays sit above the focused tile (which is raised to z-index 2). */
-.hdmi-sim { z-index: 5; }
-.toast, .hdmi-hint { z-index: 20; }
+.toast { z-index: 20; }
 .diag { z-index: 30; }

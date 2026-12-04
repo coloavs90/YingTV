@@ -5,7 +5,7 @@
   var L = window.YingLauncher;
   var root = document.documentElement;
   var rows, pos = { r: 0, c: 0 };
-  var toastTimer, hintTimer, upPresses = [];
+  var toastTimer, upPresses = [];
   var diagOpen = false;
 
   /* ---------- Layout: fixed 1920x1080 canvas, scaled to fit the window ---------- */
@@ -66,21 +66,6 @@
     el.classList.add('pressed');
     setTimeout(function () { el.classList.remove('pressed'); }, 150);
     if (el.dataset.action === 'app') L.launchApp(el.dataset.app);
-    else if (el.dataset.action === 'hdmi') L.openHdmi(parseInt(el.dataset.hdmi, 10));
-  }
-
-  function onHdmiChange(n) {
-    root.classList.toggle('hdmi', !!n);
-    var hint = document.getElementById('hdmi-hint');
-    clearTimeout(hintTimer);
-    if (n) {
-      document.getElementById('hdmi-sim-n').textContent = n;
-      hint.textContent = 'HDMI ' + n + ' · Press Back to return to YingTV';
-      hint.classList.add('show');
-      hintTimer = setTimeout(function () { hint.classList.remove('show'); }, 4000);
-    } else {
-      hint.classList.remove('show');
-    }
   }
 
   function openDiag() {
@@ -106,7 +91,6 @@
 
     // Back never exits the app: it only closes whatever is on top, or returns focus home.
     if (diagOpen) { if (isBack(code)) closeDiag(); return; }
-    if (L.hdmiActive()) { if (isBack(code)) L.closeHdmi(); return; }
     if (isBack(code)) { setFocus(0, 0); return; }
 
     switch (code) {
@@ -134,7 +118,7 @@
     window.YingScenery.draw(document.getElementById('scenery'));
     tick();
     window.YingWeather.init();
-    L.init({ toast: toast, onHdmiChange: onHdmiChange });
+    L.init({ toast: toast });
 
     rows = Array.prototype.map.call(document.querySelectorAll('.row'), function (r) {
       return Array.prototype.slice.call(r.querySelectorAll('.tile'));
@@ -152,10 +136,8 @@
     });
 
     // Coming back from another app: refresh stale weather and the app list.
-    // Leaving while showing HDMI: release the TV window so we start clean next time.
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { L.closeHdmi(); }
-      else { window.YingWeather.refreshIfStale(); L.rescan(); }
+      if (!document.hidden) { window.YingWeather.refreshIfStale(); L.rescan(); }
     });
   }
 

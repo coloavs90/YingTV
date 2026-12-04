@@ -1,4 +1,4 @@
-/* Launching apps and switching HDMI inputs on a Samsung Tizen TV.
+/* Launching apps on a Samsung Tizen TV.
    In a regular browser (preview mode) everything is simulated. */
 (function () {
   'use strict';
@@ -26,8 +26,7 @@
 
   var installed = null;   // [{id, name}] from getAppsInfo, or null if unavailable
   var resolved = {};      // key -> app id we found installed
-  var hdmiActive = 0;
-  var hooks = { toast: function () {}, onHdmiChange: function () {} };
+  var hooks = { toast: function () {} };
 
   function scanApps(done) {
     if (!IS_TV) { done && done(); return; }
@@ -74,59 +73,6 @@
     })(0);
   }
 
-  /* ---------- HDMI ---------- */
-
-  function getSources(cb) {
-    try {
-      tizen.systeminfo.getPropertyValue('VIDEOSOURCE', function (vs) {
-        cb((vs.connected || []).map(function (s) { s._on = true; return s; })
-          .concat((vs.disconnected || []).map(function (s) { s._on = false; return s; })));
-      }, function () { cb(null); });
-    } catch (e) { cb(null); }
-  }
-
-  function openHdmi(n) {
-    if (!IS_TV) { setHdmi(n); return; }
-    if (!tizen.tvwindow) { hooks.toast('This TV does not allow apps to switch inputs. Use the Source button.'); return; }
-    getSources(function (list) {
-      var src = list && list.filter(function (s) { return s.type === 'HDMI' && s.number === n; })[0];
-      if (!src) { hooks.toast('HDMI ' + n + ' was not found on this TV.'); return; }
-      var fail = function (e) { hooks.toast('Could not switch to HDMI ' + n + (e && e.message ? ' (' + e.message + ')' : '')); };
-      try {
-        tizen.tvwindow.setSource(src, function () {
-          tizen.tvwindow.show(function () { setHdmi(n); }, fail, ['0', '0', '100%', '100%'], 'MAIN');
-        }, fail, 'MAIN');
-      } catch (e) { fail(e); }
-    });
-  }
-
-  function closeHdmi() {
-    if (!hdmiActive) return;
-    if (IS_TV && tizen.tvwindow) {
-      try { tizen.tvwindow.hide(function () {}, function () {}, 'MAIN'); } catch (e) { /* ignore */ }
-    }
-    setHdmi(0);
-  }
-
-  function setHdmi(n) {
-    hdmiActive = n;
-    hooks.onHdmiChange(n);
-  }
-
-  function refreshHdmiStatus() {
-    if (!IS_TV) return;
-    getSources(function (list) {
-      if (!list) return;
-      for (var n = 1; n <= 4; n++) {
-        var el = document.querySelector('[data-status="' + n + '"]');
-        if (!el) continue;
-        var s = list.filter(function (x) { return x.type === 'HDMI' && x.number === n; })[0];
-        el.textContent = s ? (s._on ? 'Connected' : '') : '';
-        el.className = 'status' + (s && s._on ? ' on' : '');
-      }
-    });
-  }
-
   function diagnostics(cb) {
     var out = ['Mode: ' + (IS_TV ? 'TV' : 'browser preview'), ''];
     Object.keys(APPS).forEach(function (k) {
@@ -136,16 +82,10 @@
     if (!IS_TV) return cb(out.join('\n'));
     try { out.push('Tizen version: ' + tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version')); } catch (e) { /* ignore */ }
     try { out.push('Screen: ' + tizen.systeminfo.getCapability('http://tizen.org/feature/screen.width') + '×' + tizen.systeminfo.getCapability('http://tizen.org/feature/screen.height')); } catch (e) { /* ignore */ }
-    getSources(function (list) {
-      out.push('', 'Video sources: ' + (list ? list.map(function (s) {
-        return s.type + ' ' + s.number + (s._on ? ' (connected)' : '');
-      }).join(', ') : 'unavailable'));
-      out.push('TV window API: ' + (tizen.tvwindow ? 'available' : 'not available'));
-      out.push('', 'Installed apps (name — id):');
-      (installed || []).slice().sort(function (a, b) { return a.name.localeCompare(b.name); })
-        .forEach(function (a) { out.push('  ' + a.name + ' — ' + a.id); });
-      cb(out.join('\n'));
-    });
+    out.push('', 'Installed apps (name — id):');
+    (installed || []).slice().sort(function (a, b) { return a.name.localeCompare(b.name); })
+      .forEach(function (a) { out.push('  ' + a.name + ' — ' + a.id); });
+    cb(out.join('\n'));
   }
 
   window.YingLauncher = {
@@ -153,13 +93,9 @@
     init: function (h) {
       hooks = h;
       scanApps();
-      refreshHdmiStatus();
     },
-    rescan: function () { scanApps(); refreshHdmiStatus(); },
+    rescan: function () { scanApps(); },
     launchApp: launchApp,
-    openHdmi: openHdmi,
-    closeHdmi: closeHdmi,
-    hdmiActive: function () { return hdmiActive; },
     diagnostics: diagnostics
   };
 })();
