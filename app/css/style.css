@@ -1,0 +1,260 @@
+:root {
+  --bg: #0a0f17;
+  --text: #eef2f7;
+  --muted: #95a3b6;
+  --faint: #6b788a;
+  --card: rgba(16, 24, 36, 0.5);
+  --card-focus: rgba(30, 44, 64, 0.86);
+  --edge: rgba(255, 255, 255, 0.08);
+  --focus: #d8ecff;
+  --glow: rgba(140, 200, 255, 0.55);
+  --warm: #f4c27a;
+  --cool: #8fc3ff;
+  --pad-x: 120px;
+  --font: "SamsungOne", "Samsung Sans", "Tizen Sans", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+}
+
+#stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  transform-origin: 0 0;
+  background: var(--bg);
+}
+
+#scenery { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+
+#ui {
+  position: absolute;
+  inset: 0;
+  padding: 72px var(--pad-x) 0;
+  transition: opacity 260ms ease;
+}
+
+/* ---------- Header: clock + weather ---------- */
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  height: 250px;
+}
+
+.clock { padding-top: 4px; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.5); }
+.time { display: flex; align-items: baseline; }
+#time {
+  font-size: 140px;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -3px;
+  font-variant-numeric: tabular-nums;
+}
+#ampm { font-size: 40px; font-weight: 300; color: var(--muted); margin-left: 16px; }
+.date { margin-top: 14px; font-size: 34px; font-weight: 300; color: var(--muted); }
+
+.weather { display: flex; flex-direction: column; align-items: flex-end; }
+.weather-cards { display: flex; gap: 24px; }
+.weather-status { margin-top: 14px; font-size: 20px; color: var(--faint); min-height: 24px; }
+.weather-status.offline { color: var(--warm); }
+
+.wx {
+  width: 300px;
+  height: 196px;
+  padding: 22px 26px;
+  border-radius: 22px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr auto;
+}
+.wx .city { grid-column: 1 / 3; font-size: 24px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx .temp { font-size: 72px; font-weight: 300; line-height: 1; align-self: center; letter-spacing: -1px; }
+.wx .temp sup { font-size: 32px; vertical-align: top; position: relative; top: 8px; margin-left: 2px; color: var(--muted); }
+.wx .ico { width: 80px; height: 80px; align-self: center; }
+.wx .meta { grid-column: 1 / 3; display: flex; justify-content: space-between; font-size: 22px; color: var(--muted); white-space: nowrap; }
+.wx .meta .cond { overflow: hidden; text-overflow: ellipsis; margin-right: 12px; }
+.wx .hi { color: var(--warm); }
+.wx .lo { color: var(--cool); }
+.wx .sep { color: var(--faint); margin: 0 6px; }
+.wx.empty .temp { color: var(--faint); }
+
+/* ---------- Rows & tiles ---------- */
+main { margin-top: 58px; }
+
+.row-label {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 20px 4px;
+}
+.row { display: flex; gap: 40px; }
+.row.apps { margin-bottom: 52px; }
+
+.tile {
+  position: relative;
+  flex: 1 1 0;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 26px;
+  background: var(--card);
+  outline: none;
+  cursor: pointer;
+  transform: scale(1);
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
+  will-change: transform;
+}
+/* Glow layer: only opacity animates, which is cheap on TV hardware. */
+.tile::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 28px;
+  border: 3px solid var(--focus);
+  box-shadow: 0 0 36px 6px var(--glow), 0 18px 50px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 180ms ease;
+  pointer-events: none;
+}
+.tile.focused { transform: scale(1.06); background-color: var(--card-focus); z-index: 2; }
+.tile.focused::after { opacity: 1; }
+.tile.pressed { transform: scale(1.02); }
+
+.tile.app {
+  height: 270px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+}
+.tile.app .icon svg { height: 104px; width: auto; display: block; }
+.tile .label { font-size: 36px; font-weight: 400; }
+
+.tile.input {
+  height: 150px;
+  display: flex;
+  align-items: center;
+  padding: 0 36px;
+  gap: 26px;
+  text-align: left;
+}
+.tile.input .label { font-size: 34px; }
+.tile.input .status {
+  margin-left: auto;
+  font-size: 20px;
+  color: var(--faint);
+}
+.tile.input .status.on { color: #8fe3b0; }
+.port {
+  flex: none;
+  width: 64px;
+  height: 30px;
+  border: 4px solid var(--muted);
+  border-radius: 4px 4px 12px 12px;
+  position: relative;
+}
+.port::after {
+  content: "";
+  position: absolute;
+  left: 9px; right: 9px; top: 7px;
+  height: 5px;
+  background: var(--muted);
+  border-radius: 2px;
+}
+.tile.focused .port { border-color: var(--focus); }
+.tile.focused .port::after { background: var(--focus); }
+
+/* ---------- Overlays ---------- */
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translate(-50%, 20px);
+  padding: 20px 36px;
+  border-radius: 18px;
+  background: rgba(10, 16, 26, 0.94);
+  border: 1px solid var(--edge);
+  font-size: 28px;
+  opacity: 0;
+  transition: opacity 200ms ease, transform 200ms ease;
+  pointer-events: none;
+  max-width: 1400px;
+  text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.preview-badge {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  font-size: 18px;
+  color: var(--faint);
+  display: none;
+}
+.preview .preview-badge { display: block; }
+
+/* HDMI mode: page goes transparent so the TV window shows through. */
+html.hdmi, html.hdmi body, html.hdmi #stage { background: transparent !important; }
+html.hdmi #ui, html.hdmi #scenery, html.hdmi .preview-badge { opacity: 0; visibility: hidden; }
+
+.hdmi-hint {
+  position: absolute;
+  top: 48px;
+  right: 56px;
+  padding: 16px 28px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.7);
+  font-size: 26px;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  pointer-events: none;
+}
+.hdmi-hint.show { opacity: 1; }
+
+.hdmi-sim {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: repeating-linear-gradient(90deg, #333 0 240px, #555 240px 480px);
+  font-size: 96px;
+  font-weight: 200;
+  text-align: center;
+}
+.hdmi-sim small { display: block; font-size: 30px; color: #ddd; margin-top: 12px; }
+html.hdmi.preview .hdmi-sim { display: flex; }
+
+.diag {
+  position: absolute;
+  inset: 80px 160px;
+  padding: 40px 48px;
+  border-radius: 24px;
+  background: rgba(6, 10, 16, 0.96);
+  border: 1px solid var(--edge);
+  display: none;
+  flex-direction: column;
+}
+.diag.show { display: flex; }
+.diag h3 { font-size: 34px; font-weight: 400; margin-bottom: 20px; }
+.diag pre { flex: 1; overflow: hidden; font-size: 20px; line-height: 1.45; color: var(--muted); white-space: pre-wrap; font-family: Menlo, Consolas, monospace; }
+.diag p { margin-top: 16px; font-size: 22px; color: var(--faint); }

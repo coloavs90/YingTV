@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, initial-scale=1">
+  <!-- No third-party scripts, fonts, images or analytics. The only network call is weather. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; connect-src https://api.open-meteo.com; font-src 'self' file: data:">
+  <title>YingTV</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="stage">
+    <svg id="scenery" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+
+    <div id="ui">
+      <header>
+        <div class="clock">
+          <div class="time"><span id="time">--:--</span><span id="ampm"></span></div>
+          <div id="date" class="date"></div>
+        </div>
+        <section class="weather">
+          <div id="weather-cards" class="weather-cards"></div>
+          <div id="weather-status" class="weather-status"></div>
+        </section>
+      </header>
+
+      <main>
+        <h2 class="row-label">Watch</h2>
+        <div class="row apps">
+          <button class="tile app" data-action="app" data-app="youtube">
+            <span class="icon"><svg viewBox="0 0 120 84"><rect x="0" y="0" width="120" height="84" rx="22" fill="#ff1f3d"/><path d="M48 24 L82 42 L48 60 Z" fill="#fff"/></svg></span>
+            <span class="label">YouTube</span>
+          </button>
+          <button class="tile app" data-action="app" data-app="youtubetv">
+            <span class="icon"><svg viewBox="0 0 120 96"><rect x="4" y="4" width="112" height="70" rx="14" fill="none" stroke="#ff1f3d" stroke-width="8"/><path d="M50 24 L76 39 L50 54 Z" fill="#ff1f3d"/><path d="M40 90 H80" stroke="#ff1f3d" stroke-width="8" stroke-linecap="round"/></svg></span>
+            <span class="label">YouTube TV</span>
+          </button>
+          <button class="tile app" data-action="app" data-app="jellyfin">
+            <span class="icon"><svg viewBox="0 0 120 104"><defs><linearGradient id="jf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aa5cc3"/><stop offset="1" stop-color="#00a4dc"/></linearGradient></defs><path d="M60 4 C66 4 70 8 74 15 L114 86 C118 94 114 100 104 100 H16 C6 100 2 94 6 86 L46 15 C50 8 54 4 60 4 Z" fill="url(#jf)"/><path d="M60 42 C63 42 64 44 66 47 L80 73 C82 77 80 79 76 79 H44 C40 79 38 77 40 73 L54 47 C56 44 57 42 60 42 Z" fill="#0d1420"/></svg></span>
+            <span class="label">Jellyfin</span>
+          </button>
+        </div>
+
+        <h2 class="row-label">Inputs</h2>
+        <div class="row inputs">
+          <button class="tile input" data-action="hdmi" data-hdmi="1"><span class="port"></span><span class="label">HDMI 1</span><span class="status" data-status="1"></span></button>
+          <button class="tile input" data-action="hdmi" data-hdmi="2"><span class="port"></span><span class="label">HDMI 2</span><span class="status" data-status="2"></span></button>
+          <button class="tile input" data-action="hdmi" data-hdmi="3"><span class="port"></span><span class="label">HDMI 3</span><span class="status" data-status="3"></span></button>
+          <button class="tile input" data-action="hdmi" data-hdmi="4"><span class="port"></span><span class="label">HDMI 4</span><span class="status" data-status="4"></span></button>
+        </div>
+      </main>
+    </div>
+
+    <div id="hdmi-sim" class="hdmi-sim"><div>HDMI <span id="hdmi-sim-n"></span><small>Simulated input (browser preview)</small></div></div>
+    <div id="hdmi-hint" class="hdmi-hint"></div>
+    <div id="toast" class="toast"></div>
+    <div id="diag" class="diag"><h3>Diagnostics</h3><pre id="diag-body"></pre><p>Press Back to close</p></div>
+    <div id="preview-badge" class="preview-badge">Browser preview · Arrow keys to move · Enter to open · Esc / Backspace = Back</div>
+  </div>
+
+  <script src="js/scenery.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/launcher.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
