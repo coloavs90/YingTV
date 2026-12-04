@@ -1,12 +1,10 @@
 (function () {
   'use strict';
 
-  var KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: 10009, ESC: 27, BACKSPACE: 8 };
-  var L = window.YingLauncher;
+  var S = window.YingSettings, N = window.YingNav, L = window.YingLauncher, h = N.h;
   var root = document.documentElement;
-  var rows, pos = { r: 0, c: 0 };
-  var toastTimer, upPresses = [];
-  var diagOpen = false;
+  var homeScope, upPresses = [];
+  var AMBIENT_DRIFT_MS = 3 * 60 * 1000;   // move the ambient clock now and then (screen burn-in)
 
   /* ---------- Layout: fixed 1920x1080 canvas, scaled to fit the window ---------- */
   function fit() {
@@ -18,126 +16,183 @@
     stage.style.webkitTransform = stage.style.transform = 'scale(' + s + ')';
   }
 
-  /* ---------- Clock ---------- */
+  /* ---------- Clock (and the sky, once a minute) ---------- */
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  function tick() {
-    var d = new Date(), h = d.getHours(), m = d.getMinutes();
-    document.getElementById('time').textContent = ((h % 12) || 12) + ':' + (m < 10 ? '0' : '') + m;
-    document.getElementById('ampm').textContent = h < 12 ? 'AM' : 'PM';
+  var lastMinute = -1;
+
+  function renderClock() {
+    var d = new Date(), p = S.clockParts(d.getHours(), d.getMinutes());
+    document.getElementById('time').textContent = p.main;
+    document.getElementById('ampm').textContent = p.suffix;
     document.getElementById('date').textContent = DAYS[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+    return d;
+  }
+
+  function updateSky() {
+    window.YingScenery.setMode(S.get().sky);
+    window.YingScenery.update(window.YingWeather.sun());
+  }
+
+  function tick() {
+    var d = renderClock();
+    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); updateSky(); }
     setTimeout(tick, 1000 - d.getMilliseconds() + 20);
   }
 
-  /* ---------- Toast ---------- */
-  function toast(msg) {
-    var t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3500);
-  }
+  /* ---------- App tiles ---------- */
+  var appsRow, appsOffset = 0;
 
-  /* ---------- Focus & navigation ---------- */
-  function setFocus(r, c) {
-    r = Math.max(0, Math.min(rows.length - 1, r));
-    c = Math.max(0, Math.min(rows[r].length - 1, c));
-    var prev = rows[pos.r][pos.c];
-    if (prev) prev.classList.remove('focused');
-    pos = { r: r, c: c };
-    rows[r][c].classList.add('focused');
-  }
-
-  function centerX(el) { var b = el.getBoundingClientRect(); return b.left + b.width / 2; }
-
-  function moveVertical(dir) {
-    var target = pos.r + dir;
-    if (target < 0 || target >= rows.length) return false;
-    var x = centerX(rows[pos.r][pos.c]), best = 0, bestD = Infinity;
-    rows[target].forEach(function (el, i) {
-      var d = Math.abs(centerX(el) - x);
-      if (d < bestD) { bestD = d; best = i; }
+  function renderTiles() {
+    var tiles = S.get().tiles, shown = 0;
+    appsRow.innerHTML = '';
+    tiles.forEach(function (t) {
+      var info = L.tileInfo(t);
+      if (!info) return;
+      shown++;
+      appsRow.appendChild(h('button', {
+        class: 'tile app nav-item', 'data-nav-id': 'tile:' + info.key,
+        onselect: function () { L.launchTile(t); }
+      }, [L.iconEl(info), h('span', { class: 'label', text: info.name })]));
     });
-    setFocus(target, best);
-    return true;
-  }
-
-  function activate(el) {
-    el.classList.add('pressed');
-    setTimeout(function () { el.classList.remove('pressed'); }, 150);
-    if (el.dataset.action === 'app') L.launchApp(el.dataset.app);
-  }
-
-  function openDiag() {
-    diagOpen = true;
-    L.diagnostics(function (text) {
-      document.getElementById('diag-body').textContent = text;
-      document.getElementById('diag').classList.add('show');
-    });
-  }
-  function closeDiag() {
-    diagOpen = false;
-    document.getElementById('diag').classList.remove('show');
-  }
-
-  function isBack(code) {
-    return code === KEY.BACK || (!L.IS_TV && (code === KEY.ESC || code === KEY.BACKSPACE));
-  }
-
-  function onKey(e) {
-    var code = e.keyCode;
-    var handled = [KEY.LEFT, KEY.UP, KEY.RIGHT, KEY.DOWN, KEY.ENTER].indexOf(code) >= 0 || isBack(code);
-    if (handled) e.preventDefault();
-
-    // Back never exits the app: it only closes whatever is on top, or returns focus home.
-    if (diagOpen) { if (isBack(code)) closeDiag(); return; }
-    if (isBack(code)) { setFocus(0, 0); return; }
-
-    switch (code) {
-      case KEY.LEFT: setFocus(pos.r, pos.c - 1); break;
-      case KEY.RIGHT: setFocus(pos.r, pos.c + 1); break;
-      case KEY.DOWN: moveVertical(1); break;
-      case KEY.UP:
-        if (!moveVertical(-1)) {
-          // Hidden diagnostics: press Up 5 times quickly from the top row.
-          var now = Date.now();
-          upPresses = upPresses.filter(function (t) { return now - t < 2500; });
-          upPresses.push(now);
-          if (upPresses.length >= 5) { upPresses = []; openDiag(); }
-        }
-        break;
-      case KEY.ENTER: activate(rows[pos.r][pos.c]); break;
+    if (!shown) {
+      appsRow.appendChild(h('button', {
+        class: 'tile app add nav-item', 'data-nav-id': 'tile:add',
+        onselect: function () { window.YingSettingsUI.openAppPicker(); }
+      }, [h('span', { class: 'icon plus', text: '+' }), h('span', { class: 'label', text: 'Add an app' })]));
     }
+    // Up to 5 tiles share the row; more than that keep a fixed width and the row scrolls.
+    appsRow.className = 'row apps nav-row' + (shown > 5 ? ' scrolling' : '');
+    appsOffset = 0;
+    scrollApps(null);
   }
 
+  // Slides the app row so the focused tile is fully visible.
+  function scrollApps(el) {
+    var view = appsRow.parentNode.clientWidth - 120;   // the viewport has 60px padding each side
+    if (el && el.parentNode === appsRow) {
+      var left = el.offsetLeft, right = left + el.offsetWidth;
+      if (left + appsOffset < 0) appsOffset = -left;
+      else if (right + appsOffset > view) appsOffset = view - right;
+    }
+    if (!appsRow.classList.contains('scrolling')) appsOffset = 0;
+    appsRow.style.webkitTransform = appsRow.style.transform = appsOffset ? 'translateX(' + appsOffset + 'px)' : '';
+  }
+
+  function firstTile() { return appsRow.querySelector('.nav-item'); }
+
+  /* ---------- Diagnostics (press Up 5 times quickly on the top row) ---------- */
+  function openDiag() {
+    L.diagnostics(S.get().tiles, function (text) {
+      var ov = h('div', { class: 'overlay' }, h('div', { class: 'panel diag' }, [
+        h('h3', { text: 'Diagnostics' }), h('pre', { text: text }), h('p', { text: 'Press Back to close' })
+      ]));
+      N.openOverlay(ov, {});
+    });
+  }
+
+  function onEdge(dir) {
+    if (dir !== 'up') return;
+    var now = Date.now();
+    upPresses = upPresses.filter(function (t) { return now - t < 2500; });
+    upPresses.push(now);
+    if (upPresses.length >= 5) { upPresses = []; openDiag(); }
+  }
+
+  /* ---------- Ambient mode ---------- */
+  var idleTimer = null, driftTimer = null, ambient = false;
+
+  function resetIdle() {
+    clearTimeout(idleTimer);
+    var m = S.get().idleMinutes;
+    if (m > 0) idleTimer = setTimeout(enterAmbient, m * 60 * 1000);
+  }
+
+  function enterAmbient() {
+    // Only from the home screen; an open Settings screen stays put.
+    if (N.depth() > 1 || document.hidden) { resetIdle(); return; }
+    ambient = true;
+    root.classList.add('ambient');
+    drift();
+  }
+
+  // Centers the clock, nudged to a new spot every few minutes so nothing sits still for hours.
+  function drift() {
+    var clock = document.querySelector('.clock'), scale = 1.25;
+    var w = clock.offsetWidth * scale, hgt = clock.offsetHeight * scale;
+    var x = (1920 - w) / 2 - 120 + (Math.random() - 0.5) * 240;
+    var y = (1080 - hgt) / 2 - 150 + (Math.random() - 0.5) * 160;
+    clock.style.webkitTransform = clock.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) scale(' + scale + ')';
+    clearTimeout(driftTimer);
+    driftTimer = setTimeout(drift, AMBIENT_DRIFT_MS);
+  }
+
+  function exitAmbient() {
+    ambient = false;
+    clearTimeout(driftTimer);
+    root.classList.remove('ambient');
+    var clock = document.querySelector('.clock');
+    clock.style.webkitTransform = clock.style.transform = '';
+  }
+
+  // Any button wakes the screen; that first press only wakes it and does nothing else.
+  function wake() {
+    var was = ambient;
+    if (ambient) exitAmbient();
+    resetIdle();
+    return was;
+  }
+
+  /* ---------- Start ---------- */
   function init() {
     if (!L.IS_TV) root.classList.add('preview');
     fit();
     window.addEventListener('resize', fit);
 
     window.YingScenery.draw(document.getElementById('scenery'));
+    appsRow = document.getElementById('apps-row');
+    renderTiles();
     tick();
-    window.YingWeather.init();
-    L.init({ toast: toast });
 
-    rows = Array.prototype.map.call(document.querySelectorAll('.row'), function (r) {
-      return Array.prototype.slice.call(r.querySelectorAll('.tile'));
+    L.init({ toast: N.toast });
+    homeScope = N.push({
+      el: document.getElementById('ui'),
+      initial: firstTile(),
+      onBack: function () { N.focus(firstTile()); },
+      onEdge: onEdge,
+      onFocus: function (el) {
+        scrollApps(el);
+        root.classList.toggle('wx-focus', el.classList.contains('wx'));
+      }
     });
-    setFocus(0, 0);
+    window.YingWeather.init({
+      onRender: function () { if (homeScope) N.refresh(homeScope); updateSky(); }
+    });
+    document.getElementById('settings-btn').yingSelect = function () { window.YingSettingsUI.open(); };
 
-    document.addEventListener('keydown', onKey);
+    N.onAnyKey(function () { return wake(); });
+    N.init();
+    document.addEventListener('mousemove', function () { if (ambient || idleTimer) wake(); });
+    resetIdle();
 
-    // Mouse support for the browser preview.
-    rows.forEach(function (row, r) {
-      row.forEach(function (el, c) {
-        el.addEventListener('mouseenter', function () { setFocus(r, c); });
-        el.addEventListener('click', function () { setFocus(r, c); activate(el); });
-      });
+    S.onChange(function (now, prev) {
+      if (JSON.stringify(now.tiles) !== JSON.stringify(prev.tiles)) {
+        renderTiles();
+        N.refresh(homeScope);
+      }
+      renderClock();
+      updateSky();
+      resetIdle();
     });
 
     // Coming back from another app: refresh stale weather and the app list.
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) { window.YingWeather.refreshIfStale(); L.rescan(); }
+      if (!document.hidden) {
+        wake();
+        window.YingWeather.refreshIfStale();
+        L.rescan();
+        updateSky();
+      }
     });
   }
 

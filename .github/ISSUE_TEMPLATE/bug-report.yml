@@ -1,0 +1,37 @@
+name: 🐞 Bug report
+description: Something in YingTV doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - On a TV
+        - In the browser preview / live demo
+    validations:
+      required: true
+  - type: input
+    id: tv
+    attributes:
+      label: TV model, year and Tizen version
+      description: If it happened on a TV. The diagnostics screen (Up 5 times on the top row) shows the Tizen version.
+      placeholder: QN65QN85DAFXZA, 2024, Tizen 8.0
+  - type: input
+    id: yingtv
+    attributes:
+      label: YingTV version
+      description: Shown at the bottom of the Settings screen.
+      placeholder: "1.1.0"
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional)
+      render: text

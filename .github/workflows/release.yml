@@ -1,0 +1,58 @@
+# When a release is published, attach an unsigned YingTV package to it.
+# Samsung TVs only install signed apps, so people sign it with their own certificate
+# (see "Install from a release download" in INSTALL.md).
+name: Release package
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of an existing release to attach the package to (for example v1.1.0)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Check that the JavaScript parses
+        run: for f in app/js/*.js; do node --check "$f"; done
+
+      - name: Build the unsigned package
+        run: |
+          # The package version comes from the tag (v1.2.0 -> 1.2.0) when it looks like a version;
+          # otherwise from app/config.xml.
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            VERSION="$(python3 -c "import xml.etree.ElementTree as E; print(E.parse('app/config.xml').getroot().get('version'))")"
+          fi
+          echo "Packaging YingTV $VERSION"
+          mkdir -p dist/pkg
+          cp -R app/. dist/pkg/
+          python3 - "$VERSION" <<'PY'
+          import re, sys
+          p = 'dist/pkg/config.xml'
+          s = open(p, encoding='utf-8').read()
+          s, n = re.subn(r'(<widget\b[^>]*?\sversion=")[^"]*(")', r'\g<1>' + sys.argv[1] + r'\g<2>', s, count=1)
+          assert n == 1, 'version attribute not found in config.xml'
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          NAME="YingTV-$VERSION-unsigned.wgt"
+          (cd dist/pkg && zip -qrX "../$NAME" . -x '.DS_Store' '*/.DS_Store')
+          (cd dist && sha256sum "$NAME" > "$NAME.sha256")
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "dist/$NAME" "dist/$NAME.sha256" --clobber --repo "$GITHUB_REPOSITORY"

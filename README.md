@@ -13,7 +13,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 ![No tracking](https://img.shields.io/badge/tracking-none-2ea44f?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)
 
-<img src="docs/screenshots/home.png" alt="YingTV home screen: a large clock, weather cards for three cities, and large app tiles for YouTube, YouTube TV and Jellyfin over a layered night-time mountain range" width="100%">
+<img src="docs/screenshots/home.png" alt="YingTV home screen in the afternoon: a large clock, weather cards for three cities, large app tiles for YouTube, YouTube TV and Jellyfin, and a Settings button, over layered mountains under a blue daytime sky" width="100%">
 
 </div>
 
@@ -23,23 +23,32 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 
 | | |
 |---|---|
-| 🏔️ **Mountain scenery** | Five layered ridgelines under a starry sky, drawn as SVG when the app starts. No photos, nothing downloaded. |
-| 🕒 **Clock & date** | Large and easy to read across the room. |
-| ⛅ **Weather for 3 places** | Current temperature, conditions icon, and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key). Refreshes every 30 minutes and keeps showing the last good data when offline. |
-| ▶️ **App tiles** | YouTube, YouTube TV and Jellyfin. It tries known app IDs first, then falls back to finding the app by name, so it adapts to your TV. |
+| 🏔️ **Mountain scenery** | Five layered ridgelines drawn as SVG when the app starts. No photos, nothing downloaded. |
+| 🌅 **Sky that follows the day** | Night, dawn, daytime blue and a dusk glow, timed from real sunrise and sunset for your first city. Or keep the starry night sky all the time. |
+| 🕒 **Clock & date** | Large and easy to read across the room. 12‑ or 24‑hour. |
+| ⛅ **Weather for up to 3 places** | Current temperature, conditions and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key), in °F or °C. Refreshes every 30 minutes and keeps showing the last good data when offline. |
+| 📅 **5-day forecast** | Highlight a city and press **OK**: five days of highs, lows, conditions and chance of rain, plus sunrise and sunset. **◀ ▶** switches cities. |
+| ▶️ **Any app as a tile** | YouTube, YouTube TV and Jellyfin to start. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Spotify or anything else. No app IDs needed. |
+| ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
+| 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
-| 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
+| 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc, settings included. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
 | 🩺 **Built-in diagnostics** | Press **Up five times** on the top row to see installed apps, their IDs and the TV's Tizen version. |
-| 🔒 **Private** | No analytics, ads, web fonts or third-party code. The only network request is the weather. |
+| 🔒 **Private** | No analytics, ads, web fonts or third-party code. The only network requests go to Open‑Meteo. |
 
 ## 📸 Screenshots
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/jellyfin.png" alt="Jellyfin tile focused"><br><sub><b>Focus state:</b> the selected tile lifts and glows.</sub></td>
-    <td width="50%"><img src="docs/screenshots/toast.png" alt="A message at the bottom of the screen"><br><sub><b>Friendly messages:</b> e.g. if an app isn't installed.</sub></td>
+    <td width="50%"><img src="docs/screenshots/sky.png" alt="The same home screen at dawn, during the day, at dusk and at night"><br><sub><b>Sky through the day:</b> dawn, day, dusk and night.</sub></td>
+    <td width="50%"><img src="docs/screenshots/forecast.png" alt="5-day forecast for Golden, Colorado"><br><sub><b>5-day forecast:</b> press OK on any weather card.</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings screen with temperature, clock, sky, ambient mode and weather cities"><br><sub><b>Settings:</b> everything is changed with the remote.</sub></td>
+    <td width="50%"><img src="docs/screenshots/add-app.png" alt="The Add an app picker listing apps installed on the TV"><br><sub><b>Add an app:</b> pick from what's installed on the TV.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/ambient.png" alt="Ambient mode: only a large clock and the date over the mountains"><br><sub><b>Ambient mode:</b> just the clock and the landscape.</sub></td>
     <td width="50%"><img src="docs/screenshots/scaled-720p.png" alt="The launcher scaled down to 1280 by 720"><br><sub><b>Any screen size:</b> the 1080p layout scales to fit (shown here at 720p).</sub></td>
   </tr>
 </table>
@@ -62,28 +71,33 @@ YingTV is a standard Tizen web app (`.wgt`). It's written so that TVs back to 20
 | 2015–2016 | 2.3 / 2.4 | WebKit | May install; not targeted |
 
 > [!NOTE]
-> Hardware testing reports are very welcome. If you run it on a TV, please [open an issue](https://github.com/coloavs90/YingTV/issues) with your model and year. The diagnostics screen (**Up × 5**) shows the details.
+> Hardware testing reports are very welcome. If you run it on a TV, please [fill in a TV report](https://github.com/coloavs90/YingTV/issues/new?template=tv-report.yml). It asks for the model, year and Tizen version; the diagnostics screen (**Up × 5**) shows the details.
 
 ## 🚀 Getting started
 
 **Preview it** with no TV needed: open the [live demo](https://coloavs90.github.io/YingTV/app/), or on a Mac, double-click `Preview in Browser.command`.
 
-**Install it on your TV:** follow **[INSTALL.md](INSTALL.md)**. It's written for non-technical people and takes about 30–45 minutes the first time. In short:
+**Install it on your TV:** follow **[INSTALL.md](INSTALL.md)**. It's written for non-technical people and takes about 30–45 minutes the first time. You can build from this source code, or download the ready-made package from the [latest release](https://github.com/coloavs90/YingTV/releases/latest) and sign it with your own certificate. In short:
 
 1. Install **Tizen Studio** with the **TV Extensions** and the **Samsung Certificate Extension**.
 2. On the TV, open **Apps**, type **1 2 3 4 5** and turn on **Developer Mode** with your computer's IP address.
 3. Connect to the TV in **Device Manager** and create a **Samsung certificate** named `YingTV`.
 4. Double-click **`Install on TV.command`** (or run `./build.sh` and `tizen install`).
 5. On the TV, add YingTV to the home row and move it to the front.
+6. In YingTV, open **Settings** (under the app tiles) to pick your cities, units and apps.
 
 ## 🛠️ Make it yours
 
+Most things are in **Settings** on the TV: cities, °F/°C, 12/24‑hour, the sky, ambient mode, and which app tiles appear in what order. Settings are saved on each TV.
+
+To change what a **fresh install** starts with, or to go further:
+
 | To change… | Edit |
 |---|---|
-| Weather cities | `CITIES` at the top of [`app/js/weather.js`](app/js/weather.js) |
-| Apps and their IDs | `APPS` at the top of [`app/js/launcher.js`](app/js/launcher.js), plus the tiles in [`app/index.html`](app/index.html) |
+| Starting cities, units, tiles | `DEFAULTS` at the top of [`app/js/settings.js`](app/js/settings.js) |
+| Built-in tiles (drawn icons, known app IDs) | `APPS` at the top of [`app/js/launcher.js`](app/js/launcher.js) |
 | Colors and sizes | [`app/css/style.css`](app/css/style.css) (the palette is listed at the top) |
-| The landscape | Layer heights and colors in [`app/js/scenery.js`](app/js/scenery.js) |
+| The landscape and sky colors | Layers and `PHASES` in [`app/js/scenery.js`](app/js/scenery.js) |
 
 <details>
 <summary><b>Project layout</b></summary>
@@ -93,12 +107,16 @@ app/                     the TV app (this folder becomes the .wgt)
   config.xml             Tizen manifest: app ID, privileges, allowed network host
   index.html             page structure + Content-Security-Policy
   css/style.css          look & feel, 1920×1080 canvas
-  js/scenery.js          layered mountain SVG
-  js/weather.js          Open-Meteo, 30-min refresh, offline cache
-  js/launcher.js         app launching, diagnostics
-  js/main.js             clock, D-pad navigation, Back handling, scaling
+  js/settings.js         saved settings and their defaults
+  js/nav.js              remote navigation shared by every screen
+  js/scenery.js          layered mountain SVG, sky through the day
+  js/weather.js          Open-Meteo, 30-min refresh, offline cache, 5-day forecast
+  js/launcher.js         app tiles, installed-app list, launching, diagnostics
+  js/settings-ui.js      Settings screen, city search, "Add an app"
+  js/main.js             clock, home screen, ambient mode, scaling
   icon.png               generated by tools/make_icon.py
 build.sh                 builds a signed dist/YingTV.wgt (needs Tizen Studio)
+.github/                 issue templates; release workflow that attaches an unsigned .wgt
 Install on TV.command    double-click: connect, build and install
 Preview in Browser.command
 docs/screenshots/        images for this page
@@ -108,14 +126,30 @@ docs/screenshots/        images for this page
 <details>
 <summary><b>How app launching works</b></summary>
 
-Each tile has a list of known Tizen app IDs (for example YouTube's `111299001912`). At startup, YingTV calls `tizen.application.getAppsInfo()`. It uses the first known ID that is installed, or else the first app whose **name** matches. When you press OK, it tries that ID and then every other known ID before saying the app isn't installed. App IDs sometimes differ by TV year and region, so this keeps it working without edits.
+**Built-in tiles** have a list of known Tizen app IDs (for example YouTube's `111299001912`). At startup, YingTV calls `tizen.application.getAppsInfo()`. It uses the first known ID that is installed, or else the first app whose **name** matches. When you press OK, it tries that ID and then every other known ID before saying the app isn't installed. App IDs sometimes differ by TV year and region, so this keeps it working without edits.
+
+**Apps added with "Add an app"** come straight from that same list, so YingTV stores the exact ID the TV reported. Their tiles use the TV's own app icon when the TV allows it, and a colored letter otherwise.
+</details>
+
+<details>
+<summary><b>How the sky works</b></summary>
+
+The weather request also returns today's sunrise and sunset for each city. The sky uses the first city's times: it blends from night to dawn starting about 80 minutes before sunrise, reaches full daylight about an hour after, and passes through a dusk glow into night in the hour or so after sunset. Colors update once a minute. Before any weather has loaded, it assumes sunrise at 6:45 and sunset at 5:45 on the TV's clock.
+
+To see each look in the browser preview, add `?sky=dawn`, `?sky=day`, `?sky=dusk` or `?sky=night` to the address.
+</details>
+
+<details>
+<summary><b>Releases</b></summary>
+
+Publishing a GitHub release runs [`.github/workflows/release.yml`](.github/workflows/release.yml). It packages `app/` as `YingTV-<version>-unsigned.wgt`, sets the package version from the tag (`v1.2.0` → `1.2.0`), and attaches it to the release with a SHA-256 checksum. It can't be signed there: each person signs it with their own Samsung certificate, which only works for their own TVs.
 </details>
 
 ## 🔒 Privacy
 
-- The **only** network request goes to `api.open-meteo.com`. Both `config.xml` (`<access>`) and the page's Content‑Security‑Policy enforce this.
+- The **only** network requests go to Open‑Meteo: `api.open-meteo.com` for the weather, and `geocoding-api.open-meteo.com` only while you search for a city in Settings. Both `config.xml` (`<access>`) and the page's Content‑Security‑Policy enforce this.
 - Older TVs that can't validate modern HTTPS certificates retry the same request over plain HTTP. Nothing else is ever contacted.
-- No analytics, ads, cookies, web fonts or third‑party scripts. Weather is cached locally on the TV.
+- No analytics, ads, cookies, web fonts or third‑party scripts. Settings and weather are stored locally on the TV.
 
 ## ❓ FAQ
 
@@ -129,8 +163,11 @@ Samsung TVs only install signed apps. A free Samsung certificate signs YingTV fo
 No. Samsung doesn't let apps change the TV's input source, so YingTV has no HDMI tiles. Use the **Source** button on the remote.
 
 **A tile says the app isn't installed, but it is.**
-Press **Up × 5** to see each installed app's name and ID, then add that ID to `APPS` in `app/js/launcher.js`.
+Open **Settings → App tiles**, remove that tile, then use **+ Add an app** and pick the app from the TV's own list. That uses the exact ID your TV reports.
+
+**Will my settings survive an update?**
+Updating YingTV keeps them; uninstalling it erases them. They're stored on each TV, so each TV is set up on its own.
 
 ## 📄 License
 
-[MIT](LICENSE). YouTube, YouTube TV, Jellyfin, Samsung and Tizen are trademarks of their respective owners. This project isn't affiliated with or endorsed by any of them.
+[MIT](LICENSE). YouTube, YouTube TV, Jellyfin, Netflix, Plex, Spotify, Samsung and Tizen are trademarks of their respective owners. This project isn't affiliated with or endorsed by any of them.

@@ -82,6 +82,32 @@ Samsung TVs only install apps that are "signed", so you make a free signature ti
 4. When it asks for the certificate profile name, just press Return (it uses `YingTV`).
 5. When you see **"Done!"**, YingTV is on your TV.
 
+### Or: install from a release download (no source code)
+
+Each [GitHub release](https://github.com/coloavs90/YingTV/releases/latest) includes a ready-made package named like `YingTV-1.1.0-unsigned.wgt`. It isn't signed, because a Samsung certificate only works for the TVs it was made for. You sign it with your own certificate from Part 4, then install it. Parts 1–4 are still needed.
+
+1. Download the `.wgt` file from the release into your **Downloads** folder.
+2. Open **Terminal** (Applications → Utilities → Terminal).
+3. Run these commands one at a time, pressing Return after each. Use your TV's IP address and the version number you downloaded.
+
+```bash
+cd ~/Downloads && rm -rf YingTV-pkg && mkdir YingTV-pkg && cd YingTV-pkg && unzip -q ../YingTV-1.1.0-unsigned.wgt
+```
+
+```bash
+~/tizen-studio/tools/sdb connect 192.168.1.50
+```
+
+```bash
+~/tizen-studio/tools/ide/bin/tizen package -t wgt -s YingTV -- "$PWD"
+```
+
+```bash
+~/tizen-studio/tools/ide/bin/tizen install -n YingTV.wgt -s 192.168.1.50:26101 -- "$PWD"
+```
+
+The third command signs the package with your `YingTV` certificate profile and makes `YingTV.wgt`. The last one installs it. You should see "Installed the package" at the end.
+
 ---
 
 ## Part 6 – Put YingTV first on the home row
@@ -89,6 +115,20 @@ Samsung TVs only install apps that are "signed", so you make a free signature ti
 1. On the TV, press **Home → Apps** and find **YingTV** (it's usually near the bottom, under downloaded apps).
 2. Highlight it, press and hold **OK** (or press **Down**), and choose **Add to Home**.
 3. On the home row, highlight YingTV, press **Down**, choose **Move**, slide it all the way **left**, and press **OK**.
+
+---
+
+## Part 7 – Set it up with the remote
+
+On YingTV's home screen, press **Down** until **Settings** (under the app tiles) is highlighted, then press **OK**.
+
+- **Temperature** and **Clock**: °F or °C, 12‑hour or 24‑hour.
+- **Sky**: follows sunrise and sunset, or always night.
+- **Ambient mode**: how long YingTV waits without a button press before fading to just the clock. Choose **Off** to never do this.
+- **Weather cities**: **Change** a city or **+ Add a city** opens a keyboard. Type the first few letters with the arrows and **OK**, press **Down** to the list of places, and pick one. The first city also sets sunrise and sunset for the sky.
+- **App tiles**: **Move left** / **Move right** sets the order. **+ Add an app** shows every app installed on the TV; pick one to add its tile.
+
+Changes save as soon as you make them. Press **Back** to return to the home screen.
 
 ---
 
@@ -107,7 +147,9 @@ If you already made a certificate, delete the `YingTV` profile in Certificate Ma
 ## Using YingTV
 
 - **Arrow buttons** move between tiles. **OK** opens the highlighted tile.
-- **Back** never closes YingTV or does anything surprising. On the launcher, it just moves the highlight back to YouTube.
+- Highlight a **weather card** and press **OK** for that city's 5‑day forecast. **◀ ▶** shows the other cities.
+- **Back** never closes YingTV or does anything surprising. It closes whatever is open; on the home screen it moves the highlight back to the first app.
+- After a few minutes without a button press, YingTV fades to just the clock and the mountains. Press any button to bring everything back. (That first press only wakes the screen.)
 - Weather updates every 30 minutes. If the internet is down, you'll see the last weather it got, with a note saying when.
 
 ---
@@ -118,8 +160,10 @@ If you already made a certificate, delete the `YingTV` profile in Certificate Ma
 |---|---|
 | "Could not reach the TV" | Make sure the TV is on, Developer Mode is still on (Part 3), and the IP address hasn't changed. |
 | Install fails with a **certificate** or **signature** error | Repeat Part 4. Make sure the TV was connected *before* you made the certificate. |
-| A tile says the app "isn't installed" | Make sure the app is installed from the Samsung app store. To see what YingTV can find, highlight a tile in the top row and press **Up 5 times quickly**. This shows every installed app and its ID. |
+| A tile says the app "isn't installed" | Make sure the app is installed from the Samsung app store. Then in **Settings → App tiles**, remove the tile and add it back with **+ Add an app**, which uses the app's exact ID on your TV. To see everything YingTV can find, highlight a weather card and press **Up 5 times quickly**. |
+| City search says it couldn't search | The TV needs internet access. Check that the weather cards are updating, then try again. |
+| Something isn't right with YingTV on your TV | Please [file a TV report](https://github.com/coloavs90/YingTV/issues/new?template=tv-report.yml) with your model, year and Tizen version. |
 | YingTV disappears or stops opening later | This can happen after a TV reset or software update. Repeat Parts 3–5. |
 | The TV's IP address keeps changing | In your router's settings, "reserve" an IP address for the TV. This step is optional. |
 
-**Updating YingTV later:** double-click **Install on TV.command** again.
+**Updating YingTV later:** double-click **Install on TV.command** again. Your settings are kept.
