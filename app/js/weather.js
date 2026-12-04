@@ -14,8 +14,8 @@
 
   var cardsEl, statusEl, timer = null, lastOk = 0, lastFailed = false;
 
-  function url() {
-    return 'https://api.open-meteo.com/v1/forecast' +
+  function url(scheme) {
+    return scheme + '://api.open-meteo.com/v1/forecast' +
       '?latitude=' + CITIES.map(function (c) { return c.lat; }).join(',') +
       '&longitude=' + CITIES.map(function (c) { return c.lon; }).join(',') +
       '&current=temperature_2m,weather_code,is_day' +
@@ -87,7 +87,7 @@
       var r = list && list[i];
       if (!r || !r.current) {
         html += '<div class="wx empty"><div class="city">' + city.name + '</div>' +
-          '<div class="temp">--</div>' + icon('cloud', 1) +
+          '<div class="mid"><div class="temp">--</div>' + icon('cloud', 1) + '</div>' +
           '<div class="meta"><span class="cond">Waiting for weather…</span></div></div>';
         return;
       }
@@ -95,8 +95,8 @@
       var hi = Math.round(r.daily.temperature_2m_max[0]);
       var lo = Math.round(r.daily.temperature_2m_min[0]);
       html += '<div class="wx"><div class="city">' + city.name + '</div>' +
-        '<div class="temp">' + Math.round(r.current.temperature_2m) + '<sup>°F</sup></div>' +
-        icon(d[1], r.current.is_day) +
+        '<div class="mid"><div class="temp">' + Math.round(r.current.temperature_2m) + '<sup>°F</sup></div>' +
+        icon(d[1], r.current.is_day) + '</div>' +
         '<div class="meta"><span class="cond">' + d[0] + '</span>' +
         '<span><span class="hi">' + hi + '°</span><span class="sep">/</span><span class="lo">' + lo + '°</span></span></div></div>';
     });
@@ -129,12 +129,17 @@
     timer = setTimeout(refresh, ms);
   }
 
-  function refresh() {
+  function refresh() { request('https'); }
+
+  // Older TVs (roughly 2015–2017) may not trust current HTTPS certificates. Only for those,
+  // fall back to plain http to the same weather host. Nothing else is ever contacted.
+  function request(scheme) {
+    var failed = function () { if (scheme === 'https') request('http'); else fail(); };
     var xhr = new XMLHttpRequest();
-    xhr.open('GET', url(), true);
+    xhr.open('GET', url(scheme), true);
     xhr.timeout = 15000;
     xhr.onload = function () {
-      if (xhr.status !== 200) return fail();
+      if (xhr.status !== 200) return failed();
       try {
         var data = JSON.parse(xhr.responseText);
         if (!Array.isArray(data)) data = [data];
@@ -144,9 +149,9 @@
         render(data);
         renderStatus();
         schedule(REFRESH_MS);
-      } catch (e) { fail(); }
+      } catch (e) { failed(); }
     };
-    xhr.onerror = xhr.ontimeout = fail;
+    xhr.onerror = xhr.ontimeout = failed;
     xhr.send();
   }
 

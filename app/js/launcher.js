@@ -132,7 +132,10 @@
     Object.keys(APPS).forEach(function (k) {
       out.push(APPS[k].name + ' → ' + (resolved[k] || 'not found (will try ' + APPS[k].ids.join(', ') + ')'));
     });
+    out.push('Browser: ' + navigator.userAgent);
     if (!IS_TV) return cb(out.join('\n'));
+    try { out.push('Tizen version: ' + tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version')); } catch (e) { /* ignore */ }
+    try { out.push('Screen: ' + tizen.systeminfo.getCapability('http://tizen.org/feature/screen.width') + '×' + tizen.systeminfo.getCapability('http://tizen.org/feature/screen.height')); } catch (e) { /* ignore */ }
     getSources(function (list) {
       out.push('', 'Video sources: ' + (list ? list.map(function (s) {
         return s.type + ' ' + s.number + (s._on ? ' (connected)' : '');

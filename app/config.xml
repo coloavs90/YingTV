@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
         id="http://yingtv.local/launcher" version="1.0.0" viewmodes="maximized">
-    <tizen:application id="YngTvLnchr.YingTV" package="YngTvLnchr" required_version="6.0"/>
+    <tizen:application id="YngTvLnchr.YingTV" package="YngTvLnchr" required_version="2.3"/>
     <tizen:profile name="tv-samsung"/>
     <name>YingTV</name>
     <icon src="icon.png"/>
     <content src="index.html"/>
     <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
 
-    <!-- The only network host this app talks to. -->
+    <!-- The only network host this app talks to (http only as a fallback for old TVs). -->
     <access origin="https://api.open-meteo.com" subdomains="false"/>
+    <access origin="http://api.open-meteo.com" subdomains="false"/>
 
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/application.launch"/>

@@ -1,9 +1,11 @@
 # Installing YingTV on your Samsung TV
 
+These steps work for Samsung smart TVs from **2017 onward** (Tizen 3.0 and newer). They were written for a 2024 QN85D, so menu names on other models may differ slightly; the notes below call out the differences.
+
 This takes about 30–45 minutes the first time. Updates later take about 2 minutes.
 
 You need:
-- The TV (Samsung QN85D) and its remote
+- A Samsung smart TV (2017 or newer) and its remote
 - A Mac on the **same Wi‑Fi/network** as the TV
 - A free Samsung account (the same kind you use for the TV or a Galaxy phone)
 
@@ -13,6 +15,7 @@ You need:
 
 **The TV's address**
 1. On the TV, press the **Home** button and go to **Settings → All Settings → Connection → Network → Network Status**.
+   - On 2017–2021 TVs: **Settings → General → Network → Network Status**.
 2. Choose **IP Settings**.
 3. Write down the **IP address** (it looks like `192.168.1.50`).
 
@@ -29,7 +32,7 @@ You need:
 2. Open it and click through the installer with the default choices. If the Mac asks to install *Rosetta*, say yes.
 3. When it finishes, the **Package Manager** opens. (If not, open it from *Applications → tizen-studio → Package Manager*.)
 4. Click the **Extension SDK** tab and click **Install** next to:
-   - **TV Extensions** (pick the newest version listed)
+   - **TV Extensions** (pick the newest version listed; it also supports older TVs)
    - **Samsung Certificate Extension**
 5. Wait for both to finish, then close the Package Manager.
 
@@ -38,7 +41,9 @@ You need:
 ## Part 3 – Turn on Developer Mode on the TV (one time only)
 
 1. On the TV, press **Home** and open **Apps**.
-2. Type **1 2 3 4 5** using the on-screen number pad. Your SolarCell remote has no number buttons, so press the **123 / colored-dots button** on the remote to bring up the pad.
+2. Type **1 2 3 4 5**.
+   - If your remote has number buttons, just press them.
+   - If it doesn't (like the SolarCell and Smart remotes), press the **123 / colored-dots button** to bring up an on-screen number pad.
 3. A **Developer Mode** window appears. Turn it **On**.
 4. In **Host PC IP**, enter the **Mac's** address from Part 1, then select **OK**.
 5. **Restart the TV.** Hold the remote's power button until the TV turns off and back on, or unplug the TV for 30 seconds.
@@ -84,6 +89,18 @@ Samsung TVs only install apps that are "signed", so you make a free signature ti
 1. On the TV, press **Home → Apps** and find **YingTV** (it's usually near the bottom, under downloaded apps).
 2. Highlight it, press and hold **OK** (or press **Down**), and choose **Add to Home**.
 3. On the home row, highlight YingTV, press **Down**, choose **Move**, slide it all the way **left**, and press **OK**.
+
+---
+
+## Installing on more than one TV
+
+Your certificate lists which TVs it may install on.
+1. Turn on Developer Mode on every TV (Part 3).
+2. Add every TV in Device Manager (Part 4, "Connect to the TV").
+3. Then make the certificate (Part 4, "Make the certificate"). All connected TVs are included automatically.
+4. Run **Install on TV.command** once per TV, typing that TV's IP address each time.
+
+If you already made a certificate, delete the `YingTV` profile in Certificate Manager and make it again with all TVs connected.
 
 ---
 

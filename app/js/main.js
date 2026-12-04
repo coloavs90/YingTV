@@ -12,10 +12,10 @@
   function fit() {
     var stage = document.getElementById('stage');
     var s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
-    if (Math.abs(s - 1) < 0.001) { stage.style.transform = 'none'; stage.style.left = stage.style.top = '0px'; return; }
+    if (Math.abs(s - 1) < 0.001) { stage.style.webkitTransform = stage.style.transform = 'none'; stage.style.left = stage.style.top = '0px'; return; }
     stage.style.left = ((window.innerWidth - 1920 * s) / 2) + 'px';
     stage.style.top = ((window.innerHeight - 1080 * s) / 2) + 'px';
-    stage.style.transform = 'scale(' + s + ')';
+    stage.style.webkitTransform = stage.style.transform = 'scale(' + s + ')';
   }
 
   /* ---------- Clock ---------- */
