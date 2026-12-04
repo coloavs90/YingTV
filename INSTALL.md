@@ -2,115 +2,77 @@
 
 These steps work for Samsung smart TVs from **2017 onward** (Tizen 3.0 and newer). They were written for a 2024 QN85D, so menu names on other models may differ slightly; the notes below call out the differences.
 
-This takes about 30–45 minutes the first time. Updates later take about 2 minutes.
+The first time takes about **15 minutes**. Updates later take about 2 minutes.
 
 You need:
 - A Samsung smart TV (2017 or newer) and its remote
-- A Mac on the **same Wi‑Fi/network** as the TV
+- A **Mac, Windows PC or Linux computer** on the **same Wi‑Fi/network** as the TV
 - A free Samsung account (the same kind you use for the TV or a Galaxy phone)
 
----
-
-## Part 1 – Write down two addresses
-
-**The TV's address**
-1. On the TV, press the **Home** button and go to **Settings → All Settings → Connection → Network → Network Status**.
-   - On 2017–2021 TVs: **Settings → General → Network → Network Status**.
-2. Choose **IP Settings**.
-3. Write down the **IP address** (it looks like `192.168.1.50`).
-
-**The Mac's address**
-1. On the Mac, open **System Settings → Wi‑Fi** (or **Network**).
-2. Click **Details…** next to your network.
-3. Write down the **IP address**.
+The YingTV installer does the technical work for you: it finds the TV, makes the signing certificate Samsung requires, and installs YingTV. Behind the scenes it uses [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung), a free open-source tool, which it downloads and checks by itself. You don't need Samsung's developer tools. (If you'd rather use them, see [Advanced: install with Tizen Studio](#advanced-install-with-tizen-studio).)
 
 ---
 
-## Part 2 – Install Samsung's developer tools on the Mac (one time only)
+## Part 1 – Find your computer's address
 
-1. Go to **developer.tizen.org**, open **Tizen Studio**, and download the **macOS installer**.
-2. Open it and click through the installer with the default choices. If the Mac asks to install *Rosetta*, say yes.
-3. When it finishes, the **Package Manager** opens. (If not, open it from *Applications → tizen-studio → Package Manager*.)
-4. Click the **Extension SDK** tab and click **Install** next to:
-   - **TV Extensions** (pick the newest version listed; it also supports older TVs)
-   - **Samsung Certificate Extension**
-5. Wait for both to finish, then close the Package Manager.
+The TV needs to know which computer is allowed to install apps on it.
+
+- **Mac:** open **System Settings → Wi‑Fi** (or **Network**), click **Details…** next to your network, and write down the **IP address**.
+- **Windows:** open **Settings → Network & internet**, click **Properties** under your Wi‑Fi or Ethernet connection, and write down the **IPv4 address**.
+- **Linux:** run `hostname -I` and write down the first address.
+
+It looks like `192.168.1.20`. (If you skip this, the installer shows it to you later.)
 
 ---
 
-## Part 3 – Turn on Developer Mode on the TV (one time only)
+## Part 2 – Turn on Developer Mode on the TV (one time only)
 
 1. On the TV, press **Home** and open **Apps**.
 2. Type **1 2 3 4 5**.
    - If your remote has number buttons, just press them.
    - If it doesn't (like the SolarCell and Smart remotes), press the **123 / colored-dots button** to bring up an on-screen number pad.
 3. A **Developer Mode** window appears. Turn it **On**.
-4. In **Host PC IP**, enter the **Mac's** address from Part 1, then select **OK**.
+4. In **Host PC IP**, enter your **computer's** address from Part 1, then select **OK**.
 5. **Restart the TV.** Hold the remote's power button until the TV turns off and back on, or unplug the TV for 30 seconds.
 6. When you open **Apps** again, you should see "Developer Mode" at the top. That means it worked.
 
 ---
 
-## Part 4 – Connect the Mac to the TV and make a certificate (one time only)
+## Part 3 – Run the installer
 
-Samsung TVs only install apps that are "signed", so you make a free signature tied to your TV.
+Make sure the TV is **on**. Then get YingTV onto your computer: on the [YingTV GitHub page](https://github.com/coloavs90/YingTV), click **Code → Download ZIP**, and open the downloaded zip so you have a **YingTV** folder.
 
-**Connect to the TV**
-1. Open **Tizen Studio** (Applications → tizen-studio → TizenStudio).
-2. From the menu, open **Tools → Device Manager**.
-3. Click the **Remote Device Manager** button (it looks like a monitor with a magnifying glass), then click **+**.
-4. Name: `Living Room TV`. IP: the **TV's** address. Port: leave `26101`. Click **Add**.
-5. Flip the **Connection** switch to **On**. The TV should appear in the device list.
-6. Right-click the TV in the list and choose **Permit to install applications**.
-
-**Make the certificate**
-1. In Tizen Studio, open **Tools → Certificate Manager** and click **+**.
-2. Choose **Samsung**, then **TV**.
-3. Profile name: type exactly **`YingTV`**.
-4. Choose **Create a new author certificate**. Enter your name and a password you'll remember. When asked, **sign in with your Samsung account**.
-5. Choose **Create a new distributor certificate**, keep privilege **Public**, and check that your TV's ID is listed (it fills in by itself because the TV is connected).
-6. Click **Finish**.
-
----
-
-## Part 5 – Install YingTV
-
-1. Make sure the TV is **on**.
-2. In Finder, open the **YingTV** folder and double-click **Install on TV.command**.
+**On a Mac**
+1. In the **YingTV** folder, double-click **Install on TV.command**.
    - If the Mac says it can't be opened, right-click the file, choose **Open**, then click **Open** again.
-3. Type the **TV's** IP address and press Return.
-4. When it asks for the certificate profile name, just press Return (it uses `YingTV`).
-5. When you see **"Done!"**, YingTV is on your TV.
 
-### Or: install from a release download (no source code)
+**On Windows**
+1. In the **YingTV** folder, double-click **Install on TV (Windows).bat**.
+   - If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 
-Each [GitHub release](https://github.com/coloavs90/YingTV/releases/latest) includes a ready-made package named like `YingTV-1.1.0-unsigned.wgt`. It isn't signed, because a Samsung certificate only works for the TVs it was made for. You sign it with your own certificate from Part 4, then install it. Parts 1–4 are still needed.
+**On Linux**
+1. Open a terminal in the **YingTV** folder and run `bash installer/install-yingtv.sh --source`.
 
-1. Download the `.wgt` file from the release into your **Downloads** folder.
-2. Open **Terminal** (Applications → Utilities → Terminal).
-3. Run these commands one at a time, pressing Return after each. Use your TV's IP address and the version number you downloaded.
+**Then, on any computer:**
+1. The installer downloads its tools and looks for TVs on your network. When it lists your TV, press Return (or type its number).
+   - If it says the TV isn't ready, Developer Mode is off or points at a different computer. Repeat Part 2.
+2. **The first time only**, your web browser opens a **Samsung account** sign-in. Sign in. This lets the installer make a free signing certificate for your TV. Then come back to the installer window.
+3. When you see **"Done!"**, YingTV is on your TV and opens by itself.
 
-```bash
-cd ~/Downloads && rm -rf YingTV-pkg && mkdir YingTV-pkg && cd YingTV-pkg && unzip -q ../YingTV-1.1.0-unsigned.wgt
-```
-
-```bash
-~/tizen-studio/tools/sdb connect 192.168.1.50
-```
-
-```bash
-~/tizen-studio/tools/ide/bin/tizen package -t wgt -s YingTV -- "$PWD"
-```
-
-```bash
-~/tizen-studio/tools/ide/bin/tizen install -n YingTV.wgt -s 192.168.1.50:26101 -- "$PWD"
-```
-
-The third command signs the package with your `YingTV` certificate profile and makes `YingTV.wgt`. The last one installs it. You should see "Installed the package" at the end.
+> [!TIP]
+> **No zip needed:** once a YingTV release is published, you can also run the installer straight from the internet. It installs the latest release.
+> - **Mac or Linux** (in Terminal):
+>   ```bash
+>   bash -c "$(curl -fsSL https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.sh)"
+>   ```
+> - **Windows** (in PowerShell):
+>   ```powershell
+>   & ([scriptblock]::Create((irm https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.ps1)))
+>   ```
 
 ---
 
-## Part 6 – Put YingTV first on the home row
+## Part 4 – Put YingTV first on the home row
 
 1. On the TV, press **Home → Apps** and find **YingTV** (it's usually near the bottom, under downloaded apps).
 2. Highlight it, press and hold **OK** (or press **Down**), and choose **Add to Home**.
@@ -118,7 +80,7 @@ The third command signs the package with your `YingTV` certificate profile and m
 
 ---
 
-## Part 7 – Set it up with the remote
+## Part 5 – Set it up with the remote
 
 On YingTV's home screen, press **Down** until **Settings** (under the app tiles) is highlighted, then press **OK**.
 
@@ -132,15 +94,11 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 
 ---
 
-## Installing on more than one TV
+## Updating, and more than one TV
 
-Your certificate lists which TVs it may install on.
-1. Turn on Developer Mode on every TV (Part 3).
-2. Add every TV in Device Manager (Part 4, "Connect to the TV").
-3. Then make the certificate (Part 4, "Make the certificate"). All connected TVs are included automatically.
-4. Run **Install on TV.command** once per TV, typing that TV's IP address each time.
-
-If you already made a certificate, delete the `YingTV` profile in Certificate Manager and make it again with all TVs connected.
+- **Updating:** run the installer again. Your settings are kept.
+- **Another TV:** turn on Developer Mode on that TV too (Part 2), then run the installer and pick that TV. It may ask you to sign in to Samsung again so the certificate covers the new TV.
+- **Switching from Tizen Studio:** if you installed YingTV with Tizen Studio before, the installer says it has to remove that copy first, because it was signed with a different certificate. Removing it resets YingTV's settings, so you'll set them again once.
 
 ---
 
@@ -158,12 +116,73 @@ If you already made a certificate, delete the `YingTV` profile in Certificate Ma
 
 | Problem | What to do |
 |---|---|
-| "Could not reach the TV" | Make sure the TV is on, Developer Mode is still on (Part 3), and the IP address hasn't changed. |
-| Install fails with a **certificate** or **signature** error | Repeat Part 4. Make sure the TV was connected *before* you made the certificate. |
+| The installer finds no TV, or says it "isn't ready" | Make sure the TV is on and on the same network, and that Developer Mode is on with **your computer's** address as Host PC IP (Part 2). Restart the TV after changing it. If you know the TV's IP address, you can type it instead. |
+| "No Samsung TV answers at …" | The TV is off, asleep, or its IP address changed. Turn it on and run the installer again. |
+| The Samsung sign-in page doesn't open, or the installer keeps waiting | Finish the sign-in in the browser window, then come back to the installer. If no browser window opened, run the installer again. A browser extension that blocks pop-ups or local pages can get in the way. |
+| Windows blocks `apps2samsung-cli.exe` | Windows **Smart App Control** can block tools that aren't signed yet. Use a Mac or Linux computer, or turn Smart App Control off (Windows Security → App & browser control). It can't be turned back on afterwards without resetting Windows, so only do this if you're comfortable with that. |
 | A tile says the app "isn't installed" | Make sure the app is installed from the Samsung app store. Then in **Settings → App tiles**, remove the tile and add it back with **+ Add an app**, which uses the app's exact ID on your TV. To see everything YingTV can find, highlight a weather card and press **Up 5 times quickly**. |
 | City search says it couldn't search | The TV needs internet access. Check that the weather cards are updating, then try again. |
-| Something isn't right with YingTV on your TV | Please [file a TV report](https://github.com/coloavs90/YingTV/issues/new?template=tv-report.yml) with your model, year and Tizen version. |
-| YingTV disappears or stops opening later | This can happen after a TV reset or software update. Repeat Parts 3–5. |
+| YingTV disappears or stops opening later | This can happen after a TV reset or software update. Repeat Parts 2–3. |
 | The TV's IP address keeps changing | In your router's settings, "reserve" an IP address for the TV. This step is optional. |
+| Something else | The installer keeps a log of its last attempt; it prints where. Please [open an issue](https://github.com/coloavs90/YingTV/issues/new?template=bug-report.yml), or [file a TV report](https://github.com/coloavs90/YingTV/issues/new?template=tv-report.yml) with your model, year and Tizen version. |
 
-**Updating YingTV later:** double-click **Install on TV.command** again. Your settings are kept.
+---
+
+## Advanced: install with Tizen Studio
+
+If you prefer Samsung's own developer tools (or are developing YingTV), you can sign and install with **Tizen Studio** instead. This is how YingTV was originally installed. It's Mac-focused and takes 30–45 minutes the first time. Do Part 2 first.
+
+**Install Samsung's developer tools (one time only)**
+1. Go to **developer.tizen.org**, open **Tizen Studio**, and download the **macOS installer**.
+2. Open it and click through the installer with the default choices. If the Mac asks to install *Rosetta*, say yes.
+3. When it finishes, the **Package Manager** opens. (If not, open it from *Applications → tizen-studio → Package Manager*.)
+4. Click the **Extension SDK** tab and click **Install** next to:
+   - **TV Extensions** (pick the newest version listed; it also supports older TVs)
+   - **Samsung Certificate Extension**
+5. Wait for both to finish, then close the Package Manager.
+
+**Find the TV's address:** on the TV, go to **Settings → All Settings → Connection → Network → Network Status → IP Settings** (on 2017–2021 TVs: **Settings → General → Network → Network Status**) and write down the **IP address**.
+
+**Connect to the TV (one time only)**
+1. Open **Tizen Studio** (Applications → tizen-studio → TizenStudio).
+2. From the menu, open **Tools → Device Manager**.
+3. Click the **Remote Device Manager** button (it looks like a monitor with a magnifying glass), then click **+**.
+4. Name: `Living Room TV`. IP: the **TV's** address. Port: leave `26101`. Click **Add**.
+5. Flip the **Connection** switch to **On**. The TV should appear in the device list.
+6. Right-click the TV in the list and choose **Permit to install applications**.
+
+**Make the certificate (one time only)**
+1. In Tizen Studio, open **Tools → Certificate Manager** and click **+**.
+2. Choose **Samsung**, then **TV**.
+3. Profile name: type exactly **`YingTV`**.
+4. Choose **Create a new author certificate**. Enter your name and a password you'll remember. When asked, **sign in with your Samsung account**.
+5. Choose **Create a new distributor certificate**, keep privilege **Public**, and check that your TV's ID is listed (it fills in by itself because the TV is connected).
+6. Click **Finish**.
+
+For several TVs, add every TV in Device Manager **before** making the certificate; all connected TVs are included. If you already made one, delete the `YingTV` profile in Certificate Manager and make it again.
+
+**Install**
+1. In the **YingTV** folder, double-click **Install with Tizen Studio.command**.
+2. Type the **TV's** IP address and press Return.
+3. When it asks for the certificate profile name, just press Return (it uses `YingTV`).
+4. When you see **"Done!"**, YingTV is on your TV. To update later, run it again.
+
+If an install fails with a **certificate** or **signature** error, make the certificate again with the TV connected.
+
+**Signing a release download with Tizen Studio:** each [GitHub release](https://github.com/coloavs90/YingTV/releases/latest) includes an unsigned package, `YingTV-<version>-unsigned.wgt`. To sign and install it with your `YingTV` profile, run these in Terminal one at a time, using your TV's IP address and the version you downloaded:
+
+```bash
+cd ~/Downloads && rm -rf YingTV-pkg && mkdir YingTV-pkg && cd YingTV-pkg && unzip -q ../YingTV-1.1.0-unsigned.wgt
+```
+
+```bash
+~/tizen-studio/tools/sdb connect 192.168.1.50
+```
+
+```bash
+~/tizen-studio/tools/ide/bin/tizen package -t wgt -s YingTV -- "$PWD"
+```
+
+```bash
+~/tizen-studio/tools/ide/bin/tizen install -n YingTV.wgt -s 192.168.1.50:26101 -- "$PWD"
+```
