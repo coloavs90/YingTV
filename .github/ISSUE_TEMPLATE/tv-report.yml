@@ -1,0 +1,95 @@
+name: 📺 TV compatibility report
+description: Tell us whether YingTV works on your Samsung TV.
+title: "TV report: "
+labels: ["tv-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing YingTV on real hardware! Reports like this fill in the compatibility table in the README.
+
+        **Tip:** on the YingTV home screen, highlight a weather card and press **Up 5 times quickly**. The diagnostics screen shows your Tizen version and the app IDs YingTV found.
+  - type: input
+    id: model
+    attributes:
+      label: TV model number
+      description: "On the TV: Settings → Support → About This TV. On the back label it looks like QN65QN85DAFXZA."
+      placeholder: QN65QN85DAFXZA
+    validations:
+      required: true
+  - type: dropdown
+    id: year
+    attributes:
+      label: Model year
+      options:
+        - "2025"
+        - "2024"
+        - "2023"
+        - "2022"
+        - "2021"
+        - "2020"
+        - "2019"
+        - "2018"
+        - "2017"
+        - "2016 or older"
+        - "Not sure"
+    validations:
+      required: true
+  - type: input
+    id: tizen
+    attributes:
+      label: Tizen version
+      description: Shown on the diagnostics screen as "Tizen version".
+      placeholder: "8.0"
+    validations:
+      required: true
+  - type: input
+    id: yingtv
+    attributes:
+      label: YingTV version
+      description: Shown at the bottom of YingTV's Settings screen.
+      placeholder: "1.1.0"
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Built from the source code (Install on TV.command or build.sh)
+        - Signed the package from a GitHub release
+        - Other
+  - type: dropdown
+    id: overall
+    attributes:
+      label: Overall, does it work?
+      options:
+        - "Yes, everything I tried works"
+        - "Mostly, with a few problems (details below)"
+        - "No, it won't install or won't open"
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      description: Tick everything you checked and saw working.
+      options:
+        - label: Installs and opens
+        - label: Clock and date
+        - label: Weather cards
+        - label: 5-day forecast (OK on a weather card)
+        - label: Sky changes with the time of day
+        - label: The built-in app tiles open their apps
+        - label: Apps added with "Add an app" open
+        - label: Settings screen (cities, °F/°C, 12/24-hour)
+        - label: Ambient mode (tiles fade after a few minutes)
+  - type: textarea
+    id: problems
+    attributes:
+      label: Problems or anything odd
+      description: What didn't work, and what happened instead? Photos of the screen are welcome.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional)
+      description: Copy the top part of the diagnostics screen (mode, tiles, Tizen version, screen). The installed-apps list isn't needed.
+      render: text

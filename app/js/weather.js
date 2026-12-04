@@ -1,26 +1,35 @@
-/* Weather from Open-Meteo (free, no key). One request covers all three cities.
-   The last good response is cached so the cards still show something when offline. */
+/* Weather from Open-Meteo (free, no key). One request covers every city and includes a
+   5-day forecast plus sunrise/sunset, which the sky uses. Data is fetched in Celsius and
+   converted for display. The last good response is cached so the cards still show something
+   when offline. */
 (function () {
   'use strict';
 
-  var CITIES = [
-    { name: 'Golden, CO', lat: 39.7555, lon: -105.2211 },
-    { name: 'The Villages, FL', lat: 28.9342, lon: -81.9598 },
-    { name: 'Cincinnati, OH', lat: 39.1031, lon: -84.5120 }
-  ];
   var REFRESH_MS = 30 * 60 * 1000;
   var RETRY_MS = 5 * 60 * 1000;     // after a failed fetch, try again sooner
-  var CACHE_KEY = 'yingtv.weather.v1';
+  var CACHE_KEY = 'yingtv.weather.v2';
+  var DAY_MS = 24 * 60 * 60 * 1000;
+  var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+  var S = window.YingSettings, N = window.YingNav, h = N.h;
   var cardsEl, statusEl, timer = null, lastOk = 0, lastFailed = false;
+  var data = {};          // cityKey -> Open-Meteo result
+  var requestId = 0;
+  var onRender = function () {};
+  var redrawForecast = null;
 
-  function url(scheme) {
+  function cities() { return S.get().cities; }
+  function cityKey(c) { return c.lat.toFixed(3) + ',' + c.lon.toFixed(3); }
+  function citiesSig(list) { return list.map(cityKey).join('|'); }
+
+  function url(scheme, list) {
     return scheme + '://api.open-meteo.com/v1/forecast' +
-      '?latitude=' + CITIES.map(function (c) { return c.lat; }).join(',') +
-      '&longitude=' + CITIES.map(function (c) { return c.lon; }).join(',') +
+      '?latitude=' + list.map(function (c) { return c.lat; }).join(',') +
+      '&longitude=' + list.map(function (c) { return c.lon; }).join(',') +
       '&current=temperature_2m,weather_code,is_day' +
-      '&daily=weather_code,temperature_2m_max,temperature_2m_min' +
-      '&temperature_unit=fahrenheit&timezone=auto&forecast_days=1';
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset' +
+      '&timezone=auto&forecast_days=5';
   }
 
   // WMO weather code -> [label, icon]
@@ -76,52 +85,185 @@
     return '<svg class="ico" viewBox="0 0 80 80">' + body + '</svg>';
   }
 
-  function fmtTime(ts) {
-    var d = new Date(ts), h = d.getHours(), m = d.getMinutes();
-    return ((h % 12) || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM');
+  /* ---------- Dates and times in each city's own time zone ---------- */
+
+  // "2026-12-04T07:05" in a city with the given UTC offset -> epoch ms
+  function localToEpoch(str, offSec) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(str || '');
+    if (!m) return NaN;
+    return Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) - (offSec || 0) * 1000;
   }
 
-  function render(list) {
-    var html = '';
-    CITIES.forEach(function (city, i) {
-      var r = list && list[i];
+  function localClock(str) {
+    var m = /T(\d\d):(\d\d)/.exec(str || '');
+    return m ? S.timeText(+m[1], +m[2]) : '—';
+  }
+
+  // Index of "today" (in the city's time zone) within the daily arrays; 0 if not found.
+  function todayIndex(r) {
+    var today = new Date(Date.now() + (r.utc_offset_seconds || 0) * 1000).toISOString().slice(0, 10);
+    var i = r.daily && r.daily.time ? r.daily.time.indexOf(today) : -1;
+    return i < 0 ? 0 : i;
+  }
+
+  function dayLabel(dateStr, isToday) {
+    var p = dateStr.split('-'), d = new Date(Date.UTC(+p[0], p[1] - 1, +p[2]));
+    return { name: isToday ? 'Today' : WEEKDAYS[d.getUTCDay()], date: MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() };
+  }
+
+  /* ---------- Cards ---------- */
+
+  function tempEl(c, cls) {
+    return h('div', { class: cls || 'temp' }, [String(S.temp(c)), h('sup', { text: S.unit() })]);
+  }
+
+  function hiLo(r, i) {
+    return h('span', { class: 'hilo' }, [
+      h('span', { class: 'hi', text: S.temp(r.daily.temperature_2m_max[i]) + '°' }),
+      h('span', { class: 'sep', text: '/' }),
+      h('span', { class: 'lo', text: S.temp(r.daily.temperature_2m_min[i]) + '°' })
+    ]);
+  }
+
+  function render() {
+    var list = cities();
+    cardsEl.innerHTML = '';
+    cardsEl.parentNode.style.display = list.length ? '' : 'none';
+    list.forEach(function (city, i) {
+      var r = data[cityKey(city)];
+      var card = h('div', {
+        class: 'wx nav-item' + (r ? '' : ' empty'),
+        'data-nav-id': 'wx' + i,
+        onselect: function () { openForecast(i); }
+      });
+      card.appendChild(h('div', { class: 'city', text: city.name }));
       if (!r || !r.current) {
-        html += '<div class="wx empty"><div class="city">' + city.name + '</div>' +
-          '<div class="mid"><div class="temp">--</div>' + icon('cloud', 1) + '</div>' +
-          '<div class="meta"><span class="cond">Waiting for weather…</span></div></div>';
-        return;
+        card.appendChild(h('div', { class: 'mid' }, [h('div', { class: 'temp', text: '--' }), h('span', { html: icon('cloud', 1) })]));
+        card.appendChild(h('div', { class: 'meta' }, h('span', { class: 'cond', text: 'Waiting for weather…' })));
+      } else {
+        var d = describe(r.current.weather_code);
+        card.appendChild(h('div', { class: 'mid' }, [tempEl(r.current.temperature_2m), h('span', { html: icon(d[1], r.current.is_day) })]));
+        card.appendChild(h('div', { class: 'meta' }, [h('span', { class: 'cond', text: d[0] }), hiLo(r, todayIndex(r))]));
       }
-      var d = describe(r.current.weather_code);
-      var hi = Math.round(r.daily.temperature_2m_max[0]);
-      var lo = Math.round(r.daily.temperature_2m_min[0]);
-      html += '<div class="wx"><div class="city">' + city.name + '</div>' +
-        '<div class="mid"><div class="temp">' + Math.round(r.current.temperature_2m) + '<sup>°F</sup></div>' +
-        icon(d[1], r.current.is_day) + '</div>' +
-        '<div class="meta"><span class="cond">' + d[0] + '</span>' +
-        '<span><span class="hi">' + hi + '°</span><span class="sep">/</span><span class="lo">' + lo + '°</span></span></div></div>';
+      cardsEl.appendChild(card);
     });
-    cardsEl.innerHTML = html;
+    renderStatus();
+    onRender();
+    if (redrawForecast) redrawForecast();
   }
 
   function renderStatus() {
-    if (!lastOk) {
+    var when = lastOk ? S.dateTimeText(new Date(lastOk)) : '';
+    if (!cities().length) {
+      statusEl.textContent = '';
+      statusEl.className = 'weather-status';
+    } else if (!lastOk) {
       statusEl.textContent = lastFailed ? 'Weather unavailable — will retry' : '';
       statusEl.className = 'weather-status' + (lastFailed ? ' offline' : '');
     } else if (lastFailed) {
-      statusEl.textContent = 'Offline — showing weather from ' + fmtTime(lastOk);
+      statusEl.textContent = 'Offline — showing weather from ' + when;
       statusEl.className = 'weather-status offline';
     } else {
-      statusEl.textContent = 'Updated ' + fmtTime(lastOk);
+      statusEl.textContent = 'Updated ' + when;
       statusEl.className = 'weather-status';
     }
   }
 
+  /* ---------- 5-day forecast overlay ---------- */
+
+  function forecastBody(panel, i) {
+    var list = cities(), city = list[i], r = city && data[cityKey(city)];
+    var many = list.length > 1;
+    panel.innerHTML = '';
+
+    var prev = h('span', { class: 'fc-arrow' + (many ? '' : ' off'), text: '‹' });
+    var next = h('span', { class: 'fc-arrow' + (many ? '' : ' off'), text: '›' });
+    prev.addEventListener('click', function () { step(-1); });
+    next.addEventListener('click', function () { step(1); });
+    panel.appendChild(h('div', { class: 'fc-head' }, [prev, h('h2', { text: city ? city.name : '' }), next]));
+
+    if (!r || !r.daily || !r.current) {
+      panel.appendChild(h('p', { class: 'fc-empty', text: "The forecast hasn't loaded yet. It will appear once the TV is online." }));
+    } else {
+      var now = describe(r.current.weather_code), t = todayIndex(r);
+      panel.appendChild(h('div', { class: 'fc-now' }, [
+        h('span', { text: 'Now ' + S.temp(r.current.temperature_2m) + S.unit() + ' · ' + now[0] }),
+        h('span', { class: 'fc-sun', text: 'Sunrise ' + localClock(r.daily.sunrise[t]) + '  ·  Sunset ' + localClock(r.daily.sunset[t]) })
+      ]));
+      var days = h('div', { class: 'fc-days' });
+      for (var k = t; k < r.daily.time.length && k < t + 5; k++) {
+        var d = describe(r.daily.weather_code[k]), lbl = dayLabel(r.daily.time[k], k === t);
+        var rain = r.daily.precipitation_probability_max ? r.daily.precipitation_probability_max[k] : null;
+        days.appendChild(h('div', { class: 'fc-day' + (k === t ? ' today' : '') }, [
+          h('div', { class: 'fc-name', text: lbl.name }),
+          h('div', { class: 'fc-date', text: lbl.date }),
+          h('div', { class: 'fc-ico', html: icon(d[1], 1) }),
+          h('div', { class: 'fc-cond', text: d[0] }),
+          hiLo(r, k),
+          h('div', { class: 'fc-rain', text: rain === null || rain === undefined ? ' ' : rain + '% chance of rain' })
+        ]));
+      }
+      panel.appendChild(days);
+    }
+    panel.appendChild(h('p', { class: 'fc-foot', text: (many ? '◀ ▶ other cities  ·  ' : '') + 'Back to close' }));
+
+    function step(dir) { if (many) { cur = (i + dir + list.length) % list.length; forecastBody(panel, cur); } }
+  }
+
+  var cur = 0;
+  function openForecast(i) {
+    cur = i;
+    var panel = h('div', { class: 'panel fc' });
+    var overlay = h('div', { class: 'overlay' }, panel);
+    redrawForecast = function () {
+      if (cur >= cities().length) { N.pop(); return; }
+      forecastBody(panel, cur);
+    };
+    forecastBody(panel, cur);
+    N.openOverlay(overlay, {
+      onKey: function (code) {
+        var n = cities().length;
+        if ((code === N.KEY.LEFT || code === N.KEY.RIGHT) && n > 1) {
+          cur = (cur + (code === N.KEY.RIGHT ? 1 : -1) + n) % n;
+          forecastBody(panel, cur);
+          return true;
+        }
+        if (code === N.KEY.ENTER) { N.pop(); return true; }
+        return false;
+      },
+      onClose: function () { redrawForecast = null; }
+    });
+  }
+
+  /* ---------- Sunrise / sunset for the sky (first city) ---------- */
+
+  function sun() {
+    var c = cities()[0], r = c && data[cityKey(c)];
+    if (!r || !r.daily || !r.daily.sunrise || !r.daily.sunset) return null;
+    var off = r.utc_offset_seconds || 0, now = Date.now(), best = null, bestD = Infinity;
+    for (var k = 0; k < r.daily.sunrise.length; k++) {
+      var rise = localToEpoch(r.daily.sunrise[k], off), set = localToEpoch(r.daily.sunset[k], off);
+      if (!isFinite(rise) || !isFinite(set) || set <= rise) continue;
+      var d = Math.abs(now - (rise + set) / 2);
+      if (d < bestD) { bestD = d; best = { rise: rise, set: set }; }
+    }
+    if (!best) return null;
+    // If the cached data is from another day, sunrise and sunset barely move: shift to today.
+    var shift = Math.round((now - (best.rise + best.set) / 2) / DAY_MS) * DAY_MS;
+    return { sunrise: best.rise + shift, sunset: best.set + shift };
+  }
+
+  /* ---------- Fetching ---------- */
+
   function loadCache() {
     try {
       var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-      if (c && c.data && c.ts) { lastOk = c.ts; render(c.data); return; }
+      if (c && c.data && c.ts) { lastOk = c.ts; data = c.data; }
     } catch (e) { /* ignore */ }
-    render(null);
+  }
+
+  function saveCache() {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: lastOk, data: data })); } catch (e) { /* ignore */ }
   }
 
   function schedule(ms) {
@@ -129,25 +271,36 @@
     timer = setTimeout(refresh, ms);
   }
 
-  function refresh() { request('https'); }
+  function refresh() {
+    var list = cities().slice();
+    clearTimeout(timer);
+    if (!list.length) return;
+    request('https', list, ++requestId);
+  }
 
   // Older TVs (roughly 2015–2017) may not trust current HTTPS certificates. Only for those,
   // fall back to plain http to the same weather host. Nothing else is ever contacted.
-  function request(scheme) {
-    var failed = function () { if (scheme === 'https') request('http'); else fail(); };
+  function request(scheme, list, id) {
+    var failed = function () {
+      if (id !== requestId) return;
+      if (scheme === 'https') request('http', list, id); else fail();
+    };
     var xhr = new XMLHttpRequest();
-    xhr.open('GET', url(scheme), true);
+    xhr.open('GET', url(scheme, list), true);
     xhr.timeout = 15000;
     xhr.onload = function () {
+      if (id !== requestId) return;
       if (xhr.status !== 200) return failed();
       try {
-        var data = JSON.parse(xhr.responseText);
-        if (!Array.isArray(data)) data = [data];
+        var res = JSON.parse(xhr.responseText);
+        if (!Array.isArray(res)) res = [res];
+        var next = {};
+        list.forEach(function (c, i) { if (res[i] && res[i].current) next[cityKey(c)] = res[i]; });
+        data = next;
         lastOk = Date.now();
         lastFailed = false;
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: lastOk, data: data })); } catch (e) { /* ignore */ }
-        render(data);
-        renderStatus();
+        saveCache();
+        render();
         schedule(REFRESH_MS);
       } catch (e) { failed(); }
     };
@@ -162,16 +315,22 @@
   }
 
   window.YingWeather = {
-    init: function () {
+    init: function (opts) {
       cardsEl = document.getElementById('weather-cards');
       statusEl = document.getElementById('weather-status');
+      if (opts && opts.onRender) onRender = opts.onRender;
       loadCache();
-      renderStatus();
+      render();
       refresh();
+      S.onChange(function (now, prev) {
+        if (citiesSig(now.cities) !== citiesSig(prev.cities)) { lastFailed = false; render(); refresh(); }
+        else if (now.units !== prev.units || now.clock !== prev.clock) render();
+      });
     },
     // Called when the app comes back to the foreground; timers may have been paused.
     refreshIfStale: function () {
       if (Date.now() - lastOk > REFRESH_MS) refresh();
-    }
+    },
+    sun: sun
   };
 })();

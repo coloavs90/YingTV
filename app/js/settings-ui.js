@@ -1,0 +1,335 @@
+/* The on-screen Settings screen, the city search (with an on-screen keyboard) and the
+   "Add app" picker. Everything is driven with the remote's arrows, OK and Back. */
+(function () {
+  'use strict';
+
+  var S = window.YingSettings, N = window.YingNav, L = window.YingLauncher, h = N.h;
+  var VERSION = '1.1.0';   // shown in the browser preview; on a TV the installed package's version is used
+
+  function version() {
+    try { return tizen.application.getCurrentApplication().appInfo.version || VERSION; } catch (e) { return VERSION; }
+  }
+
+  var US_STATES = {
+    'Alabama': 'AL', 'Alaska': 'AK', 'Arizona': 'AZ', 'Arkansas': 'AR', 'California': 'CA', 'Colorado': 'CO',
+    'Connecticut': 'CT', 'Delaware': 'DE', 'District of Columbia': 'DC', 'Florida': 'FL', 'Georgia': 'GA',
+    'Hawaii': 'HI', 'Idaho': 'ID', 'Illinois': 'IL', 'Indiana': 'IN', 'Iowa': 'IA', 'Kansas': 'KS',
+    'Kentucky': 'KY', 'Louisiana': 'LA', 'Maine': 'ME', 'Maryland': 'MD', 'Massachusetts': 'MA',
+    'Michigan': 'MI', 'Minnesota': 'MN', 'Mississippi': 'MS', 'Missouri': 'MO', 'Montana': 'MT',
+    'Nebraska': 'NE', 'Nevada': 'NV', 'New Hampshire': 'NH', 'New Jersey': 'NJ', 'New Mexico': 'NM',
+    'New York': 'NY', 'North Carolina': 'NC', 'North Dakota': 'ND', 'Ohio': 'OH', 'Oklahoma': 'OK',
+    'Oregon': 'OR', 'Pennsylvania': 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC', 'South Dakota': 'SD',
+    'Tennessee': 'TN', 'Texas': 'TX', 'Utah': 'UT', 'Vermont': 'VT', 'Virginia': 'VA', 'Washington': 'WA',
+    'West Virginia': 'WV', 'Wisconsin': 'WI', 'Wyoming': 'WY', 'Puerto Rico': 'PR'
+  };
+
+  /* ---------- Small builders ---------- */
+
+  function overlay(title, hint, body) {
+    var panel = h('div', { class: 'panel' }, [
+      h('div', { class: 'panel-head' }, [h('h2', { text: title }), h('span', { class: 'hint', text: hint })])
+    ].concat(body));
+    return h('div', { class: 'overlay' }, panel);
+  }
+
+  // opts: { sel, disabled }
+  function btn(label, navId, fn, opts) {
+    opts = opts || {};
+    return h('button', {
+      class: 'btn nav-item' + (opts.sel ? ' sel' : '') + (opts.disabled ? ' disabled' : ''),
+      'data-nav-id': navId,
+      text: label,
+      onselect: opts.disabled ? null : fn
+    });
+  }
+
+  function row(label, controls, extraClass) {
+    return h('div', { class: 'srow nav-row' + (extraClass ? ' ' + extraClass : '') }, [
+      typeof label === 'string' ? h('div', { class: 'slabel', text: label }) : label,
+      h('div', { class: 'sctl' }, controls)
+    ]);
+  }
+
+  function section(title, note, rows) {
+    return h('section', { class: 'sec' }, [h('h3', { text: title }), note ? h('p', { class: 'note', text: note }) : null].concat(rows));
+  }
+
+  function choiceRow(label, id, choices, value, set) {
+    return row(label, choices.map(function (c) {
+      return btn(c[1], id + ':' + c[0], function () { S.change(function (s) { set(s, c[0]); }); }, { sel: c[0] === value });
+    }));
+  }
+
+  /* ---------- Settings screen ---------- */
+
+  var settingsScope = null, scroller = null, resetArmed = 0;
+
+  function move(list, i, dir) {
+    var j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    var t = list[i]; list[i] = list[j]; list[j] = t;
+  }
+
+  // After moving something to the end of a list, keep focus on a button that still works.
+  function afterMove(prefix, i, dir, len) {
+    var j = i + dir, side = dir < 0 ? 'left' : 'right';
+    if ((dir < 0 && j === 0) || (dir > 0 && j === len - 1)) side = dir < 0 ? 'right' : 'left';
+    N.refresh(settingsScope, prefix + ':' + side);
+  }
+
+  function buildSettings() {
+    var s = S.get();
+    scroller.innerHTML = '';
+
+    scroller.appendChild(section('Display', null, [
+      choiceRow('Temperature', 'units', [['F', '°F'], ['C', '°C']], s.units, function (x, v) { x.units = v; }),
+      choiceRow('Clock', 'clock', [['12', '12-hour'], ['24', '24-hour']], s.clock, function (x, v) { x.clock = v; }),
+      choiceRow('Sky', 'sky', [['auto', 'Follows the sun'], ['night', 'Always night']], s.sky, function (x, v) { x.sky = v; }),
+      choiceRow('Ambient mode', 'idle', S.IDLE_CHOICES.map(function (m) { return [m, m ? m + ' min' : 'Off']; }),
+        s.idleMinutes, function (x, v) { x.idleMinutes = v; })
+    ]));
+    scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Ambient mode: after this long without a button press, only the clock and the mountains stay on screen. Any button brings everything back.' }));
+
+    var cityRows = s.cities.map(function (c, i) {
+      var id = 'city' + c.lat + ',' + c.lon, n = s.cities.length;
+      return row(h('div', { class: 'slabel' }, [h('span', { class: 'num', text: String(i + 1) }), c.name]), [
+        btn('Change', id + ':change', function () { openCitySearch(i); }),
+        btn('Move left', id + ':left', function () {
+          S.change(function (x) { move(x.cities, i, -1); }); afterMove(id, i, -1, n);
+        }, { disabled: i === 0 }),
+        btn('Move right', id + ':right', function () {
+          S.change(function (x) { move(x.cities, i, 1); }); afterMove(id, i, 1, n);
+        }, { disabled: i === n - 1 }),
+        btn('Remove', id + ':remove', function () { S.change(function (x) { x.cities.splice(i, 1); }); })
+      ]);
+    });
+    if (s.cities.length < S.MAX_CITIES) {
+      cityRows.push(row('', [btn('+ Add a city', 'add-city', function () { openCitySearch(-1); })], 'add'));
+    }
+    scroller.appendChild(section('Weather cities', 'Up to ' + S.MAX_CITIES + ', shown left to right. The first city also sets sunrise and sunset for the sky.', cityRows));
+
+    var tileRows = s.tiles.map(function (t, i) {
+      var info = L.tileInfo(t), key = S.tileKey(t), n = s.tiles.length;
+      var name = info ? info.name : t.key;
+      return row(h('div', { class: 'slabel' }, [info ? L.iconEl(info) : null, name]), [
+        btn('Move left', key + ':left', function () {
+          S.change(function (x) { move(x.tiles, i, -1); }); afterMove(key, i, -1, n);
+        }, { disabled: i === 0 }),
+        btn('Move right', key + ':right', function () {
+          S.change(function (x) { move(x.tiles, i, 1); }); afterMove(key, i, 1, n);
+        }, { disabled: i === n - 1 }),
+        btn('Remove', key + ':remove', function () {
+          S.change(function (x) { x.tiles.splice(i, 1); });
+          N.toast('Removed ' + name + ' from the home screen');
+        })
+      ], 'app');
+    });
+    if (s.tiles.length < S.MAX_TILES) {
+      tileRows.push(row('', [btn('+ Add an app', 'add-app', openAppPicker)], 'add'));
+    }
+    scroller.appendChild(section('App tiles', 'Shown left to right on the home screen. "Add an app" lists everything installed on this TV.', tileRows));
+
+    scroller.appendChild(section('About', null, [
+      row('YingTV ' + version() + ' · weather by Open-Meteo.com', [
+        btn(resetArmed ? 'Press OK again to reset' : 'Reset all settings', 'reset', function () {
+          if (resetArmed && Date.now() - resetArmed < 5000) {
+            resetArmed = 0;
+            S.reset();
+            N.toast('Settings reset');
+          } else {
+            resetArmed = Date.now();
+            buildSettings();
+            N.refresh(settingsScope, 'reset');
+          }
+        }, { sel: !!resetArmed })
+      ])
+    ]));
+  }
+
+  function openSettings() {
+    resetArmed = 0;
+    scroller = h('div', { class: 'scroller' });
+    var ov = overlay('Settings', 'Changes save automatically  ·  Back to close', [scroller]);
+    ov.firstChild.className += ' settings';
+    buildSettings();
+    settingsScope = N.openOverlay(ov, {
+      scroller: scroller,
+      onClose: function () { settingsScope = null; scroller = null; }
+    });
+  }
+
+  S.onChange(function () {
+    if (!settingsScope) return;
+    resetArmed = 0;
+    buildSettings();
+    N.refresh(settingsScope);
+  });
+
+  /* ---------- City search ---------- */
+
+  function placeName(r) {
+    if (r.country_code === 'US' && US_STATES[r.admin1]) return r.name + ', ' + US_STATES[r.admin1];
+    return r.name + (r.country ? ', ' + r.country : (r.admin1 ? ', ' + r.admin1 : ''));
+  }
+
+  function geocode(text, cb) {
+    var q = '/v1/search?count=5&language=en&format=json&name=' + encodeURIComponent(text);
+    (function attempt(scheme) {
+      var done = false;
+      var failed = function () {
+        if (done) return;
+        done = true;
+        if (scheme === 'https') attempt('http'); else cb(null);
+      };
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', scheme + '://geocoding-api.open-meteo.com' + q, true);
+      xhr.timeout = 10000;
+      xhr.onload = function () {
+        if (xhr.status !== 200) return failed();
+        try { done = true; cb(JSON.parse(xhr.responseText).results || []); } catch (e) { done = false; failed(); }
+      };
+      xhr.onerror = xhr.ontimeout = failed;
+      xhr.send();
+    })('https');
+  }
+
+  var KEYBOARD = ['ABCDEFGHIJ', 'KLMNOPQRST', "UVWXYZ'-.", '1234567890'];
+
+  function openCitySearch(replaceIndex) {
+    var text = '', timer = null, seq = 0, scope;
+    var city = S.get().cities[replaceIndex];
+
+    var typed = h('span', { class: 'typed' });
+    var box = h('div', { class: 'search-box' }, [typed, h('span', { class: 'caret' })]);
+    var status = h('p', { class: 'search-status', text: 'Type at least 2 letters of a city name, or a postal code.' });
+    var results = h('div', { class: 'results' });
+
+    var kb = h('div', { class: 'kb' });
+    KEYBOARD.forEach(function (letters, r) {
+      kb.appendChild(h('div', { class: 'kb-row nav-row' }, letters.split('').map(function (ch) {
+        return h('button', { class: 'key nav-item', 'data-nav-id': 'k' + r + ch, text: ch, onselect: function () { type(ch); } });
+      })));
+    });
+    kb.appendChild(h('div', { class: 'kb-row nav-row' }, [
+      h('button', { class: 'key wide nav-item', 'data-nav-id': 'space', text: 'Space', onselect: function () { type(' '); } }),
+      h('button', { class: 'key wide nav-item', 'data-nav-id': 'del', text: 'Delete', onselect: function () { type(null); } }),
+      h('button', { class: 'key wide nav-item', 'data-nav-id': 'clear', text: 'Clear', onselect: function () { text = ''; changed(); } })
+    ]));
+
+    function type(ch) {
+      if (ch === null) text = text.slice(0, -1);
+      else if (text.length < 40) text += text ? ch.toLowerCase() : ch;
+      changed();
+    }
+
+    function changed() {
+      typed.textContent = text;
+      clearTimeout(timer);
+      var q = text.replace(/^\s+|\s+$/g, '');
+      if (q.length < 2) {
+        seq++;
+        showResults(null, 'Type at least 2 letters of a city name, or a postal code.');
+        return;
+      }
+      status.textContent = 'Searching…';
+      timer = setTimeout(function () {
+        var mine = ++seq;
+        geocode(q, function (list) {
+          if (mine !== seq) return;
+          if (list === null) showResults(null, "Couldn't search right now. Check the TV's internet connection.");
+          else if (!list.length) showResults(null, 'No places found for “' + q + '”.');
+          else showResults(list, 'Choose a place with ▼ and press OK.');
+        });
+      }, 450);
+    }
+
+    function showResults(list, msg) {
+      status.textContent = msg;
+      results.innerHTML = '';
+      (list || []).forEach(function (r, i) {
+        if (typeof r.latitude !== 'number' || typeof r.longitude !== 'number') return;
+        var detail = [r.admin1, r.country].filter(function (x) { return x; }).join(', ');
+        results.appendChild(h('div', { class: 'nav-row' }, h('button', {
+          class: 'result nav-item', 'data-nav-id': 'r' + i,
+          onselect: function () { choose(r); }
+        }, [h('span', { class: 'rname', text: r.name }), h('span', { class: 'rdetail', text: detail })])));
+      });
+      N.refresh(scope);
+    }
+
+    function choose(r) {
+      var c = { name: placeName(r), lat: Math.round(r.latitude * 10000) / 10000, lon: Math.round(r.longitude * 10000) / 10000 };
+      S.change(function (s) {
+        if (replaceIndex >= 0 && replaceIndex < s.cities.length) s.cities[replaceIndex] = c;
+        else s.cities.push(c);
+      });
+      N.pop();
+      N.toast(c.name + (replaceIndex >= 0 ? ' added in place of ' + city.name : ' added'));
+    }
+
+    var ov = overlay(replaceIndex >= 0 ? 'Replace ' + city.name : 'Add a city', 'Back to cancel', [box, kb, status, results]);
+    ov.firstChild.className += ' search';
+    scope = N.openOverlay(ov, {
+      initial: 'k1A',
+      onKey: function (code, e) {
+        // A real keyboard (browser preview, or one plugged into the TV) can type directly.
+        if (code === N.KEY.BACKSPACE && text) { type(null); return true; }
+        if (e.ctrlKey || e.altKey || e.metaKey) return false;
+        if ((code >= 65 && code <= 90) || (code >= 48 && code <= 57)) { type(String.fromCharCode(code)); return true; }
+        if (code === 32) { type(' '); return true; }
+        if (code === 189) { type('-'); return true; }
+        if (code === 222) { type("'"); return true; }
+        if (code === 190) { type('.'); return true; }
+        return false;
+      },
+      onClose: function () { clearTimeout(timer); seq++; }
+    });
+  }
+
+  /* ---------- Add app picker ---------- */
+
+  var PER_ROW = 4;
+
+  function openAppPicker() {
+    var scope, grid = h('div', { class: 'scroller grid' }, h('p', { class: 'note', text: 'Looking for apps on this TV…' }));
+    var ov = overlay('Add an app', 'Back to close', [
+      h('p', { class: 'note', text: 'Everything installed on this TV. Pick one to add it to the home screen.' }), grid
+    ]);
+    ov.firstChild.className += ' picker';
+    scope = N.openOverlay(ov, { scroller: grid });
+
+    L.listApps(function (apps, failed) {
+      if (!scope || N.top() !== scope) return;
+      grid.innerHTML = '';
+      if (!apps.length) {
+        grid.appendChild(h('p', { class: 'note', text: failed ? "Couldn't read the list of apps on this TV." : 'No apps were found.' }));
+        return;
+      }
+      var tiles = S.get().tiles, have = {};
+      tiles.forEach(function (t) { have[S.tileKey(t)] = true; });
+      var rowEl = null;
+      apps.forEach(function (a, i) {
+        var tile = a.builtin ? { key: a.builtin } : { id: a.id, name: a.name, icon: a.icon || '' };
+        var info = L.tileInfo(tile) || { name: a.name, img: a.icon };
+        var added = !!have[S.tileKey(tile)];
+        if (i % PER_ROW === 0) { rowEl = h('div', { class: 'pick-row nav-row' }); grid.appendChild(rowEl); }
+        rowEl.appendChild(h('button', {
+          class: 'pick nav-item' + (added ? ' added' : ''), 'data-nav-id': 'app:' + a.id,
+          onselect: function () {
+            if (added) { N.toast(a.name + ' is already on the home screen'); return; }
+            if (S.get().tiles.length >= S.MAX_TILES) { N.toast('The home screen is full. Remove a tile first.'); return; }
+            S.change(function (s) { s.tiles.push(tile); });
+            N.pop();
+            N.toast('Added ' + a.name + ' to the home screen');
+          }
+        }, [L.iconEl(info), h('span', { class: 'pname', text: a.name }), added ? h('span', { class: 'badge', text: '✓ Added' }) : null]));
+      });
+      N.refresh(scope);
+    });
+  }
+
+  window.YingSettingsUI = {
+    open: openSettings,
+    openAppPicker: openAppPicker
+  };
+})();
