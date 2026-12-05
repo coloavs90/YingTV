@@ -9,6 +9,7 @@
     idleMinutes: 5,    // ambient mode after this many minutes without a button press; 0 = never
     ambientShows: 'clock', // what ambient mode shows: 'clock' or a scene id (scenes.js)
     sky: 'auto',       // 'auto' follows sunrise and sunset; 'night' keeps the starry night sky
+    seasonal: true,    // winter snowcaps, holiday fireworks, the countdown to the next holiday
     // Up to three. The first city also sets sunrise and sunset for the sky.
     cities: [
       { name: 'Golden, CO', lat: 39.7555, lon: -105.2211 },
@@ -75,7 +76,8 @@
       clock: pick(s.clock, ['12', '24'], d.clock),
       idleMinutes: pick(s.idleMinutes, IDLE_CHOICES, d.idleMinutes),
       ambientShows: pick(s.ambientShows, ['clock', 'snow', 'fire', 'rain', 'aquarium', 'aurora'], d.ambientShows),
-      sky: pick(s.sky, ['auto', 'night'], d.sky)
+      sky: pick(s.sky, ['auto', 'night'], d.sky),
+      seasonal: pick(s.seasonal, [true, false], d.seasonal)
     };
 
     out.cities = (Array.isArray(s.cities) ? s.cities : d.cities).filter(function (c) {

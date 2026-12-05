@@ -13,13 +13,16 @@
   var EVERY = { ics: 15 * MIN, holiday: 6 * HOUR, espn: 6 * HOUR };
   var RETRY_MS = 5 * MIN;          // after a failed read
   var KEEP_BEFORE = DAY, KEEP_AFTER = 30 * DAY;
-  var GAME_MS = 3 * HOUR;          // how long a game is shown as on
+  var GAME_MS = 3 * HOUR;          // how long a game is shown as on (longer while ESPN says it's still going)
+  var LIVE_MS = 8 * HOUR;          // stop asking for a game's score this long after its start
   var CACHE_KEY = 'yingtv.calendar.cache.v1';
-  var COLORS = ['#8fc3ff', '#f4c27a', '#7fd1a8', '#e58fb0', '#b79cf0', '#f29a76', '#6fd3d8', '#d4d97a'];
+  // Card fills behind white text (each at least 4:1 against white).
+  var COLORS = ['#3d7bd1', '#a87219', '#2e8656', '#b8466c', '#7450c0', '#bd5530', '#22808a', '#7a8424'];
   var ESPN = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var cache = {};       // calendarKey -> { at, ok, name, items: [...], error }
   var busy = {};        // calendarKey -> true while a read is under way
+  var liveBusy = {};    // calendarKey#gameId -> true while its score is being asked for
   var listeners = [];
 
   /* ---------- Small helpers ---------- */
@@ -97,19 +100,28 @@
 
   // One ESPN schedule event -> an item. A game without a set time ("TBD") keeps its date as
   // ESPN means it (US Eastern) and shows on that day.
+  // A score as ESPN gives it: "88" on the scoreboard, { displayValue: "88" } in a schedule.
+  function scoreOf(t) {
+    var v = t && t.score;
+    if (v && typeof v === 'object') v = v.displayValue;
+    return v === undefined || v === null ? '' : String(v);
+  }
+
   function espnItem(ev) {
-    var c = (ev.competitions || [])[0] || {}, home = '', away = '', tv = [];
+    var c = (ev.competitions || [])[0] || {}, home = '', away = '', hs = '', as = '', tv = [];
     (c.competitors || []).forEach(function (t) {
       var n = (t.team && (t.team.shortDisplayName || t.team.displayName)) || '';
-      if (t.homeAway === 'home') home = n; else away = n;
+      if (t.homeAway === 'home') { home = n; hs = scoreOf(t); } else { away = n; as = scoreOf(t); }
     });
+    var st = (c.status && c.status.type) || (ev.status && ev.status.type) || {};
     (c.broadcasts || []).forEach(function (b) {
       var n = (b.media && b.media.shortName) || (b.names && b.names[0]) || '';
       if (n && tv.indexOf(n) < 0) tv.push(n);
     });
     var at = espnTime(ev.date);
     if (isNaN(at) || !home || !away) return null;
-    var item = { id: String(ev.id), start: at, end: at + GAME_MS, allDay: false, title: away + ' at ' + home, tv: tv.join(', ') };
+    var item = { id: String(ev.id), start: at, end: at + GAME_MS, allDay: false, title: away + ' at ' + home, tv: tv.join(', '),
+      away: away, home: home, state: st.state || 'pre', detail: st.shortDetail || '', as: as, hs: hs };
     if (ev.timeValid === false) {
       // ESPN stores it at midnight Eastern: 05:00Z in winter, 04:00Z in summer. Four hours
       // back lands on that date either way.
@@ -143,6 +155,44 @@
     get(base + '3', function (err, text) { part(err, text, true); });
   }
 
+  /* ---------- Scores while a game is on ---------- */
+
+  function readSummary(text) {
+    try {
+      var comp = JSON.parse(text).header.competitions[0], st = comp.status.type, out = { state: st.state, detail: st.shortDetail || '', as: '', hs: '' };
+      comp.competitors.forEach(function (t) { if (t.homeAway === 'home') out.hs = scoreOf(t); else out.as = scoreOf(t); });
+      return out.state ? out : null;
+    } catch (e) { return null; }
+  }
+
+  // Asks ESPN for the score of each of your games that has started and isn't over yet (once
+  // a minute at most, and only while YingTV is on screen).
+  function live() {
+    if (document.hidden) return;
+    var now = Date.now();
+    S.get().calendars.forEach(function (c) {
+      var key = S.calendarKey(c), e = cache[key];
+      if (c.kind !== 'espn' || !e) return;
+      e.items.forEach(function (it) {
+        var id = key + '#' + it.id;
+        if (it.tbd || it.state === 'post' || it.start > now || now >= it.start + LIVE_MS || liveBusy[id]) return;
+        liveBusy[id] = true;
+        get(ESPN + c.sport + '/' + c.league + '/summary?event=' + encodeURIComponent(it.id), function (err, text) {
+          delete liveBusy[id];
+          var sc = !err && readSummary(text), cur = cache[key];
+          if (!sc || !cur) return;
+          cur.items.forEach(function (x) {
+            if (x.id !== it.id) return;
+            if (sc.state === 'post' && x.state !== 'post') x.finAt = Date.now();   // keeps the final up until the midnight after
+            x.state = sc.state; x.detail = sc.detail; x.as = sc.as; x.hs = sc.hs;
+          });
+          saveCache();
+          notify();
+        });
+      });
+    });
+  }
+
   function read(c, cb) {
     if (c.kind === 'espn') readEspn(c, cb);
     else readIcs(c.kind === 'holiday' ? holidayUrl(c.id) : c.url, cb);
@@ -167,13 +217,22 @@
         delete busy[key];
         if (!stillThere(key)) return;
         var prev = cache[key] || { items: [], name: '' };
+        if (!err) keepFinals(prev.items, res.items);
         cache[key] = err
           ? { at: Date.now(), ok: false, name: prev.name, items: prev.items, error: err }
           : { at: Date.now(), ok: true, name: res.name || prev.name, items: res.items, error: '' };
         saveCache();
         notify();
+        if (!err && c.kind === 'espn') live();
       });
     });
+  }
+
+  // A new schedule read keeps when each game's final was first seen.
+  function keepFinals(old, items) {
+    var fin = {};
+    old.forEach(function (x) { if (x.finAt) fin[x.id] = x.finAt; });
+    items.forEach(function (x) { if (fin[x.id] && x.state === 'post') x.finAt = fin[x.id]; });
   }
 
   function stillThere(key) {
@@ -193,6 +252,15 @@
 
   function colorOf(i) { return COLORS[i % COLORS.length]; }
 
+  function nextMidnight(ms) { var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); }
+
+  // A game still going stays on screen; a finished one keeps its final score until midnight.
+  function shownUntil(it) {
+    if (it.state === 'in') return Math.min(it.start + LIVE_MS, Math.max(it.end, Date.now() + MIN));
+    if (it.state === 'post' && it.hs) return Math.max(it.end, nextMidnight(it.finAt || it.start));
+    return it.end;
+  }
+
   // Every event from every calendar that overlaps [from, to), in time order (all-day first
   // within a day), each with its calendar's color.
   function upcoming(from, to) {
@@ -201,8 +269,10 @@
       var e = cache[S.calendarKey(c)];
       if (!e) return;
       e.items.forEach(function (it) {
-        if (it.start < to && (it.end > from || it.start >= from)) {
-          out.push({ start: it.start, end: it.end, allDay: !!it.allDay, title: it.title, tbd: !!it.tbd, tv: it.tv || '', color: colorOf(i), cal: c });
+        var end = shownUntil(it);
+        if (it.start < to && (end > from || it.start >= from)) {
+          out.push({ start: it.start, end: end, allDay: !!it.allDay, title: it.title, tbd: !!it.tbd, tv: it.tv || '', color: colorOf(i), cal: c,
+            state: it.state || '', detail: it.detail || '', away: it.away || '', home: it.home || '', as: it.as || '', hs: it.hs || '' });
         }
       });
     });
@@ -237,8 +307,8 @@
   loadCache();
   prune();
   S.onChange(function () { if (prune()) notify(); refresh(false); notify(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(false); });
-  setInterval(function () { refresh(false); }, MIN);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { refresh(false); live(); } });
+  setInterval(function () { refresh(false); live(); }, MIN);
   setTimeout(function () { refresh(false); }, 0);
 
   window.YingCalendar = {

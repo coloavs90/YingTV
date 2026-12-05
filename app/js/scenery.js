@@ -168,6 +168,14 @@
           }
         }
         if (d) parts.snow = el('path', { d: d, 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }, svg);
+
+        // Winter snowcaps: everything above a ragged line near the tops, cut to the ridge's shape.
+        var clip = el('clipPath', { id: 'far-ridge' }, el('defs', {}, svg));
+        el('path', { d: ridgePath(ys) }, clip);
+        // Its own random numbers, so the ridges after it keep their shapes.
+        var capRand = rng(2026), capLine = minY + 85, cap = 'M0 0 L' + W + ' 0';
+        for (var cx = W; cx >= 0; cx -= 24) cap += ' L' + cx + ' ' + (capLine + (capRand() - 0.5) * 26 + (yAt(ys, cx) - minY) * 0.35).toFixed(1);
+        parts.cap = el('path', { class: 'snowcap', d: cap + ' Z', 'clip-path': 'url(#far-ridge)', display: 'none' }, svg);
       }
 
       if (L.trees) {
@@ -199,6 +207,8 @@
       parts.snow.setAttribute('stroke-opacity', p.snow[1].toFixed(3));
     }
 
+    if (parts.cap) parts.cap.setAttribute('fill', mixColor(p.far, p.snow[0], Math.min(1, p.snow[1] * 0.9)));
+
     // Atmospheric perspective: far ridges take the haze color, near ones stay dark.
     var n = parts.layers.length;
     parts.layers.forEach(function (L, i) {
@@ -221,6 +231,7 @@
   window.YingScenery = {
     draw: draw,
     update: update,
-    setMode: function (mode) { skyMode = mode; }
+    setMode: function (mode) { skyMode = mode; },
+    setSnowcaps: function (on) { if (parts && parts.cap) parts.cap.setAttribute('display', on ? 'inline' : 'none'); }
   };
 })();

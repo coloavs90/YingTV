@@ -6,11 +6,11 @@
   var S = window.YingSettings, C = window.YingCalendar, N = window.YingNav, h = N.h;
   var DAY = 24 * 60 * 60 * 1000;
   var WEEK_DAYS = 7, SCROLL_STEP = 300;
-  var PANEL_DAYS = 14, PANEL_MAX = 6;
+  var PANEL_DAYS = 14, PANEL_MAX = 6;   // at most; fewer when they don't fit
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  var card = null, list = null;
+  var panel = null, list = null;
 
   function midnight(ms) { var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
 
@@ -24,22 +24,51 @@
     return MON[d.getMonth()] + ' ' + d.getDate();
   }
 
-  function timeLabel(it) {
-    if (it.allDay) return 'All day';
-    if (it.tbd) return 'TBD';
-    var d = new Date(it.start);
-    return S.timeText(d.getHours(), d.getMinutes());
+  var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  // "7 PM" or "7:30 PM" (12-hour), "19:00" (24-hour). keepMin keeps ":00" so a range lines up.
+  function clock(d, keepMin) {
+    var p = S.clockParts(d.getHours(), d.getMinutes());
+    return { t: p.suffix && !keepMin && d.getMinutes() === 0 ? p.main.replace(/:00$/, '') : p.main, s: p.suffix };
   }
 
-  function titleOf(it) { return it.title + (it.tv ? ' · ' + it.tv : ''); }
+  function startLabel(it) {
+    if (it.allDay) return 'All day';
+    if (it.tbd) return 'Time TBD';
+    var c = clock(new Date(it.start), false);
+    return c.t + (c.s ? ' ' + c.s : '');
+  }
 
-  function eventRow(it, now) {
-    return h('div', { class: 'ev' }, [
-      h('div', { class: 'when' }, [
-        h('span', { class: 'dot', style: 'background-color:' + it.color }),
-        h('span', { text: dayLabel(it.start, now) + ' · ' + timeLabel(it) })
-      ]),
-      h('div', { class: 'what', text: titleOf(it) })
+  // Like a phone calendar: "6 – 8 PM", "7:00 – 9:30 PM", "11 AM – 2 PM". Games only have a start.
+  function timeLabel(it) {
+    if (it.allDay || it.tbd || !(it.end > it.start) || (it.cal && it.cal.kind === 'espn')) return startLabel(it);
+    var s = new Date(it.start), e = new Date(it.end), keep = s.getMinutes() !== 0 || e.getMinutes() !== 0;
+    var a = clock(s, keep), b = clock(e, keep);
+    if (!a.s) return a.t + ' – ' + b.t;
+    if (a.s === b.s) return a.t + ' – ' + b.t + ' ' + b.s;
+    return a.t + ' ' + a.s + ' – ' + b.t + ' ' + b.s;
+  }
+
+  // A game that has started (or ended) with a score from ESPN.
+  function scored(it) { return (it.state === 'in' || it.state === 'post') && it.hs !== '' && it.as !== ''; }
+  function scoreTitle(it) { return it.away + ' ' + it.as + ' · ' + it.home + ' ' + it.hs; }
+
+  function card(it) {
+    var live = scored(it);
+    return h('div', { class: 'ev', style: 'background-color:' + it.color }, [
+      h('div', { class: 'what', text: live ? scoreTitle(it) : it.title }),
+      h('div', { class: 'sub', text: live
+        ? it.detail + (it.state === 'in' && it.tv ? ' · ' + it.tv : '')
+        : timeLabel(it) + (it.tv ? ' · ' + it.tv : '') })
+    ]);
+  }
+
+  // One day: the weekday and date on the left (today's date circled), its events as cards.
+  function dayGroup(dayMs, now, items, emptyText) {
+    var d = new Date(dayMs);
+    return h('div', { class: 'daygrp' + (midnight(dayMs) === midnight(now) ? ' today' : '') }, [
+      h('div', { class: 'date' }, [h('div', { class: 'wd', text: WD[d.getDay()] }), h('div', { class: 'dn', text: String(d.getDate()) })]),
+      h('div', { class: 'cards' }, items.length ? items.map(card) : [h('p', { class: 'none', text: emptyText })])
     ]);
   }
 
@@ -48,45 +77,54 @@
   function renderPanel() {
     var box = document.getElementById('agenda');
     if (!box) return;
-    if (!S.get().calendars.length) { box.innerHTML = ''; card = list = null; return; }
-    if (!card) {
+    if (!S.get().calendars.length) { box.innerHTML = ''; panel = list = null; return; }
+    if (!panel) {
       list = h('div', { class: 'evs' });
-      card = h('button', { class: 'tile agenda-card nav-item', 'data-nav-id': 'agenda' }, [h('h2', { text: 'Up next' }), list]);
-      card.yingSelect = openWeek;
+      panel = h('button', { class: 'tile agenda-card nav-item', 'data-nav-id': 'agenda' }, list);
+      panel.yingSelect = openWeek;
       box.innerHTML = '';
-      box.appendChild(h('div', { class: 'nav-row' }, card));
+      box.appendChild(h('div', { class: 'nav-row' }, panel));
     }
     var now = Date.now(), items = C.upcoming(now, now + PANEL_DAYS * DAY).slice(0, PANEL_MAX);
     list.innerHTML = '';
-    if (!items.length) list.appendChild(h('p', { class: 'none', text: 'Nothing in the next 2 weeks' }));
-    items.forEach(function (it) { list.appendChild(eventRow(it, now)); });
+    if (!items.length) { list.appendChild(h('p', { class: 'none', text: 'Nothing in the next 2 weeks' })); return; }
+    // Events already under way count as today.
+    var groups = [], last = null;
+    items.forEach(function (it) {
+      var day = midnight(Math.max(it.start, now));
+      if (!last || last.day !== day) { last = { day: day, items: [] }; groups.push(last); }
+      last.items.push(it);
+    });
+    groups.forEach(function (g) { list.appendChild(dayGroup(g.day, now, g.items)); });
+    fit();
+  }
+
+  // Drops the last events until what's left fits inside the panel (the TV's font is wider
+  // than most browsers', so this is measured rather than counted).
+  function fit() {
+    var bottom = panel.getBoundingClientRect().bottom - 12, evs = list.querySelectorAll('.ev');
+    for (var i = evs.length - 1; i > 0 && evs[i].getBoundingClientRect().bottom > bottom; i--) {
+      var grp = evs[i].parentNode;
+      grp.removeChild(evs[i]);
+      if (!grp.children.length) list.removeChild(grp.parentNode);
+    }
   }
 
   /* ---------- The next 7 days (OK on the panel) ---------- */
 
-  function weekDay(d, now) {
-    var t = new Date(now), start = new Date(t.getFullYear(), t.getMonth(), t.getDate() + d).getTime();
-    var end = new Date(t.getFullYear(), t.getMonth(), t.getDate() + d + 1).getTime();
-    var day = new Date(start), name = d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : DAYS[day.getDay()];
-    // Today lists only what isn't over yet.
-    var items = C.upcoming(d === 0 ? now : start, end);
-    return h('section', { class: 'day' }, [h('h3', { text: name + ' \u00b7 ' + MON[day.getMonth()] + ' ' + day.getDate() })].concat(
-      items.length ? items.map(function (it) {
-        return h('div', { class: 'wk-ev' }, [
-          h('span', { class: 't' }, [h('span', { class: 'dot', style: 'background-color:' + it.color }), h('span', { text: timeLabel(it) })]),
-          h('span', { class: 'what', text: titleOf(it) })
-        ]);
-      }) : [h('p', { class: 'none', text: 'Nothing planned' })]));
-  }
-
   function openWeek() {
-    var now = Date.now(), scroller = h('div', { class: 'scroller' });
-    for (var d = 0; d < WEEK_DAYS; d++) scroller.appendChild(weekDay(d, now));
-    var panel = h('div', { class: 'panel week' }, [
-      h('div', { class: 'panel-head' }, [h('h2', { text: 'Next 7 days' }), h('span', { class: 'hint', text: '\u25b2 \u25bc scroll  \u00b7  Back to close' })]),
+    var now = Date.now(), t = new Date(now), scroller = h('div', { class: 'scroller' });
+    for (var d = 0; d < WEEK_DAYS; d++) {
+      var start = new Date(t.getFullYear(), t.getMonth(), t.getDate() + d).getTime();
+      var end = new Date(t.getFullYear(), t.getMonth(), t.getDate() + d + 1).getTime();
+      // Today lists only what isn't over yet.
+      scroller.appendChild(dayGroup(start, now, C.upcoming(d === 0 ? now : start, end), 'Nothing planned'));
+    }
+    var box = h('div', { class: 'panel week' }, [
+      h('div', { class: 'panel-head' }, [h('h2', { text: 'Next 7 days' }), h('span', { class: 'hint', text: '▲ ▼ scroll  ·  Back to close' })]),
       scroller
     ]);
-    N.openOverlay(h('div', { class: 'overlay' }, panel), {
+    N.openOverlay(h('div', { class: 'overlay' }, box), {
       onKey: function (code) {
         if (code === N.KEY.UP || code === N.KEY.DOWN) {
           scroller.scrollTop += code === N.KEY.DOWN ? SCROLL_STEP : -SCROLL_STEP;
@@ -104,10 +142,12 @@
   // without a time are left out: they have no moment to point to).
   function nextLine(now) {
     now = now || Date.now();
+    var on = C.upcoming(now, now + DAY).filter(function (it) { return it.state === 'in' && scored(it); });
+    if (on.length) return 'Now: ' + scoreTitle(on[0]) + ' · ' + on[0].detail;
     var items = C.upcoming(now, now + DAY).filter(function (it) { return !it.allDay && !it.tbd && it.start >= now; });
     if (!items.length) return '';
     var it = items[0];
-    return 'Next: ' + it.title + ' \u00b7 ' + dayLabel(it.start, now).toLowerCase() + ' ' + timeLabel(it);
+    return 'Next: ' + it.title + ' \u00b7 ' + dayLabel(it.start, now).toLowerCase() + ' ' + startLabel(it);
   }
 
   C.onUpdate(renderPanel);
@@ -118,6 +158,6 @@
     nextLine: nextLine,
     dayLabel: dayLabel,
     timeLabel: timeLabel,
-    titleOf: titleOf
+    startLabel: startLabel
   };
 })();

@@ -29,9 +29,10 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🕒 **Clock & date** | Large and easy to read across the room. 12‑ or 24‑hour. |
 | ⛅ **Weather for up to 3 places** | Current temperature, conditions and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key), in °F or °C. Refreshes every 30 minutes and keeps showing the last good data when offline. |
 | 📅 **5-day forecast** | Highlight a city and press **OK**: five days of highs, lows, conditions and chance of rain or snow, plus sunrise and sunset. **◀ ▶** switches cities. |
-| 📆 **Calendar** | An **Up next** panel beside the app tiles lists what's coming from your Google Calendars, holidays and your teams' games (with the TV channel). **OK** opens the next 7 days; ambient mode shows the next event under the clock. Add calendars in Settings with the remote (team schedules come from ESPN). |
+| 📆 **Calendar** | A panel beside the app tiles, laid out like a phone calendar (each event a colored card under its day), lists what's coming from your Google Calendars, holidays and your teams' games (with the TV channel, and the live score while a game is on). **OK** opens the next 7 days; ambient mode shows the next event under the clock. Add calendars in Settings with the remote (team schedules come from ESPN). |
 | ▶️ **Any app as a tile** | YouTube, YouTube TV and Jellyfin to start. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Moonlight, Spotify or anything else. No app IDs needed. About 20 well-known apps get a drawn icon; others use the TV's own icon or a colored letter. |
-| ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
+| 🎆 **Seasonal touches** | Snow on the far peaks in winter, fireworks on the nights of July 4th and New Year's Eve, and a countdown under the date to the next big holiday ("Christmas in 20 days"). One switch in Settings turns them off. |
+| ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, seasonal touches, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
 | 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
 | 🔥 **Scenes** | Five silent, full-screen scenes for when guests are over: snowfall, a fireplace, rain, an aquarium and the northern lights. Start one from **Scenes**, or let ambient mode show it. |
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
@@ -96,8 +97,8 @@ In YingTV, open **Settings** (under the app tiles) to pick your cities, units an
     <td width="50%"><img src="docs/screenshots/scaled-720p.png" alt="The launcher scaled down to 1280 by 720"><br><sub><b>Any screen size:</b> the 1080p layout scales to fit (shown here at 720p).</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/calendar.png" alt="The home screen with an Up next panel on the left listing family events, a Nuggets game with its TV channel and a holiday, beside the app tiles"><br><sub><b>Up next:</b> your calendars, holidays and teams beside the apps.</sub></td>
-    <td width="50%"><img src="docs/screenshots/week.png" alt="The next 7 days, each day with its events or Nothing planned"><br><sub><b>Next 7 days:</b> press OK on the Up next panel.</sub></td>
+    <td width="50%"><img src="docs/screenshots/calendar.png" alt="The home screen with a calendar panel on the left: days down the side, today circled, and each event as a colored card, including a Nuggets game with its TV channel and a holiday, beside the app tiles"><br><sub><b>Up next:</b> your calendars, holidays and teams beside the apps.</sub></td>
+    <td width="50%"><img src="docs/screenshots/week.png" alt="The next 7 days: each day with its events as colored cards, or Nothing planned"><br><sub><b>Next 7 days:</b> press OK on the Up next panel.</sub></td>
   </tr>
   <tr>
     <td colspan="2"><img src="docs/screenshots/scenes.png" alt="The Scenes picker: Snowfall, Fireplace, Rain, Aquarium and Northern lights, each with a small preview"><br><sub><b>Scenes:</b> snowfall, a fireplace, rain, an aquarium and the northern lights, all silent. Start one from <b>Scenes</b>, or let ambient mode show it.</sub></td>
@@ -126,7 +127,7 @@ YingTV is a standard Tizen web app (`.wgt`). It's written so that TVs back to 20
 
 ## 🛠️ Make it yours
 
-Most things are in **Settings** on the TV: cities, °F/°C, 12/24‑hour, the sky, ambient mode, and which app tiles appear in what order. Settings are saved on each TV.
+Most things are in **Settings** on the TV: cities, °F/°C, 12/24‑hour, the sky, seasonal touches, ambient mode, and which app tiles appear in what order. Settings are saved on each TV.
 
 To change what a **fresh install** starts with, or to go further:
 
@@ -150,6 +151,7 @@ app/                     the TV app (this folder becomes the .wgt)
   js/nav.js              remote navigation shared by every screen
   js/scenery.js          layered mountain SVG, sky through the day
   js/weather.js          Open-Meteo, 30-min refresh, offline cache, 5-day forecast
+  js/seasons.js          winter snowcaps, holiday fireworks and countdown
   js/launcher.js         app tiles, installed-app list, launching, diagnostics
   js/settings-ui.js      Settings screen, city search, "Add an app"
   js/main.js             clock, home screen, ambient mode, scaling

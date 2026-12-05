@@ -565,7 +565,15 @@ async function calendarPage(page, calendars, opts) {
   opts = opts || {};
   if (opts.install) await page.clock.install({ time: opts.now || NOW }); else await page.clock.setFixedTime(opts.now || NOW);
   await page.route(/calendar\.google\.com/, (r) => opts.fail ? r.abort() : r.fulfill(text(/holiday/.test(decodeURIComponent(r.request().url())) ? HOLIDAY_ICS : (opts.ics || FAMILY_ICS))));
-  await page.route(/site\.api\.espn\.com/, (r) => opts.fail ? r.abort() : r.fulfill(json(/seasontype=3/.test(r.request().url()) ? { events: [] } : (opts.espn || NUGGETS))));
+  await page.route(/site\.api\.espn\.com/, (r) => {
+    const u = r.request().url();
+    if (opts.fail) return r.abort();
+    if (/\/summary\?event=/.test(u)) {
+      if (opts.summaries) opts.summaries.push(u);
+      return opts.summary ? r.fulfill(json(opts.summary(/event=([^&]+)/.exec(u)[1]))) : r.abort();
+    }
+    return r.fulfill(json(/seasontype=3/.test(u) ? { events: [] } : (opts.espn || NUGGETS)));
+  });
   if (calendars) await page.addInitScript((c) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: c })), calendars);
   await page.goto(URL);
   await page.waitForSelector('.tile.app');
@@ -602,10 +610,10 @@ check('calendar: private, holiday and team events merge in time order, colored b
   const u = await upcoming(page);
   const got = u.map((i) => i.when + ' ' + i.title + ' ' + i.color + (i.tbd ? ' TBD' : '') + (i.tv ? ' tv:' + i.tv : ''));
   const want = [
-    'Sun Dec 06 2026 19:00 Kings at Nuggets #f4c27a tv:ALT, NBA TV',
-    'Mon Dec 07 2026 14:30 Dentist #8fc3ff',
-    'Thu Dec 10 2026 00:00 Nuggets at Warriors #f4c27a TBD',
-    'Thu Dec 24 2026 00:00 Christmas Eve #7fd1a8'
+    'Sun Dec 06 2026 19:00 Kings at Nuggets #a87219 tv:ALT, NBA TV',
+    'Mon Dec 07 2026 14:30 Dentist #3d7bd1',
+    'Thu Dec 10 2026 00:00 Nuggets at Warriors #a87219 TBD',
+    'Thu Dec 24 2026 00:00 Christmas Eve #2e8656'
   ];
   if (got.join('\n') !== want.join('\n')) throw new Error('\n' + got.join('\n'));
 });
@@ -695,36 +703,42 @@ check('home: with a calendar, the panel is on the left and every tile fits on th
   }
 });
 
-check('home: the panel lists what is next with day, time, title and channel', async (page) => {
+const grpDate = (e) => { const g = e.closest('.daygrp'); return g.querySelector('.wd').textContent + ' ' + g.querySelector('.dn').textContent; };
+check('home: the panel lists what is next as colored cards under their days', async (page) => {
   await homeWith(page, [FAMILY, NUGGETS_CAL, US_HOLIDAYS], 3);
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 3, null, { timeout: 5000 }).catch(async () => { throw new Error(await page.textContent('#agenda')); });
-  const rows = await page.evaluate(() => [].map.call(document.querySelectorAll('#agenda .ev'), (e) =>
-    e.querySelector('.when').textContent + ' | ' + e.querySelector('.what').textContent + ' | ' + e.querySelector('.dot').style.backgroundColor));
+  const rows = await page.evaluate((f) => [].map.call(document.querySelectorAll('#agenda .ev'), (e) =>
+    new Function('return ' + f)()(e) + ' | ' + e.querySelector('.what').textContent + ' | ' + e.querySelector('.sub').textContent + ' | ' + e.style.backgroundColor), grpDate.toString());
   const want = [
-    'Tomorrow · 7:00 PM | Kings at Nuggets · ALT, NBA TV | rgb(244, 194, 122)',
-    'Monday · 2:30 PM | Dentist | rgb(143, 195, 255)',
-    'Thursday · TBD | Nuggets at Warriors | rgb(244, 194, 122)'
+    'Sun 6 | Kings at Nuggets | 7 PM · ALT, NBA TV | rgb(168, 114, 25)',
+    'Mon 7 | Dentist | 2:30 – 3:30 PM | rgb(61, 123, 209)',
+    'Thu 10 | Nuggets at Warriors | Time TBD | rgb(168, 114, 25)'
   ];   // Christmas Eve is 19 days out: past the panel's 2 weeks
   if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
   const days = await page.evaluate(() => [[2026, 11, 5, 23], [2026, 11, 6, 0], [2026, 11, 11, 9], [2026, 11, 12, 9], [2027, 0, 1, 9], [2026, 11, 3, 9]]
     .map((a) => YingAgenda.dayLabel(new Date(a[0], a[1], a[2], a[3]).getTime(), Date.now())));
   if (days.join() !== 'Today,Tomorrow,Friday,Dec 12,Jan 1,Today') throw new Error(days.join());
-  const head = await page.textContent('#agenda h2');
-  if (head !== 'Up next') throw new Error(head);
+  // Times read like a phone calendar: the hour alone when on the hour, AM/PM once when shared.
+  const ranges = await page.evaluate(() => [[18, 0, 20, 0], [19, 0, 21, 30], [11, 0, 14, 0], [8, 0, 8, 30], [21, 0, 21, 0], [22, 0, 25, 0]].map((a) =>
+    YingAgenda.timeLabel({ start: new Date(2026, 11, 8, a[0], a[1]).getTime(), end: new Date(2026, 11, 8, a[2], a[3]).getTime() })));
+  if (ranges.join(' | ') !== '6 – 8 PM | 7:00 – 9:30 PM | 11 AM – 2 PM | 8:00 – 8:30 AM | 9 PM | 10 PM – 1 AM') throw new Error(ranges.join(' | '));
+  await page.evaluate(() => YingSettings.change((s) => { s.clock = '24'; }));
+  const r24 = await page.evaluate(() => YingAgenda.timeLabel({ start: new Date(2026, 11, 8, 18).getTime(), end: new Date(2026, 11, 8, 20).getTime() }));
+  if (r24 !== '18:00 – 20:00') throw new Error(r24);
 });
 
-check('home: the panel shows at most 6, today first, and nothing small', async (page) => {
+check('home: the panel fills its space without running past it; today is circled', async (page) => {
   const evs = [];
   for (let i = 0; i < 9; i++) evs.push('BEGIN:VEVENT', 'UID:m' + i, 'DTSTART:2026120' + (5 + (i % 3)) + 'T' + (18 + (i % 5)) + '0000Z', 'SUMMARY:Meeting ' + i, 'END:VEVENT');
   await homeWith(page, [FAMILY], 3, { ics: ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n') });
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
   const n = await page.evaluate(() => document.querySelectorAll('#agenda .ev').length);
-  if (n !== 6) throw new Error(n + ' shown');
-  const first = await page.textContent('#agenda .ev .when');
-  if (!/^Today · /.test(first)) throw new Error(first);
+  if (n < 5 || n > 6) throw new Error(n + ' shown');
+  const first = await page.evaluate(() => { const g = document.querySelector('#agenda .daygrp'); return g.classList.contains('today') + ' ' + g.querySelector('.wd').textContent + ' ' + g.querySelector('.dn').textContent; });
+  if (first !== 'true Sat 5') throw new Error(first);
   const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#agenda *'), (e) => e.children.length === 0 && e.textContent && parseFloat(getComputedStyle(e).fontSize) < 24).length);
   if (small) throw new Error(small + ' texts below 24px');
-  const clipped = await page.evaluate(() => { const c = document.querySelector('#agenda .agenda-card').getBoundingClientRect(); return [].some.call(document.querySelectorAll('#agenda .ev'), (e) => e.getBoundingClientRect().bottom > c.bottom); });
+  const clipped = await page.evaluate(() => { const c = document.querySelector('#agenda .agenda-card').getBoundingClientRect(); return [].some.call(document.querySelectorAll('#agenda .ev'), (e) => e.getBoundingClientRect().bottom > c.bottom - 10); });
   if (clipped) throw new Error('events run past the panel');
 });
 
@@ -772,17 +786,18 @@ check('week: OK on the panel opens the next 7 days; Back returns to the panel', 
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 3);
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('Enter');
-  await page.waitForSelector('.week .day');
-  const days = await page.evaluate(() => [].map.call(document.querySelectorAll('.week .day'), (d) =>
-    d.querySelector('h3').textContent + ': ' + [].map.call(d.querySelectorAll('.wk-ev, .none'), (e) => e.textContent).join(' / ')));
+  await page.waitForSelector('.week .daygrp');
+  const days = await page.evaluate(() => [].map.call(document.querySelectorAll('.week .daygrp'), (d) =>
+    d.querySelector('.wd').textContent + ' ' + d.querySelector('.dn').textContent + ': ' +
+    [].map.call(d.querySelectorAll('.ev, .none'), (e) => e.classList.contains('none') ? e.textContent : e.querySelector('.what').textContent + ' — ' + e.querySelector('.sub').textContent).join(' / ')));
   const want = [
-    'Today · Dec 5: Nothing planned',
-    'Tomorrow · Dec 6: 7:00 PMKings at Nuggets · ALT, NBA TV',
-    'Monday · Dec 7: 2:30 PMDentist',
-    'Tuesday · Dec 8: Nothing planned',
-    'Wednesday · Dec 9: Nothing planned',
-    'Thursday · Dec 10: TBDNuggets at Warriors',
-    'Friday · Dec 11: Nothing planned'
+    'Sat 5: Nothing planned',
+    'Sun 6: Kings at Nuggets — 7 PM · ALT, NBA TV',
+    'Mon 7: Dentist — 2:30 – 3:30 PM',
+    'Tue 8: Nothing planned',
+    'Wed 9: Nothing planned',
+    'Thu 10: Nuggets at Warriors — Time TBD',
+    'Fri 11: Nothing planned'
   ];
   if (days.join('\n') !== want.join('\n')) throw new Error('\n' + days.join('\n'));
   const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('.week *'), (e) => e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24).length);
@@ -797,7 +812,7 @@ check('week: Up and Down scroll a long week', async (page) => {
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('Enter');
-  await page.waitForSelector('.week .day');
+  await page.waitForSelector('.week .daygrp');
   const top = () => page.evaluate(() => document.querySelector('.week .scroller').scrollTop);
   if (await top() !== 0) throw new Error('starts scrolled');
   await page.keyboard.press('ArrowDown');
@@ -860,9 +875,9 @@ check('settings: each calendar shows its color, name and what was read', async (
   await page.waitForFunction(() => [].every.call(document.querySelectorAll('.cal-item .cal-status'), (e) => /✓/.test(e.textContent)) && document.querySelectorAll('.cal-item').length === 3);
   const rows = await calRows(page);
   const want = [
-    'rgb(143, 195, 255) Family | ✓ Read “Family”, 1 event in the next month',
-    'rgb(244, 194, 122) Denver Nuggets | ✓ 2 games in the next month',
-    'rgb(127, 209, 168) US holidays | ✓ Read “Holidays in United States”, 1 event in the next month'
+    'rgb(61, 123, 209) Family | ✓ Read “Family”, 1 event in the next month',
+    'rgb(168, 114, 25) Denver Nuggets | ✓ 2 games in the next month',
+    'rgb(46, 134, 86) US holidays | ✓ Read “Holidays in United States”, 1 event in the next month'
   ];
   if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
   await press(page, 'cal1:remove');
@@ -975,6 +990,150 @@ check('review: Change never shows the whole secret address', async (page) => {
 check('review: a calendar whose file breaks the reader says so instead of reading forever', async (page) => {
   await calendarPage(page, [FAMILY], { ics: 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=constructor:20261210T090000\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:x\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=constructor:20261210T090000\r\nDTSTART:20261210T100000Z\r\nSUMMARY:y\r\nEND:VEVENT\r\nEND:VCALENDAR' });
   await page.waitForFunction(() => { const t = YingCalendar.status(YingSettings.get().calendars[0]); return t && t !== 'Reading…'; }, null, { timeout: 5000 });
+});
+
+/* ---------- Live scores ---------- */
+const summary = (state, detail, away, home) => ({ header: { competitions: [{ status: { type: { state, shortDetail: detail } },
+  competitors: [{ homeAway: 'home', score: String(home) }, { homeAway: 'away', score: String(away) }] }] } });
+const firstCard = (page) => page.evaluate(() => { const e = document.querySelector('#agenda .ev'); return e ? e.querySelector('.what').textContent + ' | ' + e.querySelector('.sub').textContent : ''; });
+const GAME_NIGHT = new Date('2026-12-07T03:00:00Z');   // Sun Dec 6, 8 PM in Denver; Kings at Nuggets began at 7
+
+check('scores: a game on now shows its score and clock, on the card and the ambient line', async (page) => {
+  const asked = [];
+  await homeWith(page, [NUGGETS_CAL], 3, { now: GAME_NIGHT, install: true, summaries: asked, summary: () => summary('in', '3rd Qtr 5:12', 80, 88) });
+  await page.waitForFunction(() => /80/.test((document.querySelector('#agenda .ev .what') || {}).textContent || ''));
+  const c = await firstCard(page);
+  if (c !== 'Kings 80 · Nuggets 88 | 3rd Qtr 5:12 · ALT, NBA TV') throw new Error(c);
+  if (!/summary\?event=g1$/.test(asked[0]) || !/basketball\/nba\//.test(asked[0])) throw new Error(asked[0]);
+  const line = await page.evaluate(() => YingAgenda.nextLine());
+  if (line !== 'Now: Kings 80 · Nuggets 88 · 3rd Qtr 5:12') throw new Error(line);
+  const wk = await page.evaluate(() => { YingAgenda.openWeek(); return document.querySelector('.week .ev .what').textContent; });
+  if (wk !== 'Kings 80 · Nuggets 88') throw new Error('week: ' + wk);
+});
+
+check('scores: a game running long stays; a finished one keeps its final until midnight and stops asking', async (page) => {
+  const asked = [];
+  let state = 'in';
+  await homeWith(page, [NUGGETS_CAL], 3, { now: new Date('2026-12-07T05:30:00Z'), install: true, summaries: asked,
+    summary: () => state === 'in' ? summary('in', '2OT 1:10', 120, 121) : summary('post', 'Final/2OT', 124, 127) });
+  await page.waitForFunction(() => /121/.test((document.querySelector('#agenda .ev .what') || {}).textContent || ''));   // 3.5 h after the start
+  state = 'post';
+  await page.clock.fastForward(61 * 1000);
+  await page.waitForFunction(() => /Final/.test((document.querySelector('#agenda .ev .sub') || {}).textContent || ''));
+  const c = await firstCard(page);
+  if (c !== 'Kings 124 · Nuggets 127 | Final/2OT') throw new Error(c);
+  const n = asked.length;
+  await page.clock.fastForward(5 * 60 * 1000);
+  if (asked.length !== n) throw new Error('still asking after the final: ' + (asked.length - n));
+  const after = await page.evaluate(() => YingCalendar.upcoming(Date.parse('2026-12-07T07:30:00Z'), Date.parse('2026-12-08T07:00:00Z')).map((i) => i.title).join());
+  if (/Kings/.test(after)) throw new Error('still there after midnight: ' + after);
+});
+
+check('scores: nothing is asked while no game is on', async (page) => {
+  const asked = [];
+  await homeWith(page, [NUGGETS_CAL], 3, { install: true, summaries: asked, summary: () => summary('in', 'x', 1, 2) });
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 2);
+  await page.clock.fastForward(5 * 60 * 1000);
+  if (asked.length) throw new Error(asked.length + ' summary requests');
+});
+
+check('scores: a final score already in the schedule is shown', async (page) => {
+  const done = game('g9', '2026-12-07T02:00Z', 'Kings', 'Nuggets', true, ['ALT']);
+  done.competitions[0].status = { type: { state: 'post', shortDetail: 'Final' } };
+  done.competitions[0].competitors[0].score = { value: 107, displayValue: '107' };
+  done.competitions[0].competitors[1].score = { value: 98, displayValue: '98' };
+  await homeWith(page, [NUGGETS_CAL], 3, { now: new Date('2026-12-07T05:30:00Z'), espn: { events: [done] } });
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 1);
+  const c = await firstCard(page);
+  if (c !== 'Kings 98 · Nuggets 107 | Final') throw new Error(c);
+});
+
+check('scores: a game the TV last saw in progress drops off 8 hours after its start', async (page) => {
+  const on = game('g9', '2026-12-07T02:00Z', 'Kings', 'Nuggets', true, ['ALT']);
+  on.competitions[0].status = { type: { state: 'in', shortDetail: '3rd 5:12' } };
+  on.competitions[0].competitors[0].score = { displayValue: '80' };
+  on.competitions[0].competitors[1].score = { displayValue: '88' };
+  await homeWith(page, [NUGGETS_CAL], 3, { now: new Date('2026-12-07T10:30:00Z'), espn: { events: [on] } });
+  await page.waitForFunction(() => document.querySelector('#agenda .ev, #agenda .none'));
+  const shown = await page.evaluate(() => YingCalendar.upcoming(Date.now(), Date.now() + 864e5).map((i) => i.title).join());
+  if (/Kings/.test(shown)) throw new Error('stale live game still shown: ' + shown);
+});
+
+check('scores: a late game that ends after midnight still shows its final', async (page) => {
+  let state = 'in';
+  // 9:30 PM tip in Denver; it is now 12:40 AM and the game is in overtime.
+  const late = { team: { displayName: 'Denver Nuggets' }, events: [game('g7', '2026-12-07T04:30Z', 'Kings', 'Nuggets', true, ['ALT'])] };
+  await homeWith(page, [NUGGETS_CAL], 3, { now: new Date('2026-12-07T07:40:00Z'), install: true, espn: late,
+    summary: () => state === 'in' ? summary('in', 'OT 0:40', 120, 121) : summary('post', 'Final/OT', 122, 125) });
+  await page.waitForFunction(() => /121/.test((document.querySelector('#agenda .ev .what') || {}).textContent || ''));
+  state = 'post';
+  await page.clock.fastForward(61 * 1000);
+  await page.waitForFunction(() => /Final/.test((document.querySelector('#agenda .ev .sub') || {}).textContent || ''), null, { timeout: 5000 });
+});
+
+/* ---------- Seasonal touches ---------- */
+const clocked = new WeakSet();
+async function seasonPage(page, when, settings) {
+  await page.addInitScript((s) => localStorage.setItem('yingtv.settings.v1', JSON.stringify(s)), settings || {});
+  if (clocked.has(page)) await page.clock.setSystemTime(when); else { clocked.add(page); await page.clock.install({ time: when }); }
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+}
+const capShown = (page) => page.evaluate(() => { const c = document.querySelector('#scenery .snowcap'); return !!c && c.getAttribute('display') !== 'none'; });
+const bursts = (page) => page.evaluate(() => document.querySelectorAll('#fireworks .burst').length);
+
+check('seasons: the mountains are the same shape as before snowcaps existed', async (page) => {
+  await seasonPage(page, new Date('2026-07-10T18:00:00Z'));
+  const sig = await page.evaluate(() => { let h = 0; const s = [].map.call(document.querySelectorAll('#scenery > path:not(.snowcap), #scenery > g path'), (e) => e.getAttribute('d')).join('|'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ':' + h; });
+  if (sig !== '14032:-1376542910') throw new Error('ridges changed: ' + sig);
+});
+
+check('seasons: in December, snow on the peaks and a countdown under the date', async (page) => {
+  await seasonPage(page, NOW);
+  const t = await page.evaluate(() => { const e = document.getElementById('countdown'); return { text: e.textContent, shown: e.offsetHeight > 0, size: parseFloat(getComputedStyle(e).fontSize) }; });
+  if (t.text !== 'Christmas in 20 days' || !t.shown || t.size < 24) throw new Error(JSON.stringify(t));
+  if (!await capShown(page)) throw new Error('no snowcaps');
+  const fill = await page.evaluate(() => document.querySelector('#scenery .snowcap').getAttribute('fill'));
+  if (!/^#[0-9a-f]{6}$/.test(fill || '')) throw new Error('snowcap fill ' + fill);
+});
+
+check('seasons: in summer, no snowcaps; turning seasonal touches off removes it all', async (page) => {
+  await seasonPage(page, new Date('2026-07-10T18:00:00Z'));
+  if (await capShown(page)) throw new Error('snowcaps in July');
+  await seasonPage(page, NOW, { seasonal: false });
+  const st = await page.evaluate(() => ({ text: document.getElementById('countdown').textContent, shown: document.getElementById('countdown').offsetHeight }));
+  if (st.text || st.shown || await capShown(page)) throw new Error('still seasonal: ' + JSON.stringify(st));
+  await page.evaluate(() => { YingSettingsUI.open(); });
+  await page.waitForSelector('[data-nav-id="seasonal:true"]');
+  await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="seasonal:true"]')));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('countdown').textContent === 'Christmas in 20 days');
+  if (!await capShown(page)) throw new Error('snowcaps did not come back');
+});
+
+check('seasons: fireworks on the night of July 4th, bounded, and never under a scene', async (page) => {
+  await seasonPage(page, new Date('2026-07-05T03:30:00Z'));   // 9:30 PM in Denver
+  await page.clock.fastForward(10 * 1000);
+  if (!(await bursts(page) > 0)) throw new Error('no fireworks');
+  await page.clock.fastForward(90 * 1000);
+  const n = await bursts(page);
+  if (n > 4) throw new Error(n + ' bursts piled up');
+  const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#fireworks *'), (e) => /gradient/.test(getComputedStyle(e).backgroundImage)).length);
+  if (small) throw new Error('gradients');
+  await page.evaluate(() => YingScenes.start('snow'));
+  await page.clock.fastForward(5 * 1000);
+  if (await bursts(page)) throw new Error('fireworks under a scene');
+});
+
+check('seasons: no fireworks on an ordinary night or after 1 AM on New Year\'s Day', async (page) => {
+  for (const when of ['2026-07-04T20:00:00Z', '2027-01-01T09:00:00Z', '2026-12-06T04:00:00Z']) {
+    await seasonPage(page, new Date(when));
+    await page.clock.fastForward(10 * 1000);
+    if (await bursts(page)) throw new Error('fireworks at ' + when);
+  }
+  await seasonPage(page, new Date('2027-01-01T07:30:00Z'));   // 12:30 AM on New Year's Day
+  await page.clock.fastForward(10 * 1000);
+  if (!(await bursts(page) > 0)) throw new Error('no New Year fireworks');
 });
 
 (async () => {
