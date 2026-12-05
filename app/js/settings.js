@@ -18,14 +18,18 @@
     // Left to right. { key } is a built-in tile (see APPS in launcher.js);
     // { id, name, icon } is any app picked from the TV with "Add app".
     tiles: [{ key: 'youtube' }, { key: 'youtubetv' }, { key: 'jellyfin' }],
-    // Google Calendar "secret address in iCal format" links: [{ url }]. Read-only access to
-    // that calendar for anyone who has the link, so it stays on this TV.
+    // What the calendar panel shows, in order (the order sets each one's color):
+    //   { kind: 'ics', url, name }      a Google Calendar "secret address in iCal format" link,
+    //                                   read-only access for anyone who has it, so it stays here
+    //   { kind: 'holiday', id, name }   one of Google's holiday calendars, e.g. 'en.usa'
+    //   { kind: 'espn', sport, league, team, name, short }   a team's games, from ESPN
     calendars: []
   };
 
   var MAX_CITIES = 3;
   var MAX_TILES = 12;
-  var MAX_CALENDARS = 3;
+  var MAX_CALENDARS = 8;
+  var MAX_PRIVATE_CALENDARS = 3;
   var IDLE_CHOICES = [0, 2, 5, 10, 15];
   var STORE_KEY = 'yingtv.settings.v1';
 
@@ -40,6 +44,24 @@
   function calendarUrl(u) {
     u = String(u || '').replace(/^\s+|\s+$/g, '').replace(/^webcal:\/\//i, 'https://');
     return /^https:\/\/[^\s\/]+\.[^\s\/]+\/\S*$/i.test(u) && u.length <= 2048 ? u : '';
+  }
+
+  // One calendar as stored (or as saved by step 1: { url }) -> a clean entry, or null.
+  function cleanCalendar(c) {
+    if (!c || typeof c !== 'object') return null;
+    var name = typeof c.name === 'string' ? c.name.slice(0, 80) : '';
+    if (c.kind === 'holiday') return /^[a-z]{2}\.[a-z]+$/.test(c.id || '') ? { kind: 'holiday', id: c.id, name: name } : null;
+    if (c.kind === 'espn') {
+      if (!/^[a-z-]+$/.test(c.sport || '') || !/^[a-z0-9.-]+$/.test(c.league || '') || !/^\d+$/.test(String(c.team || ''))) return null;
+      return { kind: 'espn', sport: c.sport, league: c.league, team: String(c.team), name: name || 'Team',
+        short: typeof c.short === 'string' ? c.short.slice(0, 40) : '' };
+    }
+    var url = calendarUrl(c.url);
+    return url ? { kind: 'ics', url: url, name: name } : null;
+  }
+
+  function calendarKey(c) {
+    return c.kind === 'holiday' ? 'holiday:' + c.id : c.kind === 'espn' ? 'espn:' + c.sport + '/' + c.league + '/' + c.team : 'ics:' + c.url;
   }
 
   function tileKey(t) { return t.key ? t.key : 'id:' + t.id; }
@@ -72,9 +94,14 @@
     }).slice(0, MAX_TILES).map(function (t) {
       return t.key ? { key: t.key } : { id: t.id, name: String(t.name || t.id), icon: typeof t.icon === 'string' ? t.icon : '' };
     });
-    out.calendars = (Array.isArray(s.calendars) ? s.calendars : []).map(function (c) {
-      return calendarUrl(c && c.url);
-    }).filter(Boolean).slice(0, MAX_CALENDARS).map(function (u) { return { url: u }; });
+    var calSeen = {}, privateCount = 0;
+    out.calendars = (Array.isArray(s.calendars) ? s.calendars : []).map(cleanCalendar).filter(function (c) {
+      if (!c || calSeen[calendarKey(c)]) return false;
+      if (c.kind === 'ics' && privateCount >= MAX_PRIVATE_CALENDARS) return false;
+      calSeen[calendarKey(c)] = true;
+      if (c.kind === 'ics') privateCount++;
+      return true;
+    }).slice(0, MAX_CALENDARS);
     return out;
   }
 
@@ -131,6 +158,8 @@
     MAX_CITIES: MAX_CITIES,
     MAX_TILES: MAX_TILES,
     MAX_CALENDARS: MAX_CALENDARS,
+    MAX_PRIVATE_CALENDARS: MAX_PRIVATE_CALENDARS,
+    calendarKey: calendarKey,
     calendarUrl: calendarUrl,
     IDLE_CHOICES: IDLE_CHOICES,
     get: function () { return current; },

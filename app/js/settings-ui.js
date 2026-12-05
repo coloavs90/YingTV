@@ -427,7 +427,7 @@
         status.textContent = field.value ? "That isn't a web address. It should start with https://" : 'The box is empty. Paste the address first.';
         return;
       }
-      S.change(function (x) { if (i >= 0 && i < x.calendars.length) x.calendars[i] = { url: url }; else x.calendars.push({ url: url }); });
+      S.change(function (x) { if (i >= 0 && i < x.calendars.length) x.calendars[i] = { kind: 'ics', url: url }; else x.calendars.push({ kind: 'ics', url: url }); });
       N.pop();
       checkCalendar(url);
     }

@@ -500,10 +500,11 @@ check('calendar addresses are cleaned when saved', async (page) => {
   if (r.join(' ') !== 'https://calendar.google.com/a/basic.ics https://calendar.google.com/b/basic.ics https://c.com/c.ics') throw new Error(r.join(' '));
 });
 
-const ICS = 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Family\r\nBEGIN:VEVENT\r\nSUMMARY:A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+const ICS = 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Family\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261207T180000Z\r\nSUMMARY:A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b\r\nDTSTART:20261210T180000Z\r\nSUMMARY:B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
 const focusedNav = (page) => page.evaluate(() => { const f = document.querySelector('.focused'); return f ? f.getAttribute('data-nav-id') : null; });
 
 check('add a calendar: type in a real text box, save, and it is checked', async (page) => {
+  await page.clock.setFixedTime(new Date('2026-12-05T17:00:00Z'));
   await page.route(/calendar\.google\.com/, (r) => r.fulfill({ status: 200, body: ICS, headers: { 'Access-Control-Allow-Origin': '*' } }));
   await page.evaluate(() => { YingSettingsUI.open(); YingNav.focus(document.querySelector('[data-nav-id="add-cal"]')); });
   await page.keyboard.press('Enter');
@@ -541,11 +542,100 @@ check('calendar: empty box and a wrong address explain themselves', async (page)
   await page.waitForFunction(() => /recognize/.test((document.querySelector('.cal-status') || {}).textContent || ''));
 });
 
+/* ---------- Calendar sources (fake Google and ESPN answers) ---------- */
+const NOW = new Date('2026-12-05T17:00:00Z');   // Saturday Dec 5, 10:00 AM in Denver
+const FAMILY_ICS = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Family',
+  'BEGIN:VEVENT', 'UID:d1', 'DTSTART:20261207T213000Z', 'DTEND:20261207T223000Z', 'SUMMARY:Dentist', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:p1', 'DTSTART:20261201T170000Z', 'SUMMARY:Past', 'END:VEVENT',
+  'END:VCALENDAR'].join('\r\n');
+const HOLIDAY_ICS = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Holidays in United States',
+  'BEGIN:VEVENT', 'UID:h1', 'DTSTART;VALUE=DATE:20261224', 'DTEND;VALUE=DATE:20261225', 'SUMMARY:Christmas Eve', 'END:VEVENT',
+  'END:VCALENDAR'].join('\r\n');
+const game = (id, date, away, home, timeValid, tv) => ({ id, date, timeValid, competitions: [{
+  competitors: [{ homeAway: 'home', team: { shortDisplayName: home } }, { homeAway: 'away', team: { shortDisplayName: away } }],
+  broadcasts: (tv || []).map((n) => ({ media: { shortName: n } })), status: { type: { state: 'pre' } } }] });
+const NUGGETS = { team: { displayName: 'Denver Nuggets' }, events: [
+  game('g1', '2026-12-07T02:00Z', 'Kings', 'Nuggets', true, ['ALT', 'NBA TV']),
+  game('g2', '2026-12-10T05:00Z', 'Nuggets', 'Warriors', false, [])
+] };
+const json = (o) => ({ status: 200, body: JSON.stringify(o), headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' } });
+const text = (t) => ({ status: 200, body: t, headers: { 'Access-Control-Allow-Origin': '*' } });
+
+async function calendarPage(page, calendars, opts) {
+  opts = opts || {};
+  await page.clock.setFixedTime(NOW);
+  await page.route(/calendar\.google\.com/, (r) => opts.fail ? r.abort() : r.fulfill(text(/holiday/.test(decodeURIComponent(r.request().url())) ? HOLIDAY_ICS : FAMILY_ICS)));
+  await page.route(/site\.api\.espn\.com/, (r) => opts.fail ? r.abort() : r.fulfill(json(/seasontype=3/.test(r.request().url()) ? { events: [] } : NUGGETS)));
+  if (calendars) await page.addInitScript((c) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: c })), calendars);
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+}
+const FAMILY = { kind: 'ics', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics' };
+const NUGGETS_CAL = { kind: 'espn', sport: 'basketball', league: 'nba', team: '7', name: 'Denver Nuggets', short: 'Nuggets' };
+const US_HOLIDAYS = { kind: 'holiday', id: 'en.usa', name: 'US holidays' };
+const upcoming = (page) => page.evaluate(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).map((i) => ({
+  when: new Date(i.start).toString().slice(0, 21), title: i.title, color: i.color, tbd: !!i.tbd, tv: i.tv || '', allDay: i.allDay })));
+
+check('calendar: a step-1 address loads as a private calendar', async (page) => {
+  await calendarPage(page, [{ url: FAMILY.url }]);
+  const c = await page.evaluate(() => YingSettings.get().calendars);
+  if (JSON.stringify(c) !== JSON.stringify([{ kind: 'ics', url: FAMILY.url, name: '' }])) throw new Error(JSON.stringify(c));
+});
+
+check('calendar: limits — 3 private addresses, 8 in all, no duplicates', async (page) => {
+  const c = await page.evaluate(() => {
+    const list = [];
+    for (let i = 0; i < 5; i++) list.push({ kind: 'ics', url: 'https://calendar.google.com/' + i + '/basic.ics' });
+    list.push({ kind: 'holiday', id: 'en.usa' }, { kind: 'holiday', id: 'en.usa' }, { kind: 'holiday', id: 'not valid!' });
+    for (let i = 1; i <= 6; i++) list.push({ kind: 'espn', sport: 'football', league: 'nfl', team: String(i), name: 'T' + i });
+    YingSettings.change((s) => { s.calendars = list; });
+    return YingSettings.get().calendars.map((x) => x.kind + ':' + (x.url || x.id || x.team));
+  });
+  const want = ['ics:https://calendar.google.com/0/basic.ics', 'ics:https://calendar.google.com/1/basic.ics', 'ics:https://calendar.google.com/2/basic.ics',
+    'holiday:en.usa', 'espn:1', 'espn:2', 'espn:3', 'espn:4'];
+  if (c.join() !== want.join()) throw new Error(c.join(' '));
+});
+
+check('calendar: private, holiday and team events merge in time order, colored by calendar', async (page) => {
+  await calendarPage(page, [FAMILY, NUGGETS_CAL, US_HOLIDAYS]);
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length >= 4);
+  const u = await upcoming(page);
+  const got = u.map((i) => i.when + ' ' + i.title + ' ' + i.color + (i.tbd ? ' TBD' : '') + (i.tv ? ' tv:' + i.tv : ''));
+  const want = [
+    'Sun Dec 06 2026 19:00 Kings at Nuggets #f4c27a tv:ALT, NBA TV',
+    'Mon Dec 07 2026 14:30 Dentist #8fc3ff',
+    'Thu Dec 10 2026 00:00 Nuggets at Warriors #f4c27a TBD',
+    'Thu Dec 24 2026 00:00 Christmas Eve #7fd1a8'
+  ];
+  if (got.join('\n') !== want.join('\n')) throw new Error('\n' + got.join('\n'));
+});
+
+check('calendar: a failed read keeps the last events and says why', async (page) => {
+  await calendarPage(page, [FAMILY]);
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length === 1);
+  await page.unroute(/calendar\.google\.com/);
+  await page.route(/calendar\.google\.com/, (r) => r.abort());
+  await page.reload();
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingCalendar.refresh(true));
+  await page.waitForFunction(() => /Couldn't reach/.test(YingCalendar.status(YingSettings.get().calendars[0])));
+  const u = await upcoming(page);
+  if (u.length !== 1 || u[0].title !== 'Dentist') throw new Error(JSON.stringify(u));
+});
+
+check('calendar: removing a calendar drops its events', async (page) => {
+  await calendarPage(page, [FAMILY, NUGGETS_CAL]);
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length === 3);
+  await page.evaluate(() => YingSettings.change((s) => { s.calendars.splice(1, 1); }));
+  const u = await upcoming(page);
+  if (u.map((i) => i.title).join() !== 'Dentist') throw new Error(JSON.stringify(u));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
   for (const c of checks) {
-    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, timezoneId: 'America/Denver' });
     const page = await ctx.newPage();
     await page.route(/open-meteo\.com/, (r) => r.abort());
     try {
