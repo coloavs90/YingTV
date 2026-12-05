@@ -58,7 +58,7 @@ The installer downloads its tools and looks for TVs on your network. The first t
    - Nothing happened? Stay on the Apps screen and try again, faster.
 3. A **Developer Mode** window appears. Turn it **On**.
 4. In **Host PC IP**, enter the **computer's address the installer showed**, then select **OK**.
-5. **Restart the TV.** Hold the remote's power button until the TV turns off and back on, or unplug the TV for 30 seconds.
+5. **Hard-reboot the TV.** A normal press of the power button only puts many TVs to sleep, and Developer Mode won't turn on. Instead, **hold the remote's power button for a few seconds** until the TV turns off and comes back on by itself (often showing the Samsung logo). If that doesn't work, unplug the TV for 30 seconds.
 6. When you open **Apps** again, you should see "Developer Mode" at the top. That means it worked.
 
 ---
@@ -66,7 +66,7 @@ The installer downloads its tools and looks for TVs on your network. The first t
 ## Part 3 – Finish installing
 
 1. Back at the computer, press Return (Enter on Windows) in the installer window so it looks again. When it lists your TV, press Return (or type its number).
-   - If it still says the TV isn't ready, check that the Host PC IP on the TV matches the address the installer shows, and that you restarted the TV.
+   - If it still says the TV isn't ready, check that the Host PC IP on the TV matches the address the installer shows, and that you hard-rebooted the TV (held the power button until it restarted; see Part 2).
 2. **The first time only**, your web browser opens a **Samsung account** sign-in. Sign in. This lets the installer make a free signing certificate for your TV. Then come back to the installer window.
 3. When you see **"Done!"**, YingTV is on your TV and opens by itself.
 
@@ -118,7 +118,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 |---|---|
 | Typing 1 2 3 4 5 on the Apps screen does nothing | You have to type all five within about 1–2 seconds. On a remote without number buttons, press **123** first, then click the numbers on the on-screen pad as fast as you can. If that's too hard, use the number pad in the **SmartThings** app on your phone or a Bluetooth keyboard. |
 | The Mac won't open **Install on TV.command** ("Apple could not verify…" or "can't be opened") | Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about the file. Then open it again (Part 1). |
-| The installer finds no TV, or says it "isn't ready" | Make sure the TV is on and on the same network, and that Developer Mode is on with the address the installer shows as Host PC IP (Part 2). Restart the TV after changing it. If you know the TV's IP address, you can type it instead. |
+| The installer finds no TV, or says it "isn't ready" | Make sure the TV is on and on the same network, and that Developer Mode is on with the address the installer shows as Host PC IP (Part 2). Hard-reboot the TV after changing it: hold the power button for a few seconds until it restarts, since a quick press only puts it to sleep. If you know the TV's IP address, you can type it instead. |
 | "No Samsung TV answers at …" | The TV is off, asleep, or its IP address changed. Turn it on and run the installer again. |
 | The Samsung sign-in page doesn't open, or the installer keeps waiting | Finish the sign-in in the browser window, then come back to the installer. If no browser window opened, run the installer again. A browser extension that blocks pop-ups or local pages can get in the way. |
 | Windows blocks `apps2samsung-cli.exe` | Windows **Smart App Control** can block tools that aren't signed yet. Use a Mac or Linux computer, or turn Smart App Control off (Windows Security → App & browser control). It can't be turned back on afterwards without resetting Windows, so only do this if you're comfortable with that. |
