@@ -389,15 +389,15 @@ check('rain drifts the landscape too; aquarium does not', async (page) => {
   if (aq.sc || !/translate/.test(aq.root)) throw new Error('aquarium: ' + JSON.stringify(aq));
 });
 
-check('ambient mode shows: one button opens the picker, with Clock first', async (page) => {
+check('ambient mode shows: one button opens the picker, with Mountains (the plain clock) first', async (page) => {
   await page.evaluate(() => { YingSettingsUI.open(); YingNav.focus(document.querySelector('[data-nav-id="ambshow"]')); });
-  if ((await page.textContent('[data-nav-id="ambshow"]')) !== 'Clock') throw new Error('label not Clock');
+  if ((await page.textContent('[data-nav-id="ambshow"]')) !== 'Mountains') throw new Error('label not Mountains');
   await page.keyboard.press('Enter');
   const r = await page.evaluate(() => ({
     names: [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"] .pname'), (e) => e.textContent),
     focus: (document.querySelector('.focused') || {}).getAttribute('data-nav-id')
   }));
-  if (r.names[0] !== '✓ Clock' || r.names.length !== 6) throw new Error('cards: ' + r.names.join('|'));
+  if (r.names[0] !== '✓ Mountains' || r.names.length !== 6) throw new Error('cards: ' + r.names.join('|'));
   if (r.focus !== 'scene:clock') throw new Error('focus on ' + r.focus);
   await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="scene:rain"]')));
   await page.keyboard.press('Enter');

@@ -746,17 +746,21 @@
 
   /* ---------- Scene picker ---------- */
 
+  // Ambient mode's own look: the clock and date over the mountains. Every scene shows the
+  // clock too, so it's named for what sets it apart. Its saved id stays 'clock'.
+  var CLOCK_NAME = 'Mountains';
+
   function showName(id) {
     var list = window.YingScenes.list();
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name;
-    return 'Clock';
+    return CLOCK_NAME;
   }
 
   /* Scenes, three to a row. With forAmbient, it picks what ambient mode shows instead of
-     starting a scene, and offers the plain clock first. */
+     starting a scene, and offers the plain clock over the mountains first. */
   function openScenePicker(forAmbient) {
     var current = S.get().ambientShows;
-    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.list());
+    var items = (forAmbient ? [{ id: 'clock', name: CLOCK_NAME }] : []).concat(window.YingScenes.list());
     var initial = null, rows = [], i;
     var cards = items.map(function (sc) {
       var chosen = forAmbient && sc.id === current;
