@@ -102,6 +102,10 @@ On YingTV's home screen, press **Down** until **Settings** (under the app tiles)
 - **Ambient mode**: how long YingTV waits without a button press before fading to just the clock. Choose **Off** to never do this.
 - **Weather cities**: **Change** a city or **+ Add a city** opens a keyboard. Type the first few letters with the arrows and **OK**, press **Down** to the list of places, and pick one. The first city also sets sunrise and sunset for the sky.
 - **Changing the order** of cities or app tiles: press **Move** on one, then **Up** / **Down** to carry it to its place, and **OK** to put it down. The top one shows first, on the left of the home screen.
+- **Calendars** (up to 8): they show in an **Up next** panel on the home screen.
+  - **+ Add your Google Calendar**: Google only shows a calendar's private address on its desktop website. On a computer, open calendar.google.com → **Settings** → your calendar → **Integrate calendar**, and copy **Secret address in iCal format**. Email it to yourself and copy it from that email on your phone. On the TV, select the box and press **OK**; in **SmartThings** on your phone, open this TV's remote, then its keyboard, paste, and press **Done**. Choose **Save**. Keep that address private: anyone who has it can see the calendar.
+  - **+ Add holidays or a team**: holiday calendars (US, Christian, Jewish, Muslim, Hindu and several countries), or a team: pick a league (NFL, MLB, NBA, NHL, WNBA, MLS), or **College**, then a conference, a school and Football or Men's basketball. Team schedules come from ESPN's public data, which isn't an official service: if it changes, a team just keeps showing its last known games.
+  - Under each calendar, a line says what was last read, or why it couldn't be read.
 - **App tiles**: **+ Add an app** shows the apps installed on the TV: popular ones such as Netflix and Disney+ first, then everything else A to Z. Pick one to add its tile.
 
 Changes save as soon as you make them. Press **Back** to return to the home screen.
@@ -124,6 +128,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 - **Back** never closes YingTV or does anything surprising. It closes whatever is open; on the home screen it moves the highlight back to the first app.
 - After a few minutes without a button press, YingTV fades to just the clock and the mountains. Press any button to bring everything back. (That first press only wakes the screen.)
 - Press **Scenes** on the home screen to fill the screen with falling snow, a fireplace, rain, an aquarium or the northern lights (all silent). Press any button to close it. In **Settings**, **Ambient mode shows** opens the same choices plus the plain clock, for what the idle screen shows.
+- With a calendar added, **Left** from the first tile in a row reaches the **Up next** panel. Press **OK** on it for the next 7 days. Calendars are read every 15 minutes (team schedules every 6 hours) and when you come back to YingTV; without internet, the last events read stay on screen.
 - Weather updates every 30 minutes. If the internet is down, you'll see the last weather it got, with a note saying when.
 
 ---
