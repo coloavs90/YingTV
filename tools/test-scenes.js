@@ -611,16 +611,29 @@ check('calendar: private, holiday and team events merge in time order, colored b
 });
 
 check('calendar: a failed read keeps the last events and says why', async (page) => {
+  // In one session: a read works, then the internet goes away.
   await calendarPage(page, [FAMILY]);
   await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length === 1);
   await page.unroute(/calendar\.google\.com/);
   await page.route(/calendar\.google\.com/, (r) => r.abort());
-  await page.reload();
-  await page.waitForSelector('.tile.app');
   await page.evaluate(() => YingCalendar.refresh(true));
   await page.waitForFunction(() => /Couldn't reach/.test(YingCalendar.status(YingSettings.get().calendars[0])));
-  const u = await upcoming(page);
-  if (u.length !== 1 || u[0].title !== 'Dentist') throw new Error(JSON.stringify(u));
+  let u = await upcoming(page);
+  if (u.length !== 1 || u[0].title !== 'Dentist') throw new Error('same session: ' + JSON.stringify(u));
+  // After a restart with no internet: what an earlier session stored is shown.
+  // (Stored directly: a reload right after a write can outrun Chromium saving localStorage.)
+  const stored = await page.evaluate(() => localStorage.getItem('yingtv.calendar.cache.v1'));
+  const fresh = await page.context().newPage();
+  await fresh.route(/open-meteo\.com|calendar\.google\.com/, (r) => r.abort());
+  await fresh.clock.setFixedTime(NOW);
+  await fresh.addInitScript((a) => { localStorage.setItem('yingtv.settings.v1', a[0]); localStorage.setItem('yingtv.calendar.cache.v1', a[1]); },
+    [JSON.stringify({ calendars: [FAMILY] }), stored]);
+  await fresh.goto(URL);
+  await fresh.waitForSelector('.tile.app');
+  await fresh.evaluate(() => YingCalendar.refresh(true));
+  await fresh.waitForFunction(() => /Couldn't reach/.test(YingCalendar.status(YingSettings.get().calendars[0])));
+  u = await upcoming(fresh);
+  if (u.length !== 1 || u[0].title !== 'Dentist') throw new Error('after restart: ' + JSON.stringify(u));
 });
 
 check('calendar: removing a calendar drops its events', async (page) => {
