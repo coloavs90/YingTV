@@ -160,6 +160,7 @@
       onRender: function () { if (homeScope) N.refresh(homeScope); updateSky(); }
     });
     document.getElementById('settings-btn').yingSelect = function () { window.YingSettingsUI.open(); };
+    document.getElementById('scenes-btn').yingSelect = function () { window.YingSettingsUI.openScenePicker(); };
 
     N.onAnyKey(function () {
       // Any key closes a running scene and does nothing else.

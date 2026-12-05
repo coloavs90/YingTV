@@ -123,6 +123,41 @@ check('no gradients in fire', async (page) => {
   if (n) throw new Error(n + ' gradient elements');
 });
 
+check('scenes button', async (page) => {
+  await page.focus('.tile.app');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  const f = await page.evaluate(() => (document.querySelector('.focused') || {}).id);
+  if (f !== 'scenes-btn') throw new Error('focus on ' + f);
+  await page.keyboard.press('Enter');
+  const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"]'), (e) => e.textContent));
+  if (t.length !== 2 || !/Snowfall/.test(t[0]) || !/Fireplace/.test(t[1])) throw new Error('cards: ' + t.join('|'));
+});
+
+async function openPicker(page) {
+  await page.focus('.tile.app');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+}
+
+check('picker starts scene', async (page) => {
+  await openPicker(page);
+  await page.keyboard.press('Enter');
+  const r = await page.evaluate(() => ({ cur: YingScenes.current(), ov: document.querySelectorAll('.overlay').length }));
+  if (r.ov) throw new Error('overlay still open');
+  if (r.cur !== 'snow') throw new Error('current() is ' + r.cur);
+});
+
+check('focus returns', async (page) => {
+  await openPicker(page);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  const r = await page.evaluate(() => ({ cur: YingScenes.current(), f: (document.querySelector('.focused') || {}).id }));
+  if (r.cur !== null) throw new Error('scene still running');
+  if (r.f !== 'scenes-btn') throw new Error('focus on ' + r.f);
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

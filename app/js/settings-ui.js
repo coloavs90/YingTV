@@ -346,7 +346,40 @@
     });
   }
 
+  /* ---------- Scene picker ---------- */
+
+  // Static preview drawings (flat colors, no animation).
+  var SCENE_PREVIEW = {
+    snow: '<svg viewBox="0 0 200 110"><rect width="200" height="110" fill="#14233a"/>' +
+      '<circle cx="30" cy="22" r="3" fill="#eef2f7"/><circle cx="70" cy="60" r="4" fill="#eef2f7"/>' +
+      '<circle cx="110" cy="30" r="2.5" fill="#eef2f7"/><circle cx="150" cy="72" r="3.5" fill="#eef2f7"/>' +
+      '<circle cx="175" cy="26" r="3" fill="#eef2f7"/><circle cx="50" cy="90" r="2.5" fill="#eef2f7"/>' +
+      '<circle cx="125" cy="94" r="3" fill="#eef2f7"/></svg>',
+    fire: '<svg viewBox="0 0 200 110"><rect width="200" height="110" fill="#1c1410"/>' +
+      '<rect x="55" y="25" width="90" height="70" fill="#0b0705"/>' +
+      '<path d="M100 38 C112 55 122 62 118 80 L82 80 C78 62 90 55 100 38 Z" fill="#e8742a"/>' +
+      '<path d="M100 56 C107 66 112 70 109 80 L91 80 C88 70 94 66 100 56 Z" fill="#f6c453"/></svg>'
+  };
+
+  function openScenePicker() {
+    var scenes = window.YingScenes.LIST;
+    var cards = scenes.map(function (sc) {
+      var prev = h('div', { class: 'scene-prev' });
+      prev.innerHTML = SCENE_PREVIEW[sc.id] || '';
+      return h('button', {
+        class: 'scene-card nav-item', 'data-nav-id': 'scene:' + sc.id,
+        onselect: function () { N.pop(); window.YingScenes.start(sc.id); }
+      }, [prev, h('span', { class: 'pname', text: sc.name })]);
+    });
+    var ov = overlay('Scenes', 'Back to close', [
+      h('p', { class: 'note', text: 'Fills the screen until you press any button.' }),
+      h('div', { class: 'scene-row nav-row' }, cards)
+    ]);
+    N.openOverlay(ov, {});
+  }
+
   window.YingSettingsUI = {
+    openScenePicker: openScenePicker,
     open: openSettings,
     openAppPicker: openAppPicker
   };
