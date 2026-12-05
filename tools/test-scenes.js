@@ -1242,6 +1242,17 @@ const albumHtml = (n, title) => '<html><head><meta property="og:title" content="
   '<script>AF_initDataCallback({data:[null,[' + Array.from({ length: n }, (_, i) =>
     '["AF1Qip' + i + '",["https://lh3.googleusercontent.com/pw/AP1GczP' + i + '",4032,3024,null,null,null,null,null,[1]]]').join(',') +
   '],["https://lh3.googleusercontent.com/pw/AP1GczP0=w600-h400",600,400]]});</script></body></html>';
+// Shaped like Google's real share page: the album's data under 'ds:1', the first photos, a
+// 'more' token, and the album's info with its photo count at [21].
+const realAlbumHtml = (n, total, title) => {
+  const info = []; info[1] = title; info[21] = total;
+  const data = [null, Array.from({ length: n }, (_, i) => ['AF1Qip' + i, ['https://lh3.googleusercontent.com/pw/AP1GczP' + i, 4032, 3024], 1789594854000 - i]),
+    total > n ? 'more-token' : '', info.map((x) => (x === undefined ? null : x))];
+  info[4] = ['https://lh3.googleusercontent.com/pw/AP1GczCOVER', 600, 400];   // the cover: not a listed photo
+  data[3][4] = info[4];
+  return '<html><head><meta property="og:title" content="' + title + '"></head><body><script nonce="x">AF_initDataCallback({key: \'ds:0\', hash: \'1\', data:[], sideChannel: {}});</script>' +
+    '<script nonce="x">AF_initDataCallback({key: \'ds:1\', hash: \'2\', data:' + JSON.stringify(data) + ', sideChannel: {}});</script></body></html>';
+};
 const COLORS = ['#3b6ea8', '#a8573b', '#3ba866', '#8a3ba8', '#a89a3b', '#3ba8a0', '#a83b6e'];
 const photoSvg = (i) => '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="' + COLORS[i % COLORS.length] + '"/>' +
   '<text x="800" y="660" font-size="200" text-anchor="middle" fill="#fff" font-family="sans-serif">Photo ' + i + '</text></svg>';
@@ -1372,6 +1383,21 @@ check('albums: a link that cannot be read stays in the add screen with the reaso
   await press(page, 'album:save');
   await page.waitForFunction(() => /No photos found/.test(document.querySelector('.cal-msg').textContent));
   if (await page.evaluate(() => YingSettings.get().albums.length)) throw new Error('album was added');
+});
+
+check('albums: the photo list and the album size come from the page data; Settings shows "300 of 15,618"', async (page) => {
+  const r = await page.evaluate((h) => { const p = YingPhotos.parse(h); return { n: p.photos.length, total: p.total, text: YingPhotos.countText(p), cover: p.photos.some((u) => /COVER/.test(u)) }; }, realAlbumHtml(300, 15618, 'Family'));
+  if (r.n !== 300 || r.total !== 15618 || r.text !== '300 of 15,618 photos' || r.cover) throw new Error(JSON.stringify(r));
+  const small = await page.evaluate((h) => YingPhotos.countText(YingPhotos.parse(h)), realAlbumHtml(64, 64, 'Trip'));
+  if (small !== '64 photos') throw new Error('small album: ' + small);
+  await albumPage(page, null, { html: realAlbumHtml(300, 15618, 'Family') });
+  await page.evaluate(() => YingSettingsUI.open());
+  await press(page, 'add-album');
+  await page.evaluate((u) => { document.querySelector('.field').value = u; }, ALBUM);
+  await press(page, 'album:save');
+  await page.waitForSelector('.album-item');
+  const shown = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, row: document.querySelector('.album-item .cal-status').textContent }));
+  if (shown.toast !== 'Added Family: 300 of 15,618 photos' || shown.row !== '✓ 300 of 15,618 photos') throw new Error(JSON.stringify(shown));
 });
 
 check('albums: on the TV the page comes through the download service, and its file is deleted', async (page) => {

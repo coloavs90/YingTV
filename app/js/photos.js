@@ -60,7 +60,7 @@
     var id = idOf(album), c = cached(album);
     if (reading[id] && !c) return 'Reading the album…';
     if (errors[id]) return errors[id];
-    if (c) return '✓ ' + c.photos.length + (c.photos.length === 1 ? ' photo' : ' photos');
+    if (c) return '✓ ' + countText(c);
     return '';
   }
 
@@ -71,23 +71,47 @@
       .replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, '&');
   }
 
-  // The page's data holds each photo as ["https://lh3.googleusercontent.com/pw/...", width, height, ...].
-  // Returns { name, photos }.
+  // The album's data on the page: [_, [photo, ...], 'more' token, [album info ...], ...].
+  // Each photo is [id, [address, width, height, ...], date taken, ...]; album info [21] is how
+  // many photos the album has. The page lists only the first 300 (in the album's sort order).
+  function pageData(html) {
+    var m = /AF_initDataCallback\(\{key: 'ds:1'[\s\S]*?data:([\s\S]*?), sideChannel: \{\}\}\);<\/script>/.exec(html);
+    if (!m) return null;
+    try { var d = JSON.parse(m[1]); return Array.isArray(d) ? d : null; } catch (e) { return null; }
+  }
+
+  // Returns { name, photos, total } (total: how many the album has, or 0 if the page doesn't say).
   function parse(html) {
-    var seen = {}, photos = [], m;
+    var seen = {}, photos = [], total = 0, m, d = pageData(html);
     function add(u) {
+      if (typeof u !== 'string' || !/^https:\/\/lh3\.googleusercontent\.com\/pw\//.test(u)) return;
       u = u.split('=')[0];
       if (!seen[u] && photos.length < MAX_PHOTOS) { seen[u] = true; photos.push(u); }
     }
-    var strict = /\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_\-\/]+)"\s*,\s*\d+\s*,\s*\d+/g;
-    while ((m = strict.exec(html))) add(m[1]);
-    if (!photos.length) {   // in case Google changes the layout around the addresses
+    if (d && Array.isArray(d[1])) {
+      d[1].forEach(function (it) { if (Array.isArray(it) && Array.isArray(it[1])) add(it[1][0]); });
+      if (Array.isArray(d[3]) && typeof d[3][21] === 'number') total = d[3][21];
+    }
+    if (!photos.length) {   // in case Google changes the layout: look for the addresses themselves
+      var strict = /\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_\-\/]+)"\s*,\s*\d+\s*,\s*\d+/g;
+      while ((m = strict.exec(html))) add(m[1]);
+    }
+    if (!photos.length) {
       var loose = /https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_\-\/]+/g;
       while ((m = loose.exec(html))) add(m[0]);
     }
     var t = /<meta[^>]+property="og:title"[^>]+content="([^"]*)"/i.exec(html) || /<title>([^<]*)<\/title>/i.exec(html);
     var name = t ? decode(t[1]).replace(/\s+[–—-]\s+Google Photos\s*$/, '').replace(/^\s+|\s+$/g, '') : '';
-    return { name: name.slice(0, 80), photos: photos };
+    return { name: name.slice(0, 80), photos: photos, total: total > photos.length ? total : 0 };
+  }
+
+  function grouped(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+  // '64 photos', or '300 of 15,618 photos' when the album has more than the TV can read.
+  function countText(data) {
+    var n = data.photos.length;
+    if (data.total > n) return grouped(n) + ' of ' + grouped(data.total) + ' photos';
+    return grouped(n) + (n === 1 ? ' photo' : ' photos');
   }
 
   function onTv() { return typeof window.tizen !== 'undefined'; }
@@ -197,7 +221,7 @@
       var data = null;
       if (!err) {
         var p = parse(html || '');
-        if (p.photos.length) data = { at: Date.now(), name: p.name, photos: p.photos };
+        if (p.photos.length) data = { at: Date.now(), name: p.name, photos: p.photos, total: p.total };
         else err = 'No photos found. In Google Photos, check the album is shared by link.';
       }
       delete reading[id];
@@ -329,6 +353,7 @@
     idOf: idOf,
     nameOf: nameOf,
     statusOf: statusOf,
+    countText: countText,
     read: read,
     refresh: refresh,
     parse: parse,
