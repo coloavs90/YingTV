@@ -268,7 +268,8 @@
 
   /* ---------- Northern lights ---------- */
   // A ribbon of light: three stacked bands that follow one wavy line, dimmer as they rise
-  // (flat steps instead of a gradient), tapering to points at both ends. Drawn in a w x 480 box.
+  // (flat steps instead of a gradient), tapering to points at both ends. Drawn in a w x 520
+  // box: the line dips at most 1.25 x amp below 400, so with amp up to 90 nothing is clipped.
   function ribbon(svg, color, w, amp, phase) {
     var steps = [[0, 46, 0.9], [46, 74, 0.45], [120, 140, 0.2]], n = 32;
     steps.forEach(function (st) {
@@ -298,7 +299,7 @@
     [{ c: '#8a6fe0', x: 40, y: -150, w: 1300, amp: 50, ph: 4.0, cls: 'aur-c' },
       { c: '#3ee6a5', x: 140, y: -40, w: 1560, amp: 70, ph: 0.3, cls: 'aur-a' },
       { c: '#29c2b9', x: 560, y: 40, w: 1300, amp: 55, ph: 2.1, cls: 'aur-b' }].forEach(function (R) {
-      var b = svgBox('ribbon anim ' + R.cls, a, R.x, R.y, R.w, 480);
+      var b = svgBox('ribbon anim ' + R.cls, a, R.x, R.y, R.w, 520);
       ribbon(b.svg, R.c, R.w, R.amp, R.ph);
     });
     // Foreground: a far ridge, snowy ground and a few pines (static).

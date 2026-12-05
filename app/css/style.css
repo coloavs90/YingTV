@@ -184,6 +184,11 @@ main { margin-top: 150px; }
 .tile.add .plus { font-size: 140px; font-weight: 200; color: #95a3b6; line-height: 124px; }
 .tile.app .label { margin-top: 30px; }
 .tile .label { font-size: 44px; font-weight: 400; }
+/* Set by main.js when a name still doesn't fit on one line at its smallest size. */
+.tile.app .label.two-line {
+  white-space: normal; text-overflow: clip; text-align: center; line-height: 1.1;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 
 /* More app tiles: 6 share one row at a smaller size; 7-12 go on two rows (the top row takes
    the extra one), with tiles sized by the top row's count so both rows line up. Row: 1680px. */
@@ -201,6 +206,7 @@ main { margin-top: 150px; }
 .apps.two-rows .tile.app .icon, .apps.two-rows .tile.app .icon svg { width: 130px; height: 90px; }
 .apps.two-rows .mono { width: 90px; height: 90px; line-height: 90px; border-radius: 22px; font-size: 44px; }
 .apps.two-rows .tile.app .label { font-size: 28px; margin-top: 14px; }
+.apps.two-rows .tile.app .label.two-line { margin-top: 8px; }
 
 /* ---------- Settings button under the tiles ---------- */
 .settings-row { margin-top: 44px; }
@@ -416,7 +422,10 @@ main { margin-top: 150px; }
 }
 .pick .icon svg { width: 120px; height: 84px; }
 .pick .mono { width: 84px; height: 84px; line-height: 84px; border-radius: 22px; font-size: 44px; }
-.pick .pname { margin-top: 14px; font-size: 28px; max-width: 274px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick .pname {   /* up to two lines, then cut short */
+  margin-top: 12px; font-size: 28px; line-height: 1.1; max-width: 274px; text-align: center; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 .pick .badge { margin-top: 4px; font-size: 24px; color: #8fc3ff; }   /* under the name, clear of the icon */
 .pick.added { opacity: 0.6; }
 .pick.added.focused { opacity: 1; }

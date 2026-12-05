@@ -434,6 +434,40 @@ check('stills in the picker do not animate', async (page) => {
   if (n) throw new Error(n + ' animated elements in stills');
 });
 
+check('northern lights ribbons fit inside their boxes', async (page) => {
+  const bad = await page.evaluate(() => {
+    YingScenes.start('aurora');
+    return [].map.call(document.querySelectorAll('#scene .ribbon svg'), (svg) => {
+      const vb = svg.viewBox.baseVal, b = svg.getBBox();
+      return b.y < 0 || b.x < 0 || b.y + b.height > vb.height || b.x + b.width > vb.width ? JSON.stringify([b.y + b.height, vb.height]) : '';
+    }).filter(Boolean);
+  });
+  if (bad.length) throw new Error('clipped ribbons: ' + bad.join(' '));
+});
+
+check('long app names shrink, then wrap, in a wide font', async (page) => {
+  const N = ['Moonlight Game Streaming', 'Crunchyroll', 'Samsung TV Plus', 'SmartThings', 'Prime Video', 'Paramount+', 'Samsung Health', 'Universal Guide', 'Netflix', 'Plex', 'Hulu'];
+  for (const n of [4, 5, 6, 9, 11]) {
+    await page.evaluate((t) => {
+      if (!document.getElementById('wide')) {
+        const st = document.createElement('style'); st.id = 'wide';
+        st.textContent = 'body, button { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
+        document.head.appendChild(st);
+      }
+      YingSettings.change((s) => { s.tiles = t; });
+    }, N.slice(0, n).map((name, i) => ({ id: 'x' + i, name })));
+    const r = await page.evaluate(() => {
+      const ls = [].slice.call(document.querySelectorAll('.tile.app .label'));
+      return {
+        cut: ls.filter((l) => l.scrollWidth > l.clientWidth + 1 || l.scrollHeight > l.clientHeight + 1).map((l) => l.textContent),
+        out: ls.filter((l) => l.getBoundingClientRect().bottom > l.parentNode.getBoundingClientRect().bottom).map((l) => l.textContent),
+        sizes: ls.map((l) => getComputedStyle(l).fontSize).filter((v, i, a) => a.indexOf(v) === i)
+      };
+    });
+    if (r.cut.length || r.out.length || r.sizes.length !== 1) throw new Error(n + ' tiles: ' + JSON.stringify(r));
+  }
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

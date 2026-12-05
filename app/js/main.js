@@ -68,6 +68,30 @@
     for (var i = 0; i < n; i += perRow) {
       appsRow.appendChild(h('div', { class: 'row nav-row' }, buttons.slice(i, i + perRow)));
     }
+    fitLabels();
+  }
+
+  // Names too long for their tiles first shrink a little (every name together, so they stay
+  // one size), then wrap onto two lines, shrinking further if two lines aren't enough; only a
+  // name that still doesn't fit at 24px is cut short.
+  // Measured, because the TV's font is wider than most browsers' and a fixed size would cut
+  // names early there.
+  function fitLabels() {
+    var labels = [].slice.call(appsRow.querySelectorAll('.tile.app .label'));
+    if (!labels.length) return;
+    labels.forEach(function (l) { l.style.fontSize = ''; l.classList.remove('two-line'); });
+    var base = parseFloat(window.getComputedStyle(labels[0]).fontSize), min = Math.max(24, Math.round(base * 0.8));
+    function overflows(l) { return l.scrollWidth > l.clientWidth + 1; }
+    function setSize(px) { labels.forEach(function (l) { l.style.fontSize = px ? px + 'px' : ''; }); }
+    function tooTall(l) { return l.classList.contains('two-line') && l.scrollHeight > l.clientHeight + 1; }
+    var size = base;
+    while (size > min && labels.some(overflows)) setSize(size -= 2);
+    labels.forEach(function (l) { if (overflows(l)) l.classList.add('two-line'); });
+    // A name that needs more than two lines makes every name a little smaller still.
+    while (size > 24 && labels.some(tooTall)) {
+      setSize(size -= 2);
+      labels.forEach(function (l) { l.classList.remove('two-line'); if (overflows(l)) l.classList.add('two-line'); });
+    }
   }
 
   function firstTile() { return appsRow.querySelector('.nav-item'); }
