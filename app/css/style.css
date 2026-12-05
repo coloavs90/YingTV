@@ -124,15 +124,6 @@ main { margin-top: 150px; }
 /* The padding leaves room for the focus glow, which would otherwise be clipped. */
 .apps-viewport { overflow: hidden; margin: -40px -60px; padding: 40px 60px; }
 
-.row-label {
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: 4px;
-  text-transform: uppercase;
-  color: #95a3b6;
-  margin: 0 0 20px 4px;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
-}
 .row { display: -webkit-flex; display: flex; }
 .row .tile + .tile { margin-left: 40px; }
 
