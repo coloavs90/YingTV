@@ -1,8 +1,9 @@
 // Draws app/icon.png (512×512): the YingTV name standing in the same daytime mountain scene
 // the app opens to (sky, snow-edged ridge and pine forest colors come from app/js/scenery.js).
 // The ridge sits on the letters' baseline, so only the tail of the "g" goes behind it.
-// Also writes app/icon-128.png, drawn at that size so diagonal edges (the Y and V) stay smooth
-// where a TV shows a small icon; config.xml lists both and the TV can pick the closer size.
+// Also writes app/icon-256.png for the small icon in the TV's Apps bar. The TV scales sideloaded
+// icons without smoothing, so a 128px icon blown up there shows stair-stepped diagonals (the Y and V);
+// 256px leaves it only scaling down a little. config.xml lists both and the TV picks one.
 // Needs Playwright with Chromium. Run from the repository root:  node tools/make_icon.js
 // Optional: node tools/make_icon.js out.png 1024   (one file at another size, for previews)
 // Wordmark font: Antonio Bold (SIL Open Font License, see tools/fonts/OFL-Antonio.txt).
@@ -14,7 +15,7 @@ const { chromium } = require('playwright');
 const APP = path.join(__dirname, '..', 'app');
 const targets = process.argv[2]
   ? [[process.argv[2], Number(process.argv[3]) || 512]]
-  : [[path.join(APP, 'icon.png'), 512], [path.join(APP, 'icon-128.png'), 128]];
+  : [[path.join(APP, 'icon.png'), 512], [path.join(APP, 'icon-256.png'), 256]];
 const font = fs.readFileSync(path.join(__dirname, 'fonts', 'antonio-latin-700-normal.woff2')).toString('base64');
 
 const BASELINE = 304;     // wordmark baseline; the snow ridge's peaks rise just above it
