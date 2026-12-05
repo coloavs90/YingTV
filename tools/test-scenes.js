@@ -99,6 +99,24 @@ check('switching replaces', async (page) => {
   if (kids.filter((k) => /^scene-(snow|fire)$/.test(k)).length !== 1) throw new Error('scene children: ' + kids.join('|'));
 });
 
+check('embers stay inside the firebox', async (page) => {
+  await page.evaluate(() => YingScenes.start('fire'));
+  const r = await page.evaluate(() => {
+    const ems = [].slice.call(document.querySelectorAll('#scene .scene-fire .ember'));
+    return ems.map((e) => {
+      const p = e.parentNode, c = getComputedStyle(p), b = p.getBoundingClientRect();
+      const a = getComputedStyle(p).animationName || getComputedStyle(p).webkitAnimationName;
+      return { ov: c.overflow, a: a, l: b.left, t: b.top, r: b.right, b: b.bottom };
+    });
+  });
+  if (r.length < 8) throw new Error('only ' + r.length + ' embers');
+  r.forEach((x) => {
+    if (x.ov !== 'hidden') throw new Error('ember parent overflow ' + x.ov);
+    if (x.a && x.a !== 'none') throw new Error('ember clip box is animated');
+    if (x.l < 609 || x.t < 349 || x.r > 1311 || x.b > 907) throw new Error('clip box outside firebox: ' + [x.l, x.t, x.r, x.b]);
+  });
+});
+
 check('no gradients in fire', async (page) => {
   await page.evaluate(() => YingScenes.start('fire'));
   const n = await page.evaluate(() => document.querySelectorAll('#scene linearGradient, #scene radialGradient').length);

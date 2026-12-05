@@ -132,11 +132,14 @@
     });
 
     // Embers: tiny circles, each drifts up and fades on its own delay and duration.
+    // They live in a static overflow:hidden box that matches the firebox opening, so none can
+    // ever show over the stone or mantel.
+    var box = div('fire-embers', f);
     var er = rng(77), i;
     for (i = 0; i < 10; i++) {
-      var sz = 6 + Math.round(er() * 6), em = div('ember', f);
-      em.style.left = Math.round(800 + er() * 320) + 'px';
-      em.style.top = Math.round(540 + er() * 120) + 'px';
+      var sz = 6 + Math.round(er() * 6), em = div('ember', box);
+      em.style.left = Math.round(190 + er() * 320) + 'px';
+      em.style.top = Math.round(190 + er() * 120) + 'px';
       em.style.width = sz + 'px'; em.style.height = sz + 'px';
       em.style.webkitAnimationDuration = em.style.animationDuration = (3.2 + er() * 3).toFixed(2) + 's';
       em.style.webkitAnimationDelay = em.style.animationDelay = (-er() * 6).toFixed(2) + 's';

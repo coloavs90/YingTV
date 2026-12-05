@@ -541,6 +541,7 @@ main { margin-top: 150px; }
 .fire-room { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 .scene-fire svg { display: block; }
 .fire-glow, .flame, .ember { position: absolute; }
+.fire-embers { position: absolute; left: 610px; top: 350px; width: 700px; height: 556px; overflow: hidden; }
 .fire-glow {
   -webkit-animation: fire-glow 3.1s ease-in-out infinite;
   animation: fire-glow 3.1s ease-in-out infinite;
