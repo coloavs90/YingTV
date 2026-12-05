@@ -91,8 +91,18 @@ case "$(uname -m)" in
   *) die "This computer's processor ($(uname -m)) isn't supported by Apps2Samsung." ;;
 esac
 RID="$OS-$ARCH"
+# ChromeOS runs Linux apps in a container behind its own private network, so the installer can't
+# search the network for TVs or see the Chromebook's real address from there.
+# (YINGTV_CHROMEOS=1 forces this mode, for testing.)
+CHROMEOS=0
+if [ "$OS" = linux ] && { [ -e /dev/.cros_milestone ] || [ -d /opt/google/cros-containers ] || [ "${YINGTV_CHROMEOS:-}" = 1 ]; }; then
+  CHROMEOS=1
+fi
 mkdir -p "$CACHE" || die "Couldn't create $CACHE"
-command -v curl >/dev/null 2>&1 || die "curl is needed. Install it and run this again."
+if ! command -v curl >/dev/null 2>&1; then
+  [ "$OS" = linux ] && die "curl is needed. Install it with:  sudo apt install curl   and run this again."
+  die "curl is needed. Install it and run this again."
+fi
 
 # ---------- 1. Apps2Samsung ----------
 step "1. Getting the installer tool (Apps2Samsung $A2S_TAG for $RID)"
@@ -155,7 +165,13 @@ devmode_help() {
   say "On the TV:"
   say "  1. Open ${B}Apps${R}, then type ${B}1 2 3 4 5${R} very quickly (all within 1-2 seconds)."
   say "     No number buttons? Press ${B}123${R} first for the on-screen number pad, or use your phone or a keyboard."
-  say "  2. Turn ${B}Developer mode${R} on. For ${B}Host PC IP${R}, enter this computer's address: ${B}${LOCAL_IP:-see your network settings}${R}"
+  if [ "$CHROMEOS" = 1 ]; then
+    say "  2. Turn ${B}Developer mode${R} on. For ${B}Host PC IP${R}, enter this ${B}Chromebook's${R} address:"
+    say "     on the Chromebook, open ${B}Settings → Network${R}, click your Wi-Fi network, and use the ${B}IP address${R} shown."
+    say "     (Not the 100.115.92.x address that Linux shows. That one is only inside the Chromebook.)"
+  else
+    say "  2. Turn ${B}Developer mode${R} on. For ${B}Host PC IP${R}, enter this computer's address: ${B}${LOCAL_IP:-see your network settings}${R}"
+  fi
   say "  3. Hard-reboot the TV: ${B}hold${R} the power button for a few seconds until it turns off and back on."
   say "     (A quick press only puts it to sleep, and Developer Mode won't take effect.)"
   say "The TV and this computer must be on the same network."
@@ -177,7 +193,24 @@ parse_scan() {
 
 LAST_TV_FILE="$CACHE/last-tv"
 LOCAL_IP=''
-if [ -z "$TV" ]; then
+if [ -z "$TV" ] && [ "$CHROMEOS" = 1 ]; then
+  step "3. Your TV"
+  say "On a Chromebook, the installer can't search the network for TVs, so it needs the TV's address."
+  devmode_help
+  say ""
+  say "To find the ${B}TV's${R} address: on the TV, open ${B}Settings → All Settings → Connection → Network →"
+  say "Network Status → IP Settings${R} (on 2017-2021 TVs: ${B}Settings → General → Network → Network Status${R})."
+  LAST="$(cat "$LAST_TV_FILE" 2>/dev/null)"
+  while [ -z "$TV" ]; do
+    if [ -n "$LAST" ]; then A="$(ask $'\nThe TV\'s IP address (like 192.168.1.50) ['"$LAST"']: ')"; [ -z "$A" ] && A="$LAST"
+    else A="$(ask $'\nThe TV\'s IP address (like 192.168.1.50): ')"; fi
+    case "$A" in
+      *[!0-9.]*|'') warn "That doesn't look like an IP address (like 192.168.1.50)." ;;
+      *.*.*.*) TV="$A" ;;
+      *) warn "That doesn't look like an IP address (like 192.168.1.50)." ;;
+    esac
+  done
+elif [ -z "$TV" ]; then
   step "3. Looking for your TV"
   while [ -z "$TV" ]; do
     SCAN="$("$CLI" scan --json 2>/dev/null | parse_scan)"
@@ -242,6 +275,10 @@ if [ "$CERT_FLAG" = --samsung-cert ]; then
   say "The first time, your browser opens a Samsung account sign-in. Signing in lets"
   say "Apps2Samsung make a free certificate that lets this TV install YingTV."
   say "Later installs and updates reuse it."
+  if [ "$CHROMEOS" = 1 ]; then
+    say "${DIM}On a Chromebook: if that sign-in page says it can't connect, open ChromeOS Settings → About ChromeOS →"
+    say "Developers → Linux development environment → Port forwarding, add port ${B}4794${R}${DIM} (TCP), and run this again.${R}"
+  fi
 fi
 
 LOG="$CACHE/last-install.log"

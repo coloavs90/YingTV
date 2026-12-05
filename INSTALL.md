@@ -33,6 +33,17 @@ Make sure the TV is **on**. Then get YingTV onto your computer: on the [YingTV G
 **On Linux**
 1. Open a terminal in the **YingTV** folder and run `bash installer/install-yingtv.sh --source`.
 
+**On a Chromebook** (new, and still being tested; please [tell us how it goes](https://github.com/coloavs90/YingTV/issues/new?template=bug-report.yml))
+1. Turn on Linux: open **Settings → About ChromeOS → Developers → Linux development environment → Turn on**, and follow the steps. This takes a few minutes the first time and opens a **Terminal** window.
+2. In the Terminal, paste this line and press Enter:
+   ```bash
+   bash -c "$(curl -fsSL https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.sh)"
+   ```
+   If it says `curl` is needed, first run `sudo apt install curl`.
+3. The installer can't search the network from a Chromebook, so it shows the Developer Mode steps and asks for the **TV's IP address** instead. To find it on the TV: **Settings → All Settings → Connection → Network → Network Status → IP Settings**.
+4. In Developer Mode (Part 2), use the **Chromebook's** address as Host PC IP: on the Chromebook, open **Settings → Network**, click your Wi‑Fi network, and use the **IP address** shown there. Don't use the `100.115.92.x` address that Linux shows; that one only exists inside the Chromebook.
+5. If the Samsung sign-in page says it can't connect, open **Settings → About ChromeOS → Developers → Linux development environment → Port forwarding**, add port **4794** (TCP), and run the installer again.
+
 > [!TIP]
 > **No zip needed:** once a YingTV release is published, you can also run the installer straight from the internet. It installs the latest release.
 > - **Mac or Linux** (in Terminal):
