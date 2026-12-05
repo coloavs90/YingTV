@@ -103,6 +103,11 @@
     // Never on top of a running scene; an open Settings screen stays put too.
     if (window.YingScenes && window.YingScenes.current()) { resetIdle(); return; }
     if (N.depth() > 1 || document.hidden) { resetIdle(); return; }
+    var show = S.get().ambientShows;
+    if (show !== 'clock' && window.YingScenes) {
+      window.YingScenes.start(show, resetIdle);
+      return;
+    }
     ambient = true;
     root.classList.add('ambient');
     drift();

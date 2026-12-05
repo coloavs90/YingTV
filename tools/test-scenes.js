@@ -158,6 +158,52 @@ check('focus returns', async (page) => {
   if (r.f !== 'scenes-btn') throw new Error('focus on ' + r.f);
 });
 
+const IDLE_KEY = 'yingtv.settings.v1';
+async function loadWith(page, json) {
+  await page.addInitScript(([k, v]) => { localStorage.setItem(k, v); }, [IDLE_KEY, json]);
+  await page.clock.install();
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+}
+
+check('old settings load', async (page) => {
+  await loadWith(page, '{"idleMinutes":2}');
+  const v = await page.evaluate(() => YingSettings.get().ambientShows);
+  if (v !== 'clock') throw new Error('ambientShows is ' + v);
+});
+
+check('ambient shows scene', async (page) => {
+  await loadWith(page, '{"idleMinutes":2,"ambientShows":"fire"}');
+  await page.clock.fastForward(2 * 60 * 1000 + 1000);
+  const cur = await page.evaluate(() => YingScenes.current());
+  if (cur !== 'fire') throw new Error('current() is ' + cur);
+  await page.keyboard.press('Enter');
+  const r = await page.evaluate(() => { const c = document.getElementById('stage').classList; return { a: c.contains('ambient') || document.documentElement.classList.contains('ambient'), s: c.contains('scene-on'), cur: YingScenes.current() }; });
+  if (r.a || r.s || r.cur !== null) throw new Error('after key: ' + JSON.stringify(r));
+});
+
+check('not over settings', async (page) => {
+  await loadWith(page, '{"idleMinutes":2,"ambientShows":"fire"}');
+  await page.focus('.tile.app');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft');
+  const f = await page.evaluate(() => (document.querySelector('.focused') || {}).id);
+  if (f !== 'settings-btn') throw new Error('focus on ' + f);
+  await page.keyboard.press('Enter');
+  const d = await page.evaluate(() => YingNav.depth());
+  if (d < 2) throw new Error('settings did not open');
+  await page.clock.fastForward(3 * 60 * 1000);
+  const cur = await page.evaluate(() => YingScenes.current());
+  if (cur !== null) throw new Error('scene over settings: ' + cur);
+});
+
+check('clock default unchanged', async (page) => {
+  await loadWith(page, '{"idleMinutes":2}');
+  await page.clock.fastForward(2 * 60 * 1000 + 1000);
+  const r = await page.evaluate(() => ({ a: document.documentElement.classList.contains('ambient'), cur: YingScenes.current() }));
+  if (!r.a || r.cur !== null) throw new Error(JSON.stringify(r));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

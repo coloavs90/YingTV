@@ -86,9 +86,11 @@
       choiceRow('Clock', 'clock', [['12', '12-hour'], ['24', '24-hour']], s.clock, function (x, v) { x.clock = v; }),
       choiceRow('Sky', 'sky', [['auto', 'Follows the sun'], ['night', 'Always night']], s.sky, function (x, v) { x.sky = v; }),
       choiceRow('Ambient mode', 'idle', S.IDLE_CHOICES.map(function (m) { return [m, m ? m + ' min' : 'Off']; }),
-        s.idleMinutes, function (x, v) { x.idleMinutes = v; })
+        s.idleMinutes, function (x, v) { x.idleMinutes = v; }),
+      choiceRow('Ambient mode shows', 'ambshow', [['clock', 'Clock'], ['snow', 'Snowfall'], ['fire', 'Fireplace']],
+        s.ambientShows, function (x, v) { x.ambientShows = v; })
     ]));
-    scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Ambient mode: after this long without a button press, only the clock and the mountains stay on screen. Any button brings everything back.' }));
+    scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Ambient mode: after this long without a button press, the screen shows just the clock and the mountains, or the scene you pick. Any button brings everything back.' }));
 
     var cityRows = s.cities.map(function (c, i) {
       var id = 'city' + c.lat + ',' + c.lon, n = s.cities.length;
