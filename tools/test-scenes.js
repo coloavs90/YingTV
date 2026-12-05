@@ -525,7 +525,7 @@ check('add a calendar: type in a real text box, save, and it is checked', async 
   await page.waitForFunction(() => /Read/.test((document.querySelector('.cal-status') || {}).textContent || ''));
   const r = await page.evaluate(() => ({ cals: YingSettings.get().calendars, st: document.querySelector('.cal-status').textContent, row: document.querySelector('[data-nav-id="cal0:change"]').closest('.srow').textContent }));
   if (r.cals.length !== 1 || r.cals[0].url !== 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics') throw new Error(JSON.stringify(r.cals));
-  if (r.st !== '✓ Read “Family”, 2 events') throw new Error('status: ' + r.st);
+  if (r.st !== '✓ Read “Family”, 2 events in the next month') throw new Error('status: ' + r.st);
   if (/private-1/.test(r.row)) throw new Error('secret part shown: ' + r.row);
 });
 
@@ -820,6 +820,136 @@ check('ambient: shows the next event within 24 hours under the clock', async (pa
   if (await page.evaluate(() => document.getElementById('next-line').offsetHeight) !== 0) throw new Error('shown outside ambient mode');
   const later = await page.evaluate(() => YingAgenda.nextLine(Date.now() + 6 * 3600e3));
   if (later !== '') throw new Error('nothing within 24 h, got ' + later);
+});
+
+/* ---------- Settings: the calendar list and the holidays / team picker ---------- */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const team = (id, name, short) => ({ team: { id, displayName: name, shortDisplayName: short || name, logos: [{ href: 'https://a.espncdn.com/i/teamlogos/x/500/' + id + '.png' }] } });
+const NFL_TEAMS = { sports: [{ leagues: [{ teams: [team('7', 'Denver Broncos', 'Broncos')].concat(Array.from({ length: 31 }, (_, i) => team(String(100 + i), 'Team ' + String(31 - i).padStart(2, '0')))) }] }] };
+const COLLEGE_GROUPS = { groups: [{ name: 'NCAA Division I', children: [
+  { name: 'Mountain West Conference', abbreviation: 'mwest', teams: [team('2005', 'Air Force Falcons', 'Air Force').team] },
+  { name: 'Big 12 Conference', abbreviation: 'big12', teams: [team('38', 'Colorado Buffaloes', 'Colorado').team] }] }] };
+const NCAAB_TEAMS = { sports: [{ leagues: [{ teams: [team('38', 'Colorado Buffaloes', 'Colorado'), team('2', 'Auburn Tigers', 'Auburn'), team('2005', 'Air Force Falcons', 'Air Force')] }] }] };
+
+async function settingsWith(page, calendars, opts) {
+  opts = opts || {};
+  await page.route(/a\.espncdn\.com/, (r) => r.fulfill({ status: 200, body: PNG, headers: { 'Content-Type': 'image/png' } }));
+  await calendarPage(page, calendars);
+  await page.unroute(/site\.api\.espn\.com/);
+  await page.route(/site\.api\.espn\.com/, (r) => {
+    const u = r.request().url();
+    if (opts.espnFail && /teams\?|groups/.test(u)) return r.abort();
+    if (/football\/nfl\/teams\?/.test(u)) return r.fulfill(json(NFL_TEAMS));
+    if (/mens-college-basketball\/groups/.test(u)) return r.fulfill(json(COLLEGE_GROUPS));
+    if (/mens-college-basketball\/teams\?/.test(u)) return r.fulfill(json(NCAAB_TEAMS));
+    return r.fulfill(json(/seasontype=3/.test(u) ? { events: [] } : NUGGETS));
+  });
+  await page.evaluate(() => YingSettingsUI.open());
+}
+const press = async (page, id) => {
+  await page.waitForSelector('[data-nav-id="' + id + '"]');
+  await page.evaluate((i) => YingNav.focus(document.querySelector('[data-nav-id="' + i + '"]')), id);
+  await page.keyboard.press('Enter');
+};
+const pickNames = (page) => page.evaluate(() => [].map.call(document.querySelectorAll('.overlay:last-child .pick'), (p) => p.querySelector('.pname').textContent + (p.classList.contains('added') ? ' ✓' : '')));
+const calRows = (page) => page.evaluate(() => [].map.call(document.querySelectorAll('.cal-item'), (r) =>
+  r.querySelector('.dot').style.backgroundColor + ' ' + r.querySelector('.cal-name').textContent + ' | ' + r.querySelector('.cal-status').textContent));
+
+check('settings: each calendar shows its color, name and what was read', async (page) => {
+  await settingsWith(page, [FAMILY, NUGGETS_CAL, US_HOLIDAYS]);
+  await page.waitForFunction(() => [].every.call(document.querySelectorAll('.cal-item .cal-status'), (e) => /✓/.test(e.textContent)) && document.querySelectorAll('.cal-item').length === 3);
+  const rows = await calRows(page);
+  const want = [
+    'rgb(143, 195, 255) Family | ✓ Read “Family”, 1 event in the next month',
+    'rgb(244, 194, 122) Denver Nuggets | ✓ 2 games in the next month',
+    'rgb(127, 209, 168) US holidays | ✓ Read “Holidays in United States”, 1 event in the next month'
+  ];
+  if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
+  await press(page, 'cal1:remove');
+  await page.waitForFunction(() => document.querySelectorAll('.cal-item').length === 2);
+  if (await page.evaluate(() => YingSettings.get().calendars.map((c) => c.kind).join()) !== 'ics,holiday') throw new Error('remove');
+});
+
+check('settings: the two add buttons open the address screen and the picker', async (page) => {
+  await settingsWith(page, []);
+  await press(page, 'add-cal');
+  if (await page.textContent('.overlay:last-child h2') !== 'Add a calendar') throw new Error('address screen');
+  await page.keyboard.press('Escape');
+  if (await page.evaluate(() => YingNav.depth()) !== 2) throw new Error('back did not return to Settings');
+  await press(page, 'add-pub');
+  const names = await pickNames(page);
+  if (names.join() !== 'Holidays,NFL,MLB,NBA,NHL,WNBA,MLS,College') throw new Error(names.join());
+});
+
+check('picker: holidays list 16; adding one returns to Settings with it listed', async (page) => {
+  await settingsWith(page, [US_HOLIDAYS]);
+  await press(page, 'add-pub');
+  await press(page, 'pub:holidays');
+  const names = await pickNames(page);
+  if (names.length !== 16 || names[0] !== 'US holidays ✓' || names.indexOf('Christian holidays') < 0) throw new Error(names.join());
+  await press(page, 'hol:en.christian');
+  await page.waitForFunction(() => YingNav.depth() === 2);
+  const c = await page.evaluate(() => YingSettings.get().calendars[1]);
+  if (JSON.stringify(c) !== JSON.stringify({ kind: 'holiday', id: 'en.christian', name: 'Christian holidays' })) throw new Error(JSON.stringify(c));
+  await page.waitForFunction(() => /Christian holidays/.test(document.querySelector('.settings').textContent));
+});
+
+check('picker: a league lists its teams A to Z with logos; adding one stores it', async (page) => {
+  await settingsWith(page, []);
+  await press(page, 'add-pub');
+  await press(page, 'pub:nfl');
+  await page.waitForFunction(() => document.querySelectorAll('.overlay:last-child .pick').length === 32);
+  const names = await pickNames(page);
+  const sorted = names.slice().sort((a, b) => a.localeCompare(b));
+  if (names.join() !== sorted.join() || names[0] !== 'Denver Broncos') throw new Error(names.slice(0, 3).join());
+  const logo = await page.getAttribute('[data-nav-id="team:7"] img', 'src');
+  if (logo !== 'https://a.espncdn.com/i/teamlogos/x/500/7.png') throw new Error('logo ' + logo);
+  await press(page, 'team:7');
+  await page.waitForFunction(() => YingNav.depth() === 2);
+  const c = await page.evaluate(() => YingSettings.get().calendars[0]);
+  if (JSON.stringify(c) !== JSON.stringify({ kind: 'espn', sport: 'football', league: 'nfl', team: '7', name: 'Denver Broncos', short: 'Broncos' })) throw new Error(JSON.stringify(c));
+  await press(page, 'add-pub');
+  await press(page, 'pub:nfl');
+  await page.waitForSelector('[data-nav-id="team:7"].added');
+});
+
+check('picker: college goes conference, school, then sport; every school is reachable', async (page) => {
+  await settingsWith(page, []);
+  await press(page, 'add-pub');
+  await press(page, 'pub:college');
+  await page.waitForSelector('[data-nav-id="conf:other"]');
+  const confs = await pickNames(page);
+  if (confs.join() !== 'Big 12 Conference,Mountain West Conference,Other schools') throw new Error(confs.join());
+  await press(page, 'conf:other');
+  await page.waitForSelector('[data-nav-id="school:2"]');
+  if ((await pickNames(page)).join() !== 'Auburn Tigers') throw new Error('other: ' + (await pickNames(page)).join());
+  await page.keyboard.press('Escape');
+  await press(page, 'conf:big12');
+  await press(page, 'school:38');
+  const sports = await pickNames(page);
+  if (sports.join() !== "Football,Men's basketball") throw new Error(sports.join());
+  await press(page, 'sport:basketball');
+  await page.waitForFunction(() => YingNav.depth() === 2);
+  const c = await page.evaluate(() => YingSettings.get().calendars[0]);
+  if (JSON.stringify(c) !== JSON.stringify({ kind: 'espn', sport: 'basketball', league: 'mens-college-basketball', team: '38', name: "Colorado Buffaloes men's basketball", short: 'Colorado' })) throw new Error(JSON.stringify(c));
+});
+
+check('picker: a failed team list says so', async (page) => {
+  await settingsWith(page, [], { espnFail: true });
+  await press(page, 'add-pub');
+  await press(page, 'pub:nba');
+  await page.waitForFunction(() => /Couldn't get the list of teams/.test(document.querySelector('.overlay:last-child').textContent));
+});
+
+check('settings: limits — the list says when it is full, and private addresses stop at 3', async (page) => {
+  const eight = [FAMILY, US_HOLIDAYS].concat(Array.from({ length: 6 }, (_, i) => ({ kind: 'espn', sport: 'football', league: 'nfl', team: String(i + 1), name: 'T' + i })));
+  await settingsWith(page, eight);
+  await page.waitForFunction(() => /full/.test(document.querySelector('.settings').textContent));
+  if (await page.$('[data-nav-id="add-cal"], [data-nav-id="add-pub"]')) throw new Error('add buttons shown at 8');
+  await page.evaluate(() => YingSettings.change((s) => { s.calendars = [0, 1, 2].map((i) => ({ kind: 'ics', url: 'https://calendar.google.com/' + i + '/basic.ics' })); }));
+  await press(page, 'add-cal');
+  await page.waitForFunction(() => /3 Google/.test(document.getElementById('toast').textContent));
+  if (await page.evaluate(() => YingNav.depth()) !== 2) throw new Error('opened the address screen');
 });
 
 (async () => {

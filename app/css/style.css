@@ -867,3 +867,7 @@ main { margin-top: 150px; }
 .mini-clock { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 260px; font-weight: 200; color: #ffffff; }
 .scene-card .pname { margin-top: 16px; font-size: 28px; }
 .scene-card.sel .pname { color: #f4c27a; }
+
+/* ---------- Settings: calendars ---------- */
+.cal-item .slabel .dot { display: inline-block; width: 18px; height: 18px; border-radius: 9px; margin-right: 16px; vertical-align: 2px; -webkit-flex: none; flex: none; }
+.cal-item .cal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

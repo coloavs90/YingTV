@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, initial-scale=1">
-  <!-- No third-party scripts, fonts, images or analytics. The only network calls go to Open-Meteo (weather, and city search in Settings). -->
+  <!-- No third-party scripts, fonts or analytics (team logos are ESPN images). Network calls: Open-Meteo (weather, city search), Google Calendar (calendars you add), ESPN (team schedules and logos). -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; connect-src https://api.open-meteo.com http://api.open-meteo.com https://geocoding-api.open-meteo.com http://geocoding-api.open-meteo.com https://calendar.google.com https://site.api.espn.com; font-src 'self' file: data:">
+        content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: https://a.espncdn.com; connect-src https://api.open-meteo.com http://api.open-meteo.com https://geocoding-api.open-meteo.com http://geocoding-api.open-meteo.com https://calendar.google.com https://site.api.espn.com; font-src 'self' file: data:">
   <title>YingTV</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
