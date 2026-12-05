@@ -49,10 +49,17 @@
     return a.t + ' ' + a.s + ' – ' + b.t + ' ' + b.s;
   }
 
+  // A game that has started (or ended) with a score from ESPN.
+  function scored(it) { return (it.state === 'in' || it.state === 'post') && it.hs !== '' && it.as !== ''; }
+  function scoreTitle(it) { return it.away + ' ' + it.as + ' · ' + it.home + ' ' + it.hs; }
+
   function card(it) {
+    var live = scored(it);
     return h('div', { class: 'ev', style: 'background-color:' + it.color }, [
-      h('div', { class: 'what', text: it.title }),
-      h('div', { class: 'sub', text: timeLabel(it) + (it.tv ? ' · ' + it.tv : '') })
+      h('div', { class: 'what', text: live ? scoreTitle(it) : it.title }),
+      h('div', { class: 'sub', text: live
+        ? it.detail + (it.state === 'in' && it.tv ? ' · ' + it.tv : '')
+        : timeLabel(it) + (it.tv ? ' · ' + it.tv : '') })
     ]);
   }
 
@@ -135,6 +142,8 @@
   // without a time are left out: they have no moment to point to).
   function nextLine(now) {
     now = now || Date.now();
+    var on = C.upcoming(now, now + DAY).filter(function (it) { return it.state === 'in' && scored(it); });
+    if (on.length) return 'Now: ' + scoreTitle(on[0]) + ' · ' + on[0].detail;
     var items = C.upcoming(now, now + DAY).filter(function (it) { return !it.allDay && !it.tbd && it.start >= now; });
     if (!items.length) return '';
     var it = items[0];
