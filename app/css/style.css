@@ -494,3 +494,61 @@ main { margin-top: 150px; }
   display: none;
 }
 .preview .preview-badge { display: block; }
+
+/* ---------- Scenes (full-screen ambience: Snowfall, Fireplace) ---------- */
+#scene {
+  position: absolute;
+  left: 0; top: 0;
+  width: 1920px; height: 1080px;
+  overflow: hidden;
+  display: none;
+  z-index: 50;
+}
+#scene.on { display: block; }
+#stage.scene-on #ui { opacity: 0; }
+
+.scene-snow { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.snow-layer {
+  position: absolute;
+  left: 0; top: 0;
+  width: 1920px; height: 2160px;
+  -webkit-animation: snow-fall linear infinite;
+  animation: snow-fall linear infinite;
+}
+.snow-layer svg {
+  display: block;
+  width: 1920px; height: 2160px;
+  -webkit-animation: snow-sway ease-in-out infinite alternate;
+  animation: snow-sway ease-in-out infinite alternate;
+}
+.snow-far { -webkit-animation-duration: 38s; animation-duration: 38s; }
+.snow-far svg { -webkit-animation-duration: 11s; animation-duration: 11s; }
+.snow-mid { -webkit-animation-duration: 26s; animation-duration: 26s; }
+.snow-mid svg { -webkit-animation-duration: 8s; animation-duration: 8s; }
+.snow-near { -webkit-animation-duration: 17s; animation-duration: 17s; }
+.snow-near svg { -webkit-animation-duration: 6s; animation-duration: 6s; }
+
+@-webkit-keyframes snow-fall {
+  from { -webkit-transform: translateY(-1080px); transform: translateY(-1080px); }
+  to { -webkit-transform: translateY(0); transform: translateY(0); }
+}
+@keyframes snow-fall {
+  from { -webkit-transform: translateY(-1080px); transform: translateY(-1080px); }
+  to { -webkit-transform: translateY(0); transform: translateY(0); }
+}
+@-webkit-keyframes snow-sway {
+  from { -webkit-transform: translateX(-30px); transform: translateX(-30px); }
+  to { -webkit-transform: translateX(30px); transform: translateX(30px); }
+}
+@keyframes snow-sway {
+  from { -webkit-transform: translateX(-30px); transform: translateX(-30px); }
+  to { -webkit-transform: translateX(30px); transform: translateX(30px); }
+}
+
+.scene-clock {
+  position: absolute;
+  right: 72px; bottom: 48px;
+  font-size: 64px;
+  color: #eef2f7;
+  opacity: 0.8;
+}

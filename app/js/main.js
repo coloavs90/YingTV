@@ -100,7 +100,8 @@
   }
 
   function enterAmbient() {
-    // Only from the home screen; an open Settings screen stays put.
+    // Never on top of a running scene; an open Settings screen stays put too.
+    if (window.YingScenes && window.YingScenes.current()) { resetIdle(); return; }
     if (N.depth() > 1 || document.hidden) { resetIdle(); return; }
     ambient = true;
     root.classList.add('ambient');
@@ -160,7 +161,15 @@
     });
     document.getElementById('settings-btn').yingSelect = function () { window.YingSettingsUI.open(); };
 
-    N.onAnyKey(function () { return wake(); });
+    N.onAnyKey(function () {
+      // Any key closes a running scene and does nothing else.
+      if (window.YingScenes && window.YingScenes.current()) {
+        window.YingScenes.stop();
+        resetIdle();
+        return true;
+      }
+      return wake();
+    });
     N.init();
     document.addEventListener('mousemove', function () { if (ambient || idleTimer) wake(); });
     resetIdle();
