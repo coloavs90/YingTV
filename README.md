@@ -14,7 +14,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 ![No tracking](https://img.shields.io/badge/tracking-none-2ea44f?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)
 
-<img src="docs/screenshots/home.png" alt="YingTV home screen in the afternoon: a large clock, weather cards for three cities, large app tiles for YouTube, YouTube TV and Jellyfin, and a Settings button, over layered mountains under a blue daytime sky" width="100%">
+<img src="docs/screenshots/home.png" alt="YingTV home screen in the afternoon, in three columns: a large clock with weather cards for three cities stacked under it, six app tiles in the middle with Scenes and Settings below, and a space on the right for a calendar, over layered mountains under a blue daytime sky" width="100%">
 
 </div>
 
@@ -27,10 +27,10 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🏔️ **Mountain scenery** | Five layered ridgelines drawn as SVG when the app starts. No photos, nothing downloaded. |
 | 🌅 **Sky that follows the day** | Night, dawn, daytime blue and a dusk glow, timed from real sunrise and sunset for your first city. Or keep the starry night sky all the time. |
 | 🕒 **Clock & date** | Large and easy to read across the room. 12‑ or 24‑hour. |
-| ⛅ **Weather for up to 3 places** | Current temperature, conditions and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key), in °F or °C. Refreshes every 30 minutes and keeps showing the last good data when offline. |
+| ⛅ **Weather for up to 6 places** | Stacked under the clock, three at a time: press **Down** on the third for the rest. Current temperature, conditions and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key), in °F or °C. Refreshes every 30 minutes and keeps showing the last good data when offline. |
 | 📅 **5-day forecast** | Highlight a city and press **OK**: five days of highs, lows, conditions and chance of rain or snow, plus sunrise and sunset. **◀ ▶** switches cities. |
-| 📆 **Calendar** | A panel beside the app tiles, laid out like a phone calendar (each event a colored card under its day), lists what's coming from your Google Calendars, holidays and your teams' games (with the TV channel, and the live score while a game is on). **OK** opens the next 7 days; ambient mode shows the next event under the clock. Add calendars in Settings with the remote (team schedules come from ESPN). |
-| ▶️ **Any app as a tile** | YouTube, YouTube TV and Jellyfin to start. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Moonlight, Spotify or anything else. No app IDs needed. About 20 well-known apps get a drawn icon; others use the TV's own icon or a colored letter. |
+| 📆 **Calendar** | The right-hand column of the home screen, laid out like a phone calendar (each event a colored card under its day), lists what's coming from your Google Calendars, holidays and your teams' games (with the TV channel, and the live score while a game is on). **OK** opens the next 7 days; ambient mode shows the next event under the clock. Add calendars in Settings with the remote (team schedules come from ESPN). |
+| ▶️ **Any app as a tile** | Six tiles in the middle of the screen, up to 12 on two pages. On first launch YingTV fills them from what's installed on the TV: YouTube, YouTube TV and Jellyfin if you have them, then popular apps such as Netflix and Prime Video. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Moonlight, Spotify or anything else. No app IDs needed. About 20 well-known apps get a drawn icon; others use the TV's own icon or a colored letter. |
 | 🎆 **Seasonal touches** | Snow on the far peaks in winter, fireworks on the nights of July 4th and New Year's Eve, and a countdown under the date to the next big holiday ("Christmas in 20 days"). One switch in Settings turns them off. |
 | ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, seasonal touches, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
 | 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
@@ -38,7 +38,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🖼️ **Photo albums** | Paste a Google Photos album's share link and it becomes a scene: a full-screen slideshow, a photo every 15 seconds, in order or shuffled. |
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
 | 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc, settings included. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
-| 🩺 **Built-in diagnostics** | Press **Up five times** on the top row to see installed apps, their IDs and the TV's Tizen version. |
+| 🩺 **Built-in diagnostics** | Press **Up five times** at the top of the screen to see installed apps, their IDs and the TV's Tizen version. |
 | 🔒 **Private** | No analytics, ads, web fonts or third-party code. Network requests go only to Open‑Meteo (weather), and, if you add them, Google Calendar, ESPN and Google Photos. |
 
 <a name="install"></a>
@@ -108,7 +108,7 @@ In YingTV, open **Settings** (under the app tiles) to pick your cities, units an
     <td width="50%"><img src="docs/screenshots/scaled-720p.png" alt="The launcher scaled down to 1280 by 720"><br><sub><b>Any screen size:</b> the 1080p layout scales to fit (shown here at 720p).</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/calendar.png" alt="The home screen with a calendar panel on the left: days down the side, today circled, and each event as a colored card, including a Nuggets game with its TV channel and a holiday, beside the app tiles"><br><sub><b>Up next:</b> your calendars, holidays and teams beside the apps.</sub></td>
+    <td width="50%"><img src="docs/screenshots/calendar.png" alt="The home screen with the calendar in the right-hand column: days down the side and each event as a colored card under its day, beside the app tiles"><br><sub><b>Up next:</b> your calendars, holidays and teams beside the apps.</sub></td>
     <td width="50%"><img src="docs/screenshots/week.png" alt="The next 7 days: each day with its events as colored cards, or Nothing planned"><br><sub><b>Next 7 days:</b> press OK on the Up next panel.</sub></td>
   </tr>
   <tr>
@@ -165,9 +165,10 @@ app/                     the TV app (this folder becomes the .wgt)
   js/seasons.js          winter snowcaps, holiday fireworks and countdown
   js/scenes.js           full-screen scenes (snowfall, fireplace, rain, aquarium, aurora)
   js/photos.js           Google Photos albums: reading a shared album, the slideshow
-  js/launcher.js         app tiles, installed-app list, launching, diagnostics
+  js/launcher.js         app tiles, installed-app list, first-launch tiles, launching, diagnostics
   js/settings-ui.js      Settings screen, city search, "Add an app"
-  js/main.js             clock, home screen, ambient mode, scaling
+  js/home.js             the app grid and its pages, the remote across the three columns
+  js/main.js             clock, ambient mode, scaling, starting everything
   icon.png, icon-256.png generated by tools/make_icon.js (node tools/make_icon.js)
 installer/
   install-yingtv.sh      the installer for Mac and Linux

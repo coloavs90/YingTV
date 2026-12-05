@@ -108,15 +108,15 @@ The installer downloads its tools and looks for TVs on your network. The first t
 
 ## Part 5 – Set it up with the remote
 
-On YingTV's home screen, press **Down** until **Settings** (under the app tiles) is highlighted, then press **OK**.
+On YingTV's home screen, press **Down** until **Settings** (under the app tiles) is highlighted, then press **OK**. Until you add a calendar, the right-hand column says where it goes: pressing **OK** there opens Settings at **Calendars**.
 
 - **Temperature** and **Clock**: °F or °C, 12‑hour or 24‑hour.
 - **Sky**: follows sunrise and sunset, or always night.
 - **Ambient mode**: how long YingTV waits without a button press before fading to just the clock. Choose **Off** to never do this.
-- **Weather cities**: **Change** a city or **+ Add a city** opens a keyboard. Type the first few letters with the arrows and **OK**, press **Down** to the list of places, and pick one. The first city also sets sunrise and sunset for the sky.
-- **Changing the order** of cities or app tiles: press **Move** on one, then **Up** / **Down** to carry it to its place, and **OK** to put it down. The top one shows first, on the left of the home screen.
+- **Weather cities** (up to 6): **Change** a city or **+ Add a city** opens a keyboard. Type the first few letters with the arrows and **OK**, press **Down** to the list of places, and pick one. The home screen shows three at a time; the dots under them show there are more. The first city also sets sunrise and sunset for the sky.
+- **Changing the order** of cities or app tiles: press **Move** on one, then **Up** / **Down** to carry it to its place, and **OK** to put it down. The top one shows first: at the top of the weather, and top left of the app tiles.
 - **Seasonal touches** (Display): winter snowcaps, July 4th and New Year's Eve fireworks, and the holiday countdown under the date. Choose **Off** to hide them.
-- **Calendars** (up to 8): they show in an **Up next** panel on the home screen.
+- **Calendars** (up to 8): they show in the **Up next** panel on the right of the home screen.
   - **+ Add your Google Calendar**: Google only shows a calendar's private address on its desktop website. On a computer, open calendar.google.com → **Settings** → your calendar → **Integrate calendar**, and copy **Secret address in iCal format**. Email it to yourself and copy it from that email on your phone. On the TV, select the box and press **OK**; in **SmartThings** on your phone, open this TV's remote, then its keyboard, paste, and press **Done**. Choose **Save**. Keep that address private: anyone who has it can see the calendar.
   - **+ Add holidays or a team**: holiday calendars (US, Christian, Jewish, Muslim, Hindu and several countries), or a team: pick a league (NFL, MLB, NBA, NHL, WNBA, MLS), or **College**, then a conference, a school and Football or Men's basketball. Team schedules come from ESPN's public data, which isn't an official service: if it changes, a team just keeps showing its last known games. While one of your teams is playing, its card shows the score and the clock, checked every minute; the final score stays up until midnight.
   - Under each calendar, a line says what was last read, or why it couldn't be read.
@@ -124,7 +124,7 @@ On YingTV's home screen, press **Down** until **Settings** (under the app tiles)
   - **+ Add a Google Photos album**: in Google Photos on your phone, open the album, choose **Share**, then **Create link** (or **Copy link**). On the TV, select the box and press **OK**; in **SmartThings** on your phone, open this TV's remote, then its keyboard, paste, and press **Done**. Choose **Save**. YingTV reads the album first and tells you if it can't.
   - **In order** or **Shuffle**: shuffle plays every photo once, in a new random order each time round.
   - Anyone with the link can see the album. The TV gets the first 300 photos of an album, in the album's sort order: to show your newest photos, set the album to newest first in Google Photos (**Edit album → Sort photos**). Settings shows when an album has more, for example "300 of 15,618 photos". Reading shared albums isn't an official Google service, so if Google changes the page, an album can stop playing until YingTV is updated.
-- **App tiles**: **+ Add an app** shows the apps installed on the TV: popular ones such as Netflix and Disney+ first, then everything else A to Z. Pick one to add its tile.
+- **App tiles** (up to 12; six show at a time): the first time YingTV starts, it picks up to six from what's installed on the TV: YouTube, YouTube TV and Jellyfin if you have them, then popular apps such as Netflix and Prime Video. **+ Add an app** shows the apps installed on the TV: popular ones such as Netflix and Disney+ first, then everything else A to Z. Pick one to add its tile. **Reset all settings** picks the starting tiles again.
 
 Changes save as soon as you make them. Press **Back** to return to the home screen.
 
@@ -141,12 +141,13 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 
 ## Using YingTV
 
-- **Arrow buttons** move between tiles. **OK** opens the highlighted tile.
+- The home screen has three columns: the clock and weather on the left, your apps in the middle, the calendar on the right. **Arrow buttons** move between them. **OK** opens the highlighted tile.
+- **Down** from the third city shows cities 4–6; **Down** from the bottom row of apps shows apps 7–12 (when you have more than six), and from there on to **Scenes** and **Settings**. **Up** goes back.
 - Highlight a **weather card** and press **OK** for that city's 5‑day forecast. **◀ ▶** shows the other cities.
 - **Back** never closes YingTV or does anything surprising. It closes whatever is open; on the home screen it moves the highlight back to the first app.
 - After a few minutes without a button press, YingTV fades to just the clock and the mountains. Press any button to bring everything back. (That first press only wakes the screen.)
 - Press **Scenes** on the home screen to fill the screen with falling snow, a fireplace, rain, an aquarium or the northern lights (all silent). Press any button to close it. In **Settings**, **Ambient mode shows** opens the same choices plus the plain clock, for what the idle screen shows.
-- With a calendar added, **Left** from the first tile in a row reaches the **Up next** panel. Press **OK** on it for the next 7 days. Calendars are read every 15 minutes (team schedules every 6 hours) and when you come back to YingTV; without internet, the last events read stay on screen.
+- **Right** from the right-hand column of apps (or from **Settings**) reaches the **Up next** panel. Press **OK** on it for the next 7 days. Calendars are read every 15 minutes (team schedules every 6 hours) and when you come back to YingTV; without internet, the last events read stay on screen.
 - Weather updates every 30 minutes. If the internet is down, you'll see the last weather it got, with a note saying when.
 
 ---
@@ -162,7 +163,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 | "No Samsung TV answers at …" | The TV is off, asleep, or its IP address changed. Turn it on and run the installer again. |
 | The Samsung sign-in page doesn't open, or the installer keeps waiting | Finish the sign-in in the browser window, then come back to the installer. If no browser window opened, run the installer again. A browser extension that blocks pop-ups or local pages can get in the way. |
 | Windows blocks `apps2samsung-cli.exe` | Windows **Smart App Control** can block tools that aren't signed yet. Use a Mac or Linux computer, or turn Smart App Control off (Windows Security → App & browser control). It can't be turned back on afterwards without resetting Windows, so only do this if you're comfortable with that. |
-| A tile says the app "isn't installed" | Make sure the app is installed from the Samsung app store. Then in **Settings → App tiles**, remove the tile and add it back with **+ Add an app**, which uses the app's exact ID on your TV. To see everything YingTV can find, highlight a weather card and press **Up 5 times quickly**. |
+| A tile says the app "isn't installed" | Make sure the app is installed from the Samsung app store. Then in **Settings → App tiles**, remove the tile and add it back with **+ Add an app**, which uses the app's exact ID on your TV. To see everything YingTV can find, highlight the first app and press **Up 5 times quickly**. |
 | City search says it couldn't search | The TV needs internet access. Check that the weather cards are updating, then try again. |
 | YingTV disappears or stops opening later | This can happen after a TV reset or software update. Repeat Parts 2–3. |
 | The TV's IP address keeps changing | In your router's settings, "reserve" an IP address for the TV. This step is optional. |
