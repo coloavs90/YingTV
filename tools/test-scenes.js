@@ -491,6 +491,56 @@ check('add app lists each app once, even when the TV reports it twice', async (p
   if (yt !== 'app:111299001912') throw new Error('kept ' + yt);
 });
 
+check('calendar addresses are cleaned when saved', async (page) => {
+  const r = await page.evaluate(() => {
+    YingSettings.change((s) => { s.calendars = [{ url: ' webcal://calendar.google.com/a/basic.ics ' }, { url: 'not a link' }, { url: 'http://x.com/a.ics' },
+      { url: 'https://calendar.google.com/b/basic.ics' }, { url: 'https://c.com/c.ics' }, { url: 'https://d.com/d.ics' }]; });
+    return YingSettings.get().calendars.map((c) => c.url);
+  });
+  if (r.join(' ') !== 'https://calendar.google.com/a/basic.ics https://calendar.google.com/b/basic.ics https://c.com/c.ics') throw new Error(r.join(' '));
+});
+
+const ICS = 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Family\r\nBEGIN:VEVENT\r\nSUMMARY:A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+const focusedNav = (page) => page.evaluate(() => { const f = document.querySelector('.focused'); return f ? f.getAttribute('data-nav-id') : null; });
+
+check('add a calendar: type in a real text box, save, and it is checked', async (page) => {
+  await page.route(/calendar\.google\.com/, (r) => r.fulfill({ status: 200, body: ICS, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.evaluate(() => { YingSettingsUI.open(); YingNav.focus(document.querySelector('[data-nav-id="add-cal"]')); });
+  await page.keyboard.press('Enter');
+  if (await focusedNav(page) !== 'cal:field') throw new Error('starts on ' + await focusedNav(page));
+  await page.keyboard.press('Enter');
+  if (await page.evaluate(() => document.activeElement.tagName) !== 'INPUT') throw new Error('OK did not open the box for typing');
+  await page.keyboard.type('https://calendar.google.com/calendar/ical/x/private-1/basic.icsZ');
+  await page.keyboard.press('Backspace');            // edits the text; doesn't close anything
+  await page.keyboard.press('ArrowLeft');            // moves the caret, not the focus
+  const mid = await page.evaluate(() => ({ v: document.querySelector('.field').value, a: document.activeElement.tagName, o: document.querySelectorAll('.overlay').length }));
+  if (mid.v !== 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics' || mid.a !== 'INPUT' || mid.o !== 2) throw new Error('typing: ' + JSON.stringify(mid));
+  await page.keyboard.press('Escape');               // leaves the box, keeps the screen
+  const left = await page.evaluate(() => ({ a: document.activeElement.tagName, o: document.querySelectorAll('.overlay').length }));
+  if (left.a === 'INPUT' || left.o !== 2) throw new Error('back: ' + JSON.stringify(left));
+  await page.keyboard.press('ArrowDown');
+  if (await focusedNav(page) !== 'cal:save') throw new Error('down went to ' + await focusedNav(page));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Read/.test((document.querySelector('.cal-status') || {}).textContent || ''));
+  const r = await page.evaluate(() => ({ cals: YingSettings.get().calendars, st: document.querySelector('.cal-status').textContent, row: document.querySelector('[data-nav-id="cal0:change"]').closest('.srow').textContent }));
+  if (r.cals.length !== 1 || r.cals[0].url !== 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics') throw new Error(JSON.stringify(r.cals));
+  if (r.st !== '✓ Read “Family”, 2 events') throw new Error('status: ' + r.st);
+  if (/private-1/.test(r.row)) throw new Error('secret part shown: ' + r.row);
+});
+
+check('calendar: empty box and a wrong address explain themselves', async (page) => {
+  await page.route(/calendar\.google\.com/, (r) => r.fulfill({ status: 404, body: 'nope', headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.evaluate(() => { YingSettingsUI.open(); YingNav.focus(document.querySelector('[data-nav-id="add-cal"]')); });
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="cal:save"]')));
+  await page.keyboard.press('Enter');
+  const msg = await page.textContent('.cal-msg');
+  if (!/empty/.test(msg)) throw new Error('empty: ' + msg);
+  await page.evaluate(() => { document.querySelector('.field').value = 'https://calendar.google.com/wrong/basic.ics'; YingNav.focus(document.querySelector('[data-nav-id="cal:save"]')); });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /recognize/.test((document.querySelector('.cal-status') || {}).textContent || ''));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

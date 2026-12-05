@@ -150,6 +150,9 @@
     }
     scroller.appendChild(section('App tiles', 'The top app shows first, on the left of the home screen. "Add an app" lists everything installed on this TV.', tileRows));
 
+    scroller.appendChild(section('Calendar', 'Your Google Calendar, read from its private iCal address. This test build only checks that the TV can read it; the calendar card comes next.',
+      calendarRows(s)));
+
     scroller.appendChild(section('About', null, [
       row((version() ? 'YingTV ' + version() : 'YingTV browser preview') + ', weather by Open-Meteo.com', [
         btn(resetArmed ? 'Press OK again to reset' : 'Reset all settings', 'reset', function () {
@@ -371,6 +374,82 @@
             N.toast('Added ' + a.name + ' to the home screen');
           }
         }, [L.iconEl(info), h('span', { class: 'pname', text: a.name }), added ? h('span', { class: 'badge', text: '✓ Added' }) : null]);
+      }
+    });
+  }
+
+  /* ---------- Calendar ---------- */
+
+  // What the last check of each address found, shown under it: { url: text }.
+  var calStatus = {};
+
+  function checkCalendar(url) {
+    calStatus[url] = 'Checking\u2026';
+    window.YingCalendar.check(url, function (err, info) {
+      calStatus[url] = err || ('\u2713 Read ' + (info.name ? '\u201c' + info.name + '\u201d, ' : '') +
+        info.events + (info.events === 1 ? ' event' : ' events'));
+      if (settingsScope) { buildSettings(); N.refresh(settingsScope); }
+    });
+  }
+
+  function calendarRows(s) {
+    var rows = s.calendars.map(function (c, i) {
+      if (!(c.url in calStatus)) checkCalendar(c.url);
+      return h('div', {}, [
+        row(window.YingCalendar.shortUrl(c.url), [
+          btn('Change', 'cal' + i + ':change', function () { openCalendarAddress(i); }),
+          btn('Remove', 'cal' + i + ':remove', function () { S.change(function (x) { x.calendars.splice(i, 1); }); })
+        ]),
+        h('p', { class: 'note cal-status' + (/^\u2713/.test(calStatus[c.url]) ? ' ok' : ''), text: calStatus[c.url] })
+      ]);
+    });
+    if (s.calendars.length < S.MAX_CALENDARS) {
+      rows.push(row(s.calendars.length ? '' : 'Not set', [btn('+ Add a calendar', 'add-cal', function () { openCalendarAddress(-1); })], 'add'));
+    }
+    return rows;
+  }
+
+  /* A real text box, so the TV's own keyboard opens on it, and through that a phone keyboard
+     (SmartThings) can paste the long address. i: the calendar to change, or -1 to add one. */
+  function openCalendarAddress(i) {
+    var cur = i >= 0 ? S.get().calendars[i] : null;
+    var field = h('input', {
+      type: 'url', class: 'field nav-item', 'data-nav-id': 'cal:field', spellcheck: 'false',
+      autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off',
+      placeholder: 'https://calendar.google.com/calendar/ical/\u2026/basic.ics'
+    });
+    field.value = cur ? cur.url : '';
+    field.yingSelect = function () { field.focus(); };
+    var status = h('p', { class: 'note cal-msg' });
+    function save() {
+      var url = S.calendarUrl(field.value);
+      if (!url) {
+        status.textContent = field.value ? "That isn't a web address. It should start with https://" : 'The box is empty. Paste the address first.';
+        return;
+      }
+      S.change(function (x) { if (i >= 0 && i < x.calendars.length) x.calendars[i] = { url: url }; else x.calendars.push({ url: url }); });
+      N.pop();
+      checkCalendar(url);
+    }
+    var saveBtn = btn('Save', 'cal:save', save);
+    var ov = overlay(i >= 0 ? 'Change calendar' : 'Add a calendar', 'Back to cancel', [
+      h('ol', { class: 'steps' }, [
+        h('li', { text: 'In a web browser, open calendar.google.com \u2192 Settings \u2192 your calendar \u2192 Integrate calendar, and copy \u201cSecret address in iCal format\u201d.' }),
+        h('li', { text: 'Select the box below and press OK. On your phone, open SmartThings \u2192 this TV \u2192 the remote\u2019s keyboard, paste, and press Done.' }),
+        h('li', { text: 'Choose Save.' })
+      ]),
+      h('div', { class: 'nav-row field-row' }, field),
+      status,
+      h('div', { class: 'nav-row cal-buttons' }, [saveBtn, btn('Cancel', 'cal:cancel', function () { N.pop(); })])
+    ]);
+    ov.firstChild.className += ' cal';
+    var scope = N.openOverlay(ov, {
+      initial: field,
+      // Down from the wide box goes to Save, not whichever button sits nearest its middle.
+      onKey: function (code) {
+        if (code !== N.KEY.DOWN || scope.cur !== field) return false;
+        N.focus(saveBtn);
+        return true;
       }
     });
   }

@@ -17,11 +17,15 @@
     ],
     // Left to right. { key } is a built-in tile (see APPS in launcher.js);
     // { id, name, icon } is any app picked from the TV with "Add app".
-    tiles: [{ key: 'youtube' }, { key: 'youtubetv' }, { key: 'jellyfin' }]
+    tiles: [{ key: 'youtube' }, { key: 'youtubetv' }, { key: 'jellyfin' }],
+    // Google Calendar "secret address in iCal format" links: [{ url }]. Read-only access to
+    // that calendar for anyone who has the link, so it stays on this TV.
+    calendars: []
   };
 
   var MAX_CITIES = 3;
   var MAX_TILES = 12;
+  var MAX_CALENDARS = 3;
   var IDLE_CHOICES = [0, 2, 5, 10, 15];
   var STORE_KEY = 'yingtv.settings.v1';
 
@@ -30,6 +34,13 @@
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function pick(v, allowed, fallback) { return allowed.indexOf(v) >= 0 ? v : fallback; }
   function finite(n) { return typeof n === 'number' && isFinite(n); }
+
+  // A calendar address as typed or pasted -> a clean https URL, or '' if it isn't one.
+  // webcal:// (what some "subscribe" links use) is the same address over https.
+  function calendarUrl(u) {
+    u = String(u || '').replace(/^\s+|\s+$/g, '').replace(/^webcal:\/\//i, 'https://');
+    return /^https:\/\/[^\s\/]+\.[^\s\/]+\/\S*$/i.test(u) && u.length <= 2048 ? u : '';
+  }
 
   function tileKey(t) { return t.key ? t.key : 'id:' + t.id; }
 
@@ -61,6 +72,9 @@
     }).slice(0, MAX_TILES).map(function (t) {
       return t.key ? { key: t.key } : { id: t.id, name: String(t.name || t.id), icon: typeof t.icon === 'string' ? t.icon : '' };
     });
+    out.calendars = (Array.isArray(s.calendars) ? s.calendars : []).map(function (c) {
+      return calendarUrl(c && c.url);
+    }).filter(Boolean).slice(0, MAX_CALENDARS).map(function (u) { return { url: u }; });
     return out;
   }
 
@@ -116,6 +130,8 @@
   window.YingSettings = {
     MAX_CITIES: MAX_CITIES,
     MAX_TILES: MAX_TILES,
+    MAX_CALENDARS: MAX_CALENDARS,
+    calendarUrl: calendarUrl,
     IDLE_CHOICES: IDLE_CHOICES,
     get: function () { return current; },
     change: change,
