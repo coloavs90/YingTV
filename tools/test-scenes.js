@@ -1852,6 +1852,26 @@ check('panels: all text on the see-through panels stays readable over snow, day 
   }
 });
 
+// Text drawn straight onto the scenery (no panel behind it): readable on the bright day sky, and
+// with a tight dark halo for when ambient mode's drifting clock sits on light peaks and snow.
+check('scenery text: the date and countdown read on every sky, and clock lines carry a dark halo', async (page) => {
+  await seasonPage(page, NOW);
+  const lum = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const cr = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05), hx = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  await page.evaluate(() => { document.getElementById('next-line').textContent = 'Dentist · Tomorrow 9:00 AM'; });
+  const st = await page.evaluate(() => ['#date', '#countdown', '#next-line', '.clock .time, .clock', '.weather-foot'].map((q) => { const e = document.querySelector(q), c = getComputedStyle(e);
+    return { q, color: (c.color.match(/\d+/g) || []).slice(0, 3).map(Number), size: parseFloat(c.fontSize), shadow: c.textShadow }; }));
+  const bad = [];
+  for (const t of st) {
+    if (t.q === '#date' || t.q === '#countdown') for (const sky of ['#5c8ccf', '#6a6899', '#47366a', '#0e1829']) if (cr(t.color, hx(sky)) < 3) bad.push(t.q + ' on ' + sky + ': ' + cr(t.color, hx(sky)).toFixed(2));
+    // A halo: some shadow with no offset, blur of 8px or less, and black at 0.55 or more.
+    const halo = (t.shadow || '').split(/,(?![^(]*\))/).some((s) => { const a = /rgba?\(0, 0, 0(?:, ([\d.]+))?\)/.exec(s), n = (s.replace(/rgba?\([^)]*\)/, '').match(/-?[\d.]+px/g) || []).map(parseFloat);
+      return a && +(a[1] || 1) >= 0.55 && n[0] === 0 && n[1] === 0 && n[2] <= 8; });
+    if (!halo) bad.push(t.q + ' has no halo: ' + t.shadow);
+  }
+  if (bad.length) throw new Error(bad.join(' | '));
+});
+
 // ---------- Three-column home: review fixes ----------
 // A TV whose app list fails on the first launch (apps0), then works (apps1).
 async function twoLaunches(page) {

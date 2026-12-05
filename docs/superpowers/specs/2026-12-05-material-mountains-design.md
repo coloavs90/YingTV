@@ -19,7 +19,8 @@ and panels slightly see-through. The day/night colors and the winter snow stay.
   the existing sunrise/sunset timing, "Always night" and `?sky=` still work. Night shows the
   stars and still sets `sky-dark`. Colors as in the approved mockups (builder's mockup script).
 - Panels (app tiles, weather cards, calendar, Scenes/Settings buttons) about 80% opaque; the
-  focused one about 92%; the calendar placeholder about 60%.
+  focused one about 92%; the calendar placeholder about 80% too (at 60% its text was unreadable
+  over snow). Secondary grey text on these panels is a lighter grey so it reads over bright snow.
 - Snowfall and Rain scenes and the picker thumbnails keep cloning `#scenery`, so they show the
   new mountains with no other change.
 
