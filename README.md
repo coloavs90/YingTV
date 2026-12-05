@@ -46,13 +46,23 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 **About 15 minutes.** You need a Mac, Windows or Linux computer on the **same Wi‑Fi as the TV**, and a free **Samsung account**. No developer tools.
 
 ### 1️⃣ Run the installer
-Download this repository (green **Code** button → **Download ZIP**), open the zip, and double-click:
+Nothing to download first: the installer fetches the latest release and checks it.
 
-| Mac | Windows | Linux |
-|---|---|---|
-| **`Install on TV.command`**<br><sub>Security warning? Open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**, then double-click it again</sub> | **`Install on TV (Windows).bat`**<br><sub>Blocked? **More info** → **Run anyway**</sub> | `bash installer/install-yingtv.sh --source` |
+**Mac or Linux:** open **Terminal** (on a Mac, press **⌘ Space**, type *Terminal*, press Return), paste this line and press Return:
+
+```bash
+bash -c "$(curl -fsSL https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.sh)"
+```
+
+**Windows:** open **PowerShell** (click **Start**, type *PowerShell*, press Enter), paste this line and press Enter:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.ps1)))
+```
 
 It shows **your computer's address** (like `192.168.1.20`). Leave it open.
+
+Rather double-click a file than paste a command? See [Without a terminal](INSTALL.md#without-a-terminal).
 
 **Chromebook?** It works through ChromeOS's Linux environment, with a few extra steps: see [On a Chromebook](INSTALL.md#part-1--start-the-installer). (New, and still being tested.)
 
@@ -69,14 +79,14 @@ On the TV: **Apps** → highlight **YingTV** → **Add to Home**, then move it a
 In YingTV, open **Settings** (under the app tiles) to pick your cities, units and apps.
 
 > [!TIP]
-> **Stuck?** [INSTALL.md](INSTALL.md) walks through each step in more detail, with fixes for common problems. To update YingTV later, just run the installer again; your settings are kept.
+> **Stuck?** [INSTALL.md](INSTALL.md) walks through each step in more detail, with fixes for common problems. To update YingTV later, run the same command again; your settings are kept.
 
 **Just looking?** Try the [live demo](https://coloavs90.github.io/YingTV/app/) in your browser, no TV needed (or on a Mac, double-click `Preview in Browser.command`).
 
 <details>
 <summary><b>More install options</b></summary>
 
-- **No download:** once a release is published, the installer can run straight from the internet. See [INSTALL.md](INSTALL.md#part-1--start-the-installer).
+- **Without a terminal:** download this repository (green **Code** button → **Download ZIP**), open the zip, and double-click **`Install on TV.command`** (Mac) or **`Install on TV (Windows).bat`**. This installs the copy you downloaded rather than the latest release. See [Without a terminal](INSTALL.md#without-a-terminal).
 - **Tizen Studio:** Samsung's own developer tools still work. See [Advanced](INSTALL.md#advanced-install-with-tizen-studio).
 - **How it works:** the installer is a thin YingTV wrapper around [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) (GPL-3.0), which makes the Samsung certificate and installs the package. It downloads a pinned version of Apps2Samsung's command-line tool from that project's GitHub releases and checks its SHA-256 before running it; Apps2Samsung itself is not included in this repository.
 </details>
