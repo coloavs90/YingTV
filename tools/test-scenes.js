@@ -1586,6 +1586,56 @@ check('settings: default-tiles flag — fresh install false, saved settings or e
   if (await flag() !== false) throw new Error('after reset: ' + await flag());
 });
 
+// ---------- Three-column home: default tiles ----------
+check('defaults: installed built-ins first, then popular installed apps, 6 at most', async (page) => {
+  const r = await page.evaluate(() => YingLauncher.defaultTiles([
+    { id: 'n', name: 'Netflix', builtin: null, popular: 1 }, { id: 'j', name: 'Jellyfin', builtin: 'jellyfin', popular: 11 },
+    { id: 'y', name: 'YouTube', builtin: 'youtube', popular: 0 }, { id: 'g', name: 'Gallery', builtin: null, popular: -1 },
+    { id: 'p', name: 'Prime Video', builtin: null, popular: 2 }, { id: 'd', name: 'Disney+', builtin: null, popular: 3 },
+    { id: 'h', name: 'Hulu', builtin: null, popular: 4 }, { id: 'm', name: 'Max', builtin: null, popular: 5 }
+  ]).map((t) => t.key || t.name).join());
+  if (r !== 'youtube,jellyfin,Netflix,Prime Video,Disney+,Hulu') throw new Error(r);
+});
+
+// A TV whose app list is `apps` ([id, name] pairs), or one whose list can't be read (apps null).
+async function tvWith(page, apps, settings) {
+  await page.addInitScript(([apps, settings]) => {
+    if (settings !== null) localStorage.setItem('yingtv.settings.v1', settings); else localStorage.removeItem('yingtv.settings.v1');
+    localStorage.removeItem('yingtv.weather.v2');
+    const list = (apps || []).map(([id, name]) => ({ id, name, iconPath: '', show: true }));
+    window.tizen = { application: {
+      getAppsInfo: (ok, fail) => setTimeout(() => (apps ? ok(list) : fail(new Error('no'))), 0),
+      getCurrentApplication: () => ({ appInfo: { id: 'yingtv.self', version: '' } }),
+      launch: () => {}
+    } };
+  }, [apps, settings]);
+  await page.goto(URL);
+  await page.waitForSelector('.tile');
+  await page.waitForTimeout(200);
+  return page.evaluate(() => ({ tiles: YingSettings.get().tiles.map((t) => t.key || t.name).join(), filled: YingSettings.get().tilesFilled,
+    shown: [].map.call(document.querySelectorAll('#apps-row .tile'), (t) => t.getAttribute('data-nav-id')).join() }));
+}
+
+check('defaults: a fresh install on a TV fills its tiles once from what is installed', async (page) => {
+  const r = await tvWith(page, [['111299001912', 'YouTube'], ['a.netflix', 'Netflix'], ['g.gallery', 'Gallery']], null);
+  if (r.tiles !== 'youtube,Netflix' || r.filled !== true) throw new Error(JSON.stringify(r));
+});
+
+check('defaults: settings saved before the change keep their tiles', async (page) => {
+  const r = await tvWith(page, [['111299001912', 'YouTube'], ['a.netflix', 'Netflix']], '{"tiles":[{"key":"jellyfin"}]}');
+  if (r.tiles !== 'jellyfin' || r.filled !== true) throw new Error(JSON.stringify(r));
+});
+
+check('defaults: when the app list cannot be read nothing changes and it tries again next time', async (page) => {
+  const r = await tvWith(page, null, null);
+  if (r.tiles !== 'youtube,youtubetv,jellyfin' || r.filled !== false) throw new Error(JSON.stringify(r));
+});
+
+check('defaults: a TV with none of the known apps gets the Add an app tile', async (page) => {
+  const r = await tvWith(page, [['g.gallery', 'Gallery']], null);
+  if (r.tiles !== '' || r.filled !== true || r.shown !== 'tile:add') throw new Error(JSON.stringify(r));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
