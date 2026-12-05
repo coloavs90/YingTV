@@ -1400,6 +1400,53 @@ check('albums: the photo list and the album size come from the page data; Settin
   if (shown.toast !== 'Added Family: 300 of 15,618 photos' || shown.row !== '✓ 300 of 15,618 photos') throw new Error(JSON.stringify(shown));
 });
 
+check('albums: the name is the plain title, without the dates and camera Google adds elsewhere', async (page) => {
+  const r = await page.evaluate(() => [
+    YingPhotos.parse('<title>MyYinglings - Google Photos</title><meta property="og:title" content="MyYinglings · Mar 5, 1989 – Dec 3, 2026 📸">').name,
+    YingPhotos.parse('<meta property="og:title" content="Kids · Wednesday, Sep 16 📸">').name,
+    YingPhotos.parse('<title>Beach · 2024 - Google Photos</title>').name
+  ]);
+  if (r.join('|') !== 'MyYinglings|Kids|Beach · 2024') throw new Error(r.join('|'));
+  // A name saved by an earlier version still has the suffix; it shows without it.
+  const old = await page.evaluate((u) => {
+    YingSettings.change((s) => { s.albums = [{ url: u }]; });
+    localStorage.setItem('yingtv.album.' + YingSettings.albumId(u), JSON.stringify({ at: Date.now(), name: 'MyYinglings · Mar 5, 1989 – Dec 3, 2026 📸', photos: ['https://lh3.googleusercontent.com/pw/AP1GczP0'] }));
+    return YingPhotos.nameOf({ url: u });
+  }, ALBUM);
+  if (old !== 'MyYinglings') throw new Error('saved name: ' + old);
+});
+
+check('scenes: a long name stays inside its card, and focus is one plain white outline', async (page) => {
+  await albumPage(page, { albums: [{ url: ALBUM }] }, { html: realAlbumHtml(3, 3, 'A very long album name that would never fit on a single line of the card') });
+  await page.evaluate((u) => new Promise((res) => YingPhotos.read({ url: u }, res)), ALBUM);
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const id = await page.evaluate((u) => YingSettings.albumId(u), ALBUM);
+  await page.evaluate((i) => YingNav.focus(document.querySelector('[data-nav-id="scene:' + i + '"]')), id);
+  await page.waitForTimeout(250);
+  const r = await page.evaluate((i) => {
+    const card = document.querySelector('[data-nav-id="scene:' + i + '"]'), name = card.querySelector('.pname');
+    const c = card.getBoundingClientRect(), n = name.getBoundingClientRect(), st = getComputedStyle(card);
+    return { inside: n.left >= c.left && n.right <= c.right && n.bottom <= c.bottom, lines: Math.round(n.height / parseFloat(getComputedStyle(name).lineHeight || 34)), shadow: st.boxShadow, border: st.borderTopColor };
+  }, id);
+  if (!r.inside) throw new Error('name runs outside the card');
+  if (r.border !== 'rgb(255, 255, 255)' || r.shadow !== 'rgb(255, 255, 255) 0px 0px 0px 2px') throw new Error('outline: ' + r.border + ' / ' + r.shadow);
+});
+
+check('focus: buttons and the text box show one plain white outline, no glow', async (page) => {
+  const outline = async (sel) => {
+    await page.evaluate((q) => YingNav.focus(document.querySelector(q)), sel);
+    await page.waitForTimeout(300);   // the outline fades in
+    return page.evaluate((q) => { const st = getComputedStyle(document.querySelector(q)); return st.borderTopColor + ' / ' + st.boxShadow; }, sel);
+  };
+  const want = 'rgb(255, 255, 255) / rgb(255, 255, 255) 0px 0px 0px 2px';
+  const got = { settings: await outline('#settings-btn') };
+  await page.evaluate(() => YingSettingsUI.open());
+  got.button = await outline('[data-nav-id="add-album"]');
+  await press(page, 'add-album');
+  got.field = await outline('.field');
+  for (const k in got) if (got[k] !== want) throw new Error(k + ': ' + got[k]);
+});
+
 check('albums: on the TV the page comes through the download service, and its file is deleted', async (page) => {
   const o = await albumPage(page, { albums: [{ url: ALBUM }] });
   const r = await page.evaluate((u) => new Promise((res) => YingPhotos.read({ url: u }, (err, d) => res({ err, n: d && d.photos.length, left: Object.keys(window.__files).length }))), ALBUM);
