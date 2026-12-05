@@ -32,6 +32,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | ▶️ **Any app as a tile** | YouTube, YouTube TV and Jellyfin to start. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Moonlight, Spotify or anything else. No app IDs needed. About 20 well-known apps get a drawn icon; others use the TV's own icon or a colored letter. |
 | ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
 | 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
+| 🔥 **Scenes** | Snowfall and a crackling-looking fireplace, silent, for when guests are over. Start one from **Scenes**, or let ambient mode show it. |
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
 | 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc, settings included. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
 | 🩺 **Built-in diagnostics** | Press **Up five times** on the top row to see installed apps, their IDs and the TV's Tizen version. |
@@ -92,6 +93,9 @@ In YingTV, open **Settings** (under the app tiles) to pick your cities, units an
   <tr>
     <td width="50%"><img src="docs/screenshots/ambient.png" alt="Ambient mode: only a large clock and the date over the mountains"><br><sub><b>Ambient mode:</b> just the clock and the landscape.</sub></td>
     <td width="50%"><img src="docs/screenshots/scaled-720p.png" alt="The launcher scaled down to 1280 by 720"><br><sub><b>Any screen size:</b> the 1080p layout scales to fit (shown here at 720p).</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/scenes.png" alt="Scenes: falling snow over the mountains on the left, a fireplace with a burning fire on the right"><br><sub><b>Scenes:</b> snowfall and a fireplace, silent. Start one from <b>Scenes</b>, or let ambient mode show it.</sub></td>
   </tr>
 </table>
 

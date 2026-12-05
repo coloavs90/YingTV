@@ -537,8 +537,14 @@ main { margin-top: 150px; }
   100% { -webkit-transform: translate(0, 0); transform: translate(0, 0); }
 }
 
+/* Hidden (e.g. the TV went to another app): freeze every animated layer. */
+#scene.paused .snow-layer, #scene.paused .fire-glow, #scene.paused .flame, #scene.paused .ember {
+  -webkit-animation-play-state: paused;
+  animation-play-state: paused;
+}
+
 /* ---------- Fireplace ---------- */
-.scene-fire { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #120d0b; }
+.scene-fire { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #120d0b; box-shadow: 0 0 0 24px #120d0b; /* covers the edge when the root drifts */ }
 .fire-room { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 .scene-fire svg { display: block; }
 .fire-glow, .flame, .ember { position: absolute; }

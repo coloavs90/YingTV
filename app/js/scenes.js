@@ -7,6 +7,8 @@
   var LIST = [{ id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }];
   var builders = { snow: buildSnow, fire: buildFire };   // id -> function (root) that fills the scene
   var showing = null, exitCb = null, timers = [];
+  var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
+  var DRIFT_PX = 12;
 
   function rng(seed) { // mulberry32 (same as scenery.js)
     return function () {
@@ -149,11 +151,44 @@
   }
 
   /* ---------- Engine ---------- */
+  function screenSaver(on) {   // keep the TV's own screensaver off while a scene shows
+    try {
+      var w = window.webapis;
+      if (w && w.appcommon) {
+        var S = w.appcommon.AppCommonScreenSaverState;
+        w.appcommon.setScreenSaver(on ? S.SCREEN_SAVER_ON : S.SCREEN_SAVER_OFF);
+      }
+    } catch (e) { /* not on a TV */ }
+  }
+
+  function onVisibility() {   // pause the animations (and let the TV's screensaver in) while hidden
+    var root = document.getElementById('scene');
+    if (!showing) return;
+    if (document.hidden) { root.className = 'on paused'; screenSaver(true); }
+    else { root.className = 'on'; screenSaver(false); }
+  }
+
+  function startDrift(root) {   // nudge the scene root a few pixels so nothing burns in
+    var last = '';
+    timers.push(setInterval(function () {
+      var el = root.firstChild, t;
+      if (!el) return;
+      do {
+        var x = Math.round((Math.random() * 2 - 1) * DRIFT_PX), y = Math.round((Math.random() * 2 - 1) * DRIFT_PX);
+        t = 'translate(' + x + 'px, ' + y + 'px)';
+      } while (t === last);
+      last = t;
+      el.style.webkitTransform = el.style.transform = t;
+    }, DRIFT_MS));
+  }
+
   function stop() {
     if (!showing) return;
     var cb = exitCb, root = document.getElementById('scene');
     showing = null; exitCb = null;
     while (timers.length) clearInterval(timers.pop());
+    document.removeEventListener('visibilitychange', onVisibility);
+    screenSaver(true);
     root.className = '';
     root.innerHTML = '';
     document.getElementById('stage').classList.remove('scene-on');
@@ -170,6 +205,9 @@
     document.getElementById('stage').classList.add('scene-on');
     showing = id;
     exitCb = onExit || null;
+    screenSaver(false);
+    document.addEventListener('visibilitychange', onVisibility);
+    startDrift(root);
   }
 
   window.YingScenes = {

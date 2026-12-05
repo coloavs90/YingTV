@@ -204,6 +204,70 @@ check('clock default unchanged', async (page) => {
   if (!r.a || r.cur !== null) throw new Error(JSON.stringify(r));
 });
 
+const STUB = () => {
+  window.__ss = [];
+  window.webapis = { appcommon: { AppCommonScreenSaverState: { SCREEN_SAVER_ON: 1, SCREEN_SAVER_OFF: 0 },
+    setScreenSaver: (s) => { window.__ss.push(s); } } };
+};
+
+check('screensaver off and on', async (page) => {
+  await page.addInitScript(STUB);
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingScenes.start('snow'));
+  const a = await page.evaluate(() => window.__ss.slice());
+  await page.evaluate(() => YingScenes.stop());
+  const b = await page.evaluate(() => window.__ss.slice());
+  if (a.join() !== '0') throw new Error('after start: ' + a.join());
+  if (b.join() !== '0,1') throw new Error('after stop: ' + b.join());
+});
+
+check('switching scenes ends with screensaver on', async (page) => {
+  await page.addInitScript(STUB);
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => { YingScenes.start('snow'); YingScenes.start('fire'); YingScenes.stop(); });
+  const b = await page.evaluate(() => window.__ss.slice());
+  if (b[b.length - 1] !== 1) throw new Error('calls: ' + b.join());
+});
+
+check('pauses when hidden', async (page) => {
+  await page.addInitScript(STUB);
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingScenes.start('snow'));
+  const vis = (h) => page.evaluate((hid) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid });
+    document.dispatchEvent(new Event('visibilitychange'));
+    const l = document.querySelector('.snow-layer'), c = getComputedStyle(l);
+    return { paused: document.getElementById('scene').classList.contains('paused'),
+             state: c.animationPlayState || c.webkitAnimationPlayState, ss: window.__ss.slice() };
+  }, h);
+  const h = await vis(true);
+  if (!h.paused || h.state !== 'paused' || h.ss[h.ss.length - 1] !== 1) throw new Error('hidden: ' + JSON.stringify(h));
+  const v = await vis(false);
+  if (v.paused || v.state !== 'running' || v.ss[v.ss.length - 1] !== 0) throw new Error('visible: ' + JSON.stringify(v));
+});
+
+check('drift', async (page) => {
+  await page.clock.install();
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  for (const id of ['snow', 'fire']) {
+    await page.evaluate((i) => YingScenes.start(i), id);
+    const get = () => page.evaluate((i) => document.querySelector('.scene-' + i).style.transform ||
+      document.querySelector('.scene-' + i).style.webkitTransform, id);
+    await page.clock.fastForward(3 * 60 * 1000 + 100);
+    const t1 = await get();
+    const m = /^translate\((-?[\d.]+)px, ?(-?[\d.]+)px\)$/.exec(t1 || '');
+    if (!m || Math.abs(+m[1]) > 12 || Math.abs(+m[2]) > 12) throw new Error(id + ' transform: ' + t1);
+    await page.clock.fastForward(3 * 60 * 1000);
+    const t2 = await get();
+    if (t2 === t1) throw new Error(id + ' did not change: ' + t2);
+    await page.evaluate(() => YingScenes.stop());
+  }
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
