@@ -167,7 +167,9 @@
     document.getElementById('settings-btn').yingSelect = function () { window.YingSettingsUI.open(); };
     document.getElementById('scenes-btn').yingSelect = function () { window.YingSettingsUI.openScenePicker(); };
 
-    N.onAnyKey(function () {
+    N.onAnyKey(function (e) {
+      // A key held through a scene start or stop must not leak into the next screen.
+      if (e && e.repeat && window.YingScenes && Date.now() - window.YingScenes.lastChange < 300) return true;
       // Any key closes a running scene and does nothing else.
       if (window.YingScenes && window.YingScenes.current()) {
         window.YingScenes.stop();

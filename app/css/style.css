@@ -507,6 +507,7 @@ main { margin-top: 150px; }
 }
 #scene.on { display: block; }
 #stage.scene-on #ui { opacity: 0; }
+#stage.scene-on .preview-badge { display: none; }
 
 .scene-snow { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
 .snow-layer {

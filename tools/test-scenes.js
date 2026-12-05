@@ -268,6 +268,46 @@ check('drift', async (page) => {
   }
 });
 
+check('snow drifts the landscape too', async (page) => {
+  await page.clock.install();
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingScenes.start('snow'));
+  await page.clock.fastForward(3 * 60 * 1000 + 100);
+  const r = await page.evaluate(() => {
+    const tr = (e) => e.style.transform || e.style.webkitTransform || '';
+    return { snow: tr(document.querySelector('.scene-snow')), land: tr(document.getElementById('scenery')) };
+  });
+  const m = /translate\([^)]*\)/.exec(r.snow);
+  if (!m || r.land.indexOf(m[0]) < 0 || !/scale\(/.test(r.land)) throw new Error('snow ' + r.snow + ' / scenery ' + r.land);
+  await page.evaluate(() => YingScenes.stop());
+  const after = await page.evaluate(() => document.getElementById('scenery').style.cssText);
+  if (/transform/.test(after)) throw new Error('not cleared: ' + after);
+});
+
+check('held keys are swallowed around a scene', async (page) => {
+  await page.focus('.tile.app');
+  const first = await page.evaluate(() => document.activeElement.getAttribute('data-nav-id'));
+  const key = (k, rep) => page.evaluate((a) => document.dispatchEvent(new KeyboardEvent('keydown',
+    { key: a[0], keyCode: a[1], repeat: a[2], bubbles: true, cancelable: true })), [k, k === 'ArrowRight' ? 39 : 13, rep]);
+  await page.evaluate(() => YingScenes.start('snow'));
+  await key('Enter', true);
+  if (!await page.evaluate(() => YingScenes.current())) throw new Error('repeat closed the scene');
+  await key('Enter', false);
+  if (await page.evaluate(() => YingScenes.current())) throw new Error('normal key did not close');
+  await key('ArrowRight', true);
+  const f = await page.evaluate(() => document.activeElement.getAttribute('data-nav-id'));
+  if (f !== first) throw new Error('focus moved ' + first + ' -> ' + f);
+});
+
+check('preview badge hidden under a scene', async (page) => {
+  await page.evaluate(() => document.documentElement.classList.add('preview'));
+  const vis = () => page.evaluate(() => getComputedStyle(document.getElementById('preview-badge')).display);
+  if (await vis() === 'none') throw new Error('badge not shown in preview');
+  await page.evaluate(() => YingScenes.start('snow'));
+  if (await vis() !== 'none') throw new Error('badge visible over scene');
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

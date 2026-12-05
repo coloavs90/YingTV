@@ -179,11 +179,21 @@
       } while (t === last);
       last = t;
       el.style.webkitTransform = el.style.transform = t;
+      if (showing === 'snow') {   // the mountains drift with the snow; a slight scale hides the edges
+        var sc = document.getElementById('scenery');
+        sc.style.webkitTransform = sc.style.transform = t + ' scale(1.0125)';
+      }
     }, DRIFT_MS));
+  }
+
+  function clearScenery() {
+    var sc = document.getElementById('scenery');
+    sc.style.webkitTransform = sc.style.transform = '';
   }
 
   function stop() {
     if (!showing) return;
+    window.YingScenes.lastChange = Date.now();
     var cb = exitCb, root = document.getElementById('scene');
     showing = null; exitCb = null;
     while (timers.length) clearInterval(timers.pop());
@@ -191,6 +201,7 @@
     screenSaver(true);
     root.className = '';
     root.innerHTML = '';
+    clearScenery();
     document.getElementById('stage').classList.remove('scene-on');
     if (cb) cb();
   }
@@ -198,6 +209,8 @@
   function start(id, onExit) {
     if (!builders[id]) return;
     if (showing) stop();
+    clearScenery();
+    window.YingScenes.lastChange = Date.now();
     var root = document.getElementById('scene');
     root.innerHTML = '';
     builders[id](root);
@@ -214,6 +227,7 @@
     LIST: LIST,
     start: start,
     stop: stop,
+    lastChange: 0,   // ms timestamp of the last start/stop; main uses it to ignore held keys
     current: function () { return showing; }
   };
 })();
