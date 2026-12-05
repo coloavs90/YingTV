@@ -1432,6 +1432,21 @@ check('scenes: a long name stays inside its card, and focus is one plain white o
   if (r.border !== 'rgb(255, 255, 255)' || r.shadow !== 'rgb(255, 255, 255) 0px 0px 0px 2px') throw new Error('outline: ' + r.border + ' / ' + r.shadow);
 });
 
+check('focus: buttons and the text box show one plain white outline, no glow', async (page) => {
+  const outline = async (sel) => {
+    await page.evaluate((q) => YingNav.focus(document.querySelector(q)), sel);
+    await page.waitForTimeout(300);   // the outline fades in
+    return page.evaluate((q) => { const st = getComputedStyle(document.querySelector(q)); return st.borderTopColor + ' / ' + st.boxShadow; }, sel);
+  };
+  const want = 'rgb(255, 255, 255) / rgb(255, 255, 255) 0px 0px 0px 2px';
+  const got = { settings: await outline('#settings-btn') };
+  await page.evaluate(() => YingSettingsUI.open());
+  got.button = await outline('[data-nav-id="add-album"]');
+  await press(page, 'add-album');
+  got.field = await outline('.field');
+  for (const k in got) if (got[k] !== want) throw new Error(k + ': ' + got[k]);
+});
+
 check('albums: on the TV the page comes through the download service, and its file is deleted', async (page) => {
   const o = await albumPage(page, { albums: [{ url: ALBUM }] });
   const r = await page.evaluate((u) => new Promise((res) => YingPhotos.read({ url: u }, (err, d) => res({ err, n: d && d.photos.length, left: Object.keys(window.__files).length }))), ALBUM);

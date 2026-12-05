@@ -1,7 +1,7 @@
 /* Written for old TV browsers too (Tizen 3.0 / Chromium 47 and up):
    no CSS variables, no grid, no flex `gap`, no `inset`; -webkit- prefixes on motion.
    Palette: bg #0a0f17 · surface #172131 · text #eef2f7 · muted #95a3b6 (text on dark surfaces)
-            faint #6b788a (separators and empty values only, never for words) · focus #d8ecff
+            faint #6b788a (separators and empty values only, never for words) · focus: a plain 3px white outline
             warm #f4c27a · cool #8fc3ff. Text straight on the sky is white: the day sky is light.
    Type scale (px): 24 · 28 · 34 · 44 · 56 · 72 · 140. Nothing smaller than 24, read from the couch.
    Focus: a light ring with a dark gap around it, so it reads on any fill, selected or not. */
@@ -340,8 +340,8 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 }
 .pill.focused, .btn.focused, .key.focused, .result.focused {
   background-color: #2b3f5c;
-  border-color: #d8ecff;
-  box-shadow: 0 0 0 4px #0b111b, 0 0 0 8px #d8ecff, 0 0 30px 8px rgba(140, 200, 255, 0.45);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #ffffff;   /* with the border: one plain 3px white outline, like the tiles */
   -webkit-transform: scale(1.06);
   transform: scale(1.06);
   z-index: 2;
@@ -882,7 +882,7 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
   outline: none;
 }
 .field::-webkit-input-placeholder { color: #6b788a; }
-.field.focused { background: #22324a; border-color: #d8ecff; box-shadow: 0 0 0 4px #0b111b, 0 0 0 8px #d8ecff, 0 0 30px 8px rgba(140, 200, 255, 0.45); }
+.field.focused { background: #22324a; border-color: #ffffff; box-shadow: 0 0 0 2px #ffffff; }
 .field:focus { border-color: #8fc3ff; }
 .panel .cal-msg { min-height: 34px; margin: 16px 0 8px; color: #f4c27a; }
 .cal-buttons .btn:first-child { margin-left: 0; }
