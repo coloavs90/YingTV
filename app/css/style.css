@@ -102,6 +102,8 @@ header {
 .weather-hint { display: none; color: #d8ecff; }
 .wx-focus .weather-hint { display: inline; }
 .wx-focus .weather-status { display: none; }
+.wx-focus .no-data .weather-status { display: inline; }   /* nothing loaded: say why, not "OK · forecast" */
+.wx-focus .no-data .weather-hint { display: none; }
 
 .wx {
   position: relative;

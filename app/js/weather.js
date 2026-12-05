@@ -145,7 +145,9 @@
         // No icon without data: a cloud here would read as a real forecast. The status line
         // under the cards says why, once, rather than every card repeating it.
         card.appendChild(h('div', { class: 'mid' }, h('div', { class: 'temp', text: '--' })));
-        card.appendChild(h('div', { class: 'meta' }));
+        // After a first load, a city still without data (just added, or missing from the
+        // answer) explains itself, since the status line then speaks for the others.
+        card.appendChild(h('div', { class: 'meta' }, lastOk ? h('span', { class: 'cond', text: lastFailed ? 'No connection' : 'Loading…' }) : null));
       } else {
         var d = describe(r.current.weather_code);
         card.appendChild(h('div', { class: 'mid' }, [tempEl(r.current.temperature_2m), h('span', { html: icon(d[1], r.current.is_day) })]));
@@ -160,6 +162,8 @@
 
   function renderStatus() {
     var when = lastOk ? S.dateTimeText(new Date(lastOk)) : '';
+    // With no data at all, the status stays up even while a card is highlighted (style.css).
+    statusEl.parentNode.classList.toggle('no-data', !lastOk);
     if (!cities().length) {
       statusEl.textContent = '';
       statusEl.className = 'weather-status';

@@ -79,14 +79,18 @@
     return null;
   }
 
+  var FADE = 0.16;   // the share of a scroller's height that .more fades (style.css: 84% to 100%)
+
   // Keeps the focused item inside a scrolling container (offsets ignore the stage's scale).
   function ensureVisible(scroller, el) {
     var y = 0, n = el;
     while (n && n !== scroller) { y += n.offsetTop; n = n.offsetParent; }
     if (n !== scroller) return;
     var pad = 70, view = scroller.clientHeight;
+    // Below, stay clear of the fade over the last 16% of a list with more to come (.more).
+    var padBelow = Math.max(pad, Math.round(view * FADE) + 16);
     if (y - pad < scroller.scrollTop) scroller.scrollTop = Math.max(0, y - pad);
-    else if (y + el.offsetHeight + pad > scroller.scrollTop + view) scroller.scrollTop = y + el.offsetHeight + pad - view;
+    else if (y + el.offsetHeight + padBelow > scroller.scrollTop + view) scroller.scrollTop = y + el.offsetHeight + padBelow - view;
   }
 
   // Marks a scrolling list that has more below its bottom edge (.more fades the last rows).

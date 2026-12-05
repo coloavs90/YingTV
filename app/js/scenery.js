@@ -56,6 +56,7 @@
 
   function paletteAt(now, sun) {
     sun = sun || estimate(now);
+    if (sun && sun.polar) return PHASES[sun.polar];
     var rise = sun ? sun.sunrise : todayAt(6, 45, now), set = sun ? sun.sunset : todayAt(17, 45, now);
     var k = keyframes(rise, set);
     if (now <= k[0].t || now >= k[k.length - 1].t) return PHASES.night;
@@ -70,7 +71,8 @@
 
   // Before any weather has loaded: sunrise and sunset worked out from the first city's place
   // on the globe (the standard sunrise equation, within a few minutes), so a new install
-  // shows the right sky offline too. null in polar day or night, or with no city.
+  // shows the right sky offline too. { polar: 'night' | 'day' } when the sun doesn't rise or
+  // set that day; null with no city.
   function estimate(now) {
     var S = window.YingSettings, c = S && S.get().cities[0];
     if (!c) return null;
@@ -83,7 +85,8 @@
     var transit = 2451545 + j + 0.0053 * Math.sin(m * rad) - 0.0069 * Math.sin(2 * lam * rad);
     var dec = Math.asin(Math.sin(lam * rad) * Math.sin(23.4397 * rad));
     var cosW = (Math.sin(-0.833 * rad) - Math.sin(c.lat * rad) * Math.sin(dec)) / (Math.cos(c.lat * rad) * Math.cos(dec));
-    if (cosW < -1 || cosW > 1) return null;
+    if (cosW > 1) return { polar: 'night' };   // the sun stays below the horizon all day
+    if (cosW < -1) return { polar: 'day' };     // ... or above it
     var w = Math.acos(cosW) / rad / 360;
     var noon = (transit - 2440587.5) * DAY;
     noon += Math.round((now - noon) / DAY) * DAY;              // today's noon, the one nearest now

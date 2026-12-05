@@ -1172,6 +1172,55 @@ check('scenes: the corner clock has a dark backing so it reads on sand and snow'
   if (!a || +a[1] < 0.4) throw new Error('backing: ' + bg);
 });
 
+check('lists: moving down, the focused row stays clear of the bottom fade', async (page) => {
+  await page.evaluate(() => YingSettingsUI.open());
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('ArrowDown');
+    const r = await page.evaluate(() => {
+      const s = document.querySelector('.overlay .scroller'), f = document.querySelector('.overlay .focused');
+      const sb = s.getBoundingClientRect(), fb = f.getBoundingClientRect();
+      return { more: s.classList.contains('more'), fadeTop: sb.bottom - sb.height * 0.16, bottom: fb.bottom, id: f.getAttribute('data-nav-id') };
+    });
+    if (r.more && r.bottom > r.fadeTop) throw new Error(r.id + ' reaches into the fade: ' + Math.round(r.bottom) + ' > ' + Math.round(r.fadeTop));
+  }
+});
+
+check('no weather: the status stays up while a weather card is highlighted', async (page) => {
+  await page.waitForFunction(() => /No connection/.test(document.getElementById('weather-status').textContent));
+  await page.keyboard.press('ArrowUp');
+  const r = await page.evaluate(() => ({
+    focus: document.querySelector('.wx.focused') !== null,
+    status: getComputedStyle(document.getElementById('weather-status')).display,
+    hint: getComputedStyle(document.querySelector('.weather-hint')).display
+  }));
+  if (!r.focus) throw new Error('no weather card focused');
+  if (r.status === 'none' || r.hint !== 'none') throw new Error('status ' + r.status + ', hint ' + r.hint);
+});
+
+check('weather: after a first load, a city without data says so on its card', async (page) => {
+  await page.unroute(/open-meteo\.com/);
+  const one = (lat) => ({ latitude: lat, utc_offset_seconds: -25200, current: { temperature_2m: 5, weather_code: 0, is_day: 1 },
+    daily: { time: ['2026-12-05'], weather_code: [0], temperature_2m_max: [8], temperature_2m_min: [-2], precipitation_probability_max: [0], sunrise: ['2026-12-05T07:06'], sunset: ['2026-12-05T16:37'] } });
+  // The answer leaves out the second city.
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([one(39.7), {}, one(39.1)]) }));
+  await page.reload();
+  await page.waitForFunction(() => /Updated/.test(document.getElementById('weather-status').textContent));
+  const cards = await page.evaluate(() => [].map.call(document.querySelectorAll('.wx'), (c) => c.textContent));
+  if (!/Loading/.test(cards[1])) throw new Error('second card: ' + cards[1]);
+  if (/Loading|No connection/.test(cards[0] + cards[2])) throw new Error('loaded cards: ' + cards[0] + ' | ' + cards[2]);
+});
+
+check('sky: in polar night, the offline sky stays night', async (page) => {
+  const r = await page.evaluate(() => {
+    const get = YingSettings.get, s = get();
+    YingSettings.get = () => Object.assign({}, s, { cities: [{ name: 'Tromso', lat: 69.65, lon: 18.96 }] });
+    const e = YingScenery.estimate(Date.parse('2026-12-20T11:00:00Z'));
+    YingSettings.get = get;
+    return e;
+  });
+  if (!r || r.polar !== 'night') throw new Error('estimate: ' + JSON.stringify(r));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
