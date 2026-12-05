@@ -112,13 +112,13 @@
   /* ---------- Moving between the tiles and the calendar panel ---------- */
   var lastTile = null;
 
-  // Left from a tile at the start of its row reaches the panel, and so does Left from Settings
-  // (the buttons sit beside the panel); Right from the panel goes back to that tile; Up from
+  // Left from a tile at the start of its row reaches the panel, and so does Left from Scenes
+  // (the buttons sit beside the panel, Scenes on the left); Right from the panel goes back to that tile; Up from
   // the panel goes to the weather, Down to Settings.
   function panelKey(cur, code) {
     var panel = document.querySelector('.agenda-card');
     if (!panel || !cur) return false;
-    if (code === N.KEY.LEFT && cur.id === 'settings-btn') {
+    if (code === N.KEY.LEFT && cur.id === 'scenes-btn') {
       N.focus(panel);
       return true;
     }

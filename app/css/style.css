@@ -251,12 +251,14 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
   -webkit-flex-direction: column; flex-direction: column;
   -webkit-justify-content: flex-end; justify-content: flex-end;
 }
-/* The buttons sit under the tiles, on the right, so the panel can run down beside them. */
+/* The buttons sit under the tiles, so the panel can run down beside them: Scenes at the
+   left edge of the tiles, Settings at the right. */
 .with-cal .settings-row {
   margin: 26px 0 0 520px;
   display: -webkit-flex; display: flex;
-  -webkit-justify-content: flex-end; justify-content: flex-end;
+  -webkit-justify-content: space-between; justify-content: space-between;
 }
+.with-cal #scenes-btn { -webkit-order: -1; order: -1; margin-left: 0; }
 
 .agenda-card {
   display: block; width: 480px; height: 670px;   /* 580 + the 26 gap + the 64 buttons beside it */ padding: 18px 20px 18px 12px;

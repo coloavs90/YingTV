@@ -702,8 +702,9 @@ check('home: with a calendar, the panel is on the left and every tile fits on th
     if (rows !== wantRows) throw new Error(n + ' tiles in ' + rows + ' rows');
     const s = (await boxes(page, '#settings-btn'))[0];
     const c = (await boxes(page, '#scenes-btn'))[0];
-    // Beside the panel, on the right under the tiles (Settings is focused, so 6% larger).
-    if (s.t < 920 || s.b > 1005 || s.l < p.r + 20 || Math.abs(c.r - 1800) > 2) throw new Error('buttons at ' + JSON.stringify([s, c]));
+    // Under the tiles beside the panel: Scenes at their left edge, Settings at the right
+    // (Settings is focused, so 6% larger).
+    if (s.t < 920 || s.b > 1005 || Math.abs(c.l - 640) > 2 || s.r < 1795 || s.r > 1810) throw new Error('buttons at ' + JSON.stringify([s, c]));
   }
 });
 
@@ -751,7 +752,7 @@ check('home: empty panel says so', async (page) => {
   await page.waitForFunction(() => /Nothing in the next 2 weeks/.test(document.getElementById('agenda').textContent));
 });
 
-check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings, Left from Settings comes back', async (page) => {
+check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings, Left from Settings to Scenes to the panel', async (page) => {
   await homeWith(page, [FAMILY], 5);
   await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[3]));   // first tile of the 2nd row
   await page.keyboard.press('ArrowLeft');
@@ -765,7 +766,14 @@ check('home: Left from the first tile reaches the panel, Right returns, Down rea
   await page.keyboard.press('ArrowDown');
   if (await focusedId(page) !== 'settings') throw new Error('down: ' + await focusedId(page));
   await page.keyboard.press('ArrowLeft');
-  if (await focusedId(page) !== 'agenda') throw new Error('left from settings: ' + await focusedId(page));
+  if (await focusedId(page) !== 'scenes') throw new Error('left from settings: ' + await focusedId(page));
+  await page.keyboard.press('ArrowLeft');
+  if (await focusedId(page) !== 'agenda') throw new Error('left from scenes: ' + await focusedId(page));
+  await page.keyboard.press('ArrowDown');
+  if (await focusedId(page) !== 'settings') throw new Error('down again: ' + await focusedId(page));
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  if (await focusedId(page) !== 'settings') throw new Error('right from scenes: ' + await focusedId(page));
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('ArrowUp');
   if (await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from panel: ' + await focusedId(page));
