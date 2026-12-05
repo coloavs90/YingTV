@@ -613,7 +613,7 @@
       autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off',
       placeholder: 'https://calendar.google.com/calendar/ical/\u2026/basic.ics'
     });
-    field.value = cur ? cur.url : '';
+    field.value = '';   // never shows a saved secret address in full
     field.yingSelect = function () { field.focus(); };
     var status = h('p', { class: 'note cal-msg' });
     function save() {
@@ -633,7 +633,7 @@
         h('li', { text: 'Select the box below and press OK. In SmartThings on your phone, open this TV\u2019s remote, then its keyboard, paste, and press Done.' }),
         h('li', { text: 'Choose Save.' })
       ]),
-      h('p', { class: 'note', text: 'Keep the address private: anyone who has it can see this calendar.' }),
+      h('p', { class: 'note', text: (cur ? 'Now: ' + C.shortUrl(cur.url) + '. Paste the new address below. ' : '') + 'Keep the address private: anyone who has it can see this calendar.' }),
       h('div', { class: 'nav-row field-row' }, field),
       status,
       h('div', { class: 'nav-row cal-buttons' }, [saveBtn, btn('Cancel', 'cal:cancel', function () { N.pop(); })])

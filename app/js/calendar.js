@@ -74,13 +74,19 @@
     get(url, function (err, text) {
       if (err) return cb(err);
       if (!/BEGIN:VCALENDAR/.test(text)) return cb("That address isn't a calendar. Use the one labeled \u201cSecret address in iCal format\u201d.");
-      var now = Date.now(), cal = window.YingICal.parse(text);
-      cb(null, {
-        name: cal.name,
-        items: window.YingICal.expand(cal, now - KEEP_BEFORE, now + KEEP_AFTER).map(function (o) {
-          return { start: o.start, end: o.end, allDay: o.allDay, title: o.title };
-        })
-      });
+      var now = Date.now(), res;
+      try {
+        var cal = window.YingICal.parse(text);
+        res = {
+          name: cal.name,
+          items: window.YingICal.expand(cal, now - KEEP_BEFORE, now + KEEP_AFTER).map(function (o) {
+            return { start: o.start, end: o.end, allDay: o.allDay, title: o.title };
+          })
+        };
+      } catch (e) {
+        return cb("This calendar couldn't be read. Trying again later.");
+      }
+      cb(null, res);
     });
   }
 
@@ -105,7 +111,9 @@
     if (isNaN(at) || !home || !away) return null;
     var item = { id: String(ev.id), start: at, end: at + GAME_MS, allDay: false, title: away + ' at ' + home, tv: tv.join(', ') };
     if (ev.timeValid === false) {
-      var east = new Date(at - 5 * HOUR);
+      // ESPN stores it at midnight Eastern: 05:00Z in winter, 04:00Z in summer. Four hours
+      // back lands on that date either way.
+      var east = new Date(at - 4 * HOUR);
       item.start = new Date(east.getUTCFullYear(), east.getUTCMonth(), east.getUTCDate()).getTime();
       item.end = item.start + DAY;
       item.tbd = true;

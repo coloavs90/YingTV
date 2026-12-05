@@ -136,7 +136,7 @@
   // Wall-clock fields in a value's own frame -> ms.
   function toMs(kind, tz, f, zones) {
     if (kind === 'utc') return wallUTC(f);
-    if (kind === 'tz' && zones[tz]) {
+    if (kind === 'tz' && zones.hasOwnProperty(tz)) {
       var off = zoneOffset(zones[tz], wallUTC(f));
       if (off !== null) return wallUTC(f) - off;
     }
@@ -156,13 +156,14 @@
   /* ---------- Repeat rules ---------- */
 
   function parseRule(v) {
-    var r = { freq: null, interval: 1, count: 0, until: null, byday: [], bymonthday: [], bymonth: [], bysetpos: [] };
+    var r = { freq: null, interval: 1, count: 0, until: null, wkst: 1, byday: [], bymonthday: [], bymonth: [], bysetpos: [] };
     String(v).split(';').forEach(function (part) {
       var kv = part.split('='), k = (kv[0] || '').toUpperCase(), val = kv[1] || '';
       if (k === 'FREQ') r.freq = val.toUpperCase();
       else if (k === 'INTERVAL') r.interval = Math.max(1, parseInt(val, 10) || 1);
       else if (k === 'COUNT') r.count = Math.max(0, parseInt(val, 10) || 0);
       else if (k === 'UNTIL') r.until = parseDT({ value: val, params: {} });
+      else if (k === 'WKST' && DOW.hasOwnProperty(val.toUpperCase())) r.wkst = DOW[val.toUpperCase()];
       else if (k === 'BYDAY') {
         val.split(',').forEach(function (d) {
           var m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/i.exec(d);
@@ -232,10 +233,11 @@
             (!r.bymonthday.length || r.bymonthday.indexOf(dd.getUTCDate()) >= 0) &&
             (!r.byday.length || r.byday.some(function (b) { return b.dow === dd.getUTCDay(); }))) list.push(dm);
       } else if (r.freq === 'WEEKLY') {
-        var monday = base - ((new Date(base).getUTCDay() + 6) % 7) * DAY + p * r.interval * 7 * DAY;
+        // Weeks start on WKST (Monday unless the rule says otherwise; Google writes WKST=SU).
+        var weekStart = base - ((new Date(base).getUTCDay() - r.wkst + 7) % 7) * DAY + p * r.interval * 7 * DAY;
         var dows = r.byday.length ? r.byday.map(function (b) { return b.dow; }) : [new Date(base).getUTCDay()];
         for (i = 0; i < 7; i++) {
-          var wd = monday + i * DAY;
+          var wd = weekStart + i * DAY;
           if (dows.indexOf(new Date(wd).getUTCDay()) >= 0 && okMonth(new Date(wd).getUTCMonth() + 1)) list.push(wd);
         }
         list = setpos(r, list);

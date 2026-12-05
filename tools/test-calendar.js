@@ -162,6 +162,17 @@ test('5000 events plus endless daily repeats read fast', () => {
   if (o.length < 200 * 29) throw new Error('only ' + o.length + ' occurrences');
 });
 
+test('every other week with WKST=SU counts weeks from Sunday', () => {
+  const o = all(ics([['UID:a', 'DTSTART:20261206T170000Z', 'RRULE:FREQ=WEEKLY;WKST=SU;INTERVAL=2;BYDAY=SU,TU;COUNT=4', 'SUMMARY:x']]));
+  eq(o.map((x) => new Date(x.start).getUTCDate()), [6, 8, 20, 22]);
+});
+
+test('a TZID named like a built-in property does not throw', () => {
+  const text = ics([['UID:a', 'DTSTART;TZID=constructor:20261201T090000', 'RRULE:FREQ=DAILY;COUNT=3', 'SUMMARY:x'],
+    ['UID:a', 'RECURRENCE-ID;TZID=constructor:20261202T090000', 'DTSTART;TZID=constructor:20261202T100000', 'SUMMARY:moved']]);
+  eq(all(text).map((o) => o.title), ['x', 'moved', 'x']);
+});
+
 let failed = 0;
 cases.forEach((c) => {
   try { c.fn(); console.log('PASS ' + c.name); } catch (e) { failed++; console.log('FAIL ' + c.name + ': ' + e.message); }

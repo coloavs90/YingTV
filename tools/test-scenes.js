@@ -563,9 +563,9 @@ const text = (t) => ({ status: 200, body: t, headers: { 'Access-Control-Allow-Or
 
 async function calendarPage(page, calendars, opts) {
   opts = opts || {};
-  if (opts.install) await page.clock.install({ time: NOW }); else await page.clock.setFixedTime(NOW);
+  if (opts.install) await page.clock.install({ time: opts.now || NOW }); else await page.clock.setFixedTime(opts.now || NOW);
   await page.route(/calendar\.google\.com/, (r) => opts.fail ? r.abort() : r.fulfill(text(/holiday/.test(decodeURIComponent(r.request().url())) ? HOLIDAY_ICS : (opts.ics || FAMILY_ICS))));
-  await page.route(/site\.api\.espn\.com/, (r) => opts.fail ? r.abort() : r.fulfill(json(/seasontype=3/.test(r.request().url()) ? { events: [] } : NUGGETS)));
+  await page.route(/site\.api\.espn\.com/, (r) => opts.fail ? r.abort() : r.fulfill(json(/seasontype=3/.test(r.request().url()) ? { events: [] } : (opts.espn || NUGGETS))));
   if (calendars) await page.addInitScript((c) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: c })), calendars);
   await page.goto(URL);
   await page.waitForSelector('.tile.app');
@@ -950,6 +950,31 @@ check('settings: limits — the list says when it is full, and private addresses
   await press(page, 'add-cal');
   await page.waitForFunction(() => /3 Google/.test(document.getElementById('toast').textContent));
   if (await page.evaluate(() => YingNav.depth()) !== 2) throw new Error('opened the address screen');
+});
+
+/* ---------- Fixes from the final review ---------- */
+check('review: a TBD game in daylight-saving months stays on its own day', async (page) => {
+  // ESPN dates an untimed game at midnight Eastern: 04:00Z in summer, 05:00Z in winter.
+  const espn = { events: [game('s1', '2026-09-12T04:00Z', 'Colorado', 'Nebraska', false, []), game('s2', '2026-09-19T04:00Z', 'Colorado', 'Utah', false, [])] };
+  await calendarPage(page, [NUGGETS_CAL], { espn, now: new Date('2026-09-10T16:00:00Z') });
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length === 2);
+  const u = await upcoming(page);
+  const got = u.map((i) => i.when + (i.tbd ? ' TBD' : '')).join(', ');
+  if (got !== 'Sat Sep 12 2026 00:00 TBD, Sat Sep 19 2026 00:00 TBD') throw new Error(got);
+});
+
+check('review: Change never shows the whole secret address', async (page) => {
+  await calendarPage(page, [FAMILY]);
+  await page.evaluate(() => YingSettingsUI.open());
+  await press(page, 'cal0:change');
+  const st = await page.evaluate(() => ({ v: document.querySelector('.field').value, text: document.querySelector('.overlay:last-child').textContent }));
+  if (st.v !== '' || /private-1/.test(st.text)) throw new Error(JSON.stringify(st));
+  if (!/calendar\.google\.com\/…\/basic\.ics/.test(st.text)) throw new Error('no short form shown: ' + st.text);
+});
+
+check('review: a calendar whose file breaks the reader says so instead of reading forever', async (page) => {
+  await calendarPage(page, [FAMILY], { ics: 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=constructor:20261210T090000\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:x\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=constructor:20261210T090000\r\nDTSTART:20261210T100000Z\r\nSUMMARY:y\r\nEND:VEVENT\r\nEND:VCALENDAR' });
+  await page.waitForFunction(() => { const t = YingCalendar.status(YingSettings.get().calendars[0]); return t && t !== 'Reading…'; }, null, { timeout: 5000 });
 });
 
 (async () => {
