@@ -29,13 +29,45 @@
     }
   };
 
+  // Drawn icons for other well-known apps, matched by the name the TV reports. Used instead of
+  // the TV's own icon file, which many TVs don't let other apps read (that shows a plain letter).
+  var KNOWN_ICONS = [
+    [/netflix/i, '<svg viewBox="0 0 120 104"><rect x="34" y="8" width="16" height="88" fill="#b1060f"/><rect x="70" y="8" width="16" height="88" fill="#b1060f"/><path d="M34 8 H50 L86 96 H70 Z" fill="#e50914"/></svg>'],
+    [/\bplex\b/i, '<svg viewBox="0 0 120 104"><path d="M38 8 H64 L92 52 L64 96 H38 L66 52 Z" fill="#e5a00d"/></svg>'],
+    [/spotify/i, '<svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="48" fill="#1ed760"/><g fill="none" stroke="#121212" stroke-linecap="round"><path d="M25 38 Q54 27 82 42" stroke-width="9"/><path d="M29 56 Q54 47 77 59" stroke-width="8"/><path d="M33 72 Q52 65 70 75" stroke-width="7"/></g></svg>'],
+    [/prime video|amazon/i, '<svg viewBox="0 0 120 90"><rect width="120" height="90" rx="18" fill="#00a8e1"/><path d="M50 18 L76 34 L50 50 Z" fill="#fff"/><path d="M32 62 Q60 78 88 62" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M80 56 L89 61 L83 69" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>'],
+    [/disney/i, '<svg viewBox="0 0 120 104"><path d="M12 72 Q56 0 110 50" fill="none" stroke="#6ad0ff" stroke-width="6" stroke-linecap="round"/><rect x="54" y="46" width="12" height="44" rx="3" fill="#fff"/><rect x="38" y="62" width="44" height="12" rx="3" fill="#fff"/></svg>'],
+    [/^apple\s*tv/i, '<svg viewBox="0 0 120 90"><rect x="2" y="2" width="116" height="86" rx="18" fill="#000" stroke="#4a4a4a" stroke-width="3"/><text x="60" y="60" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="44" fill="#fff">tv</text></svg>'],
+    [/^(hbo\s*)?max$/i, '<svg viewBox="0 0 140 76"><rect width="140" height="76" rx="16" fill="#002be7"/><text x="70" y="52" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="44" fill="#fff">max</text></svg>'],
+    [/\bhulu\b/i, '<svg viewBox="0 0 140 76"><rect width="140" height="76" rx="16" fill="#1ce783"/><text x="70" y="52" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="42" fill="#0b0c0f">hulu</text></svg>'],
+    [/peacock/i, '<svg viewBox="0 0 120 104"><circle cx="12" cy="77" r="11" fill="#fcb900"/><circle cx="25" cy="55" r="11" fill="#ff7b00"/><circle cx="47" cy="42" r="11" fill="#ef1541"/><circle cx="73" cy="42" r="11" fill="#6e55dc"/><circle cx="95" cy="55" r="11" fill="#069de0"/><circle cx="108" cy="77" r="11" fill="#05ac3f"/></svg>'],
+    [/paramount/i, '<svg viewBox="0 0 120 90"><rect width="120" height="90" rx="18" fill="#0064ff"/><path d="M22 68 L52 22 L82 68 Z" fill="#fff"/><rect x="90" y="30" width="6" height="22" fill="#fff"/><rect x="82" y="38" width="22" height="6" fill="#fff"/></svg>'],
+    [/\btubi\b/i, '<svg viewBox="0 0 140 76"><rect width="140" height="76" rx="16" fill="#7408ff"/><text x="70" y="52" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="42" fill="#ffff13">tubi</text></svg>'],
+    [/twitch/i, '<svg viewBox="0 0 120 104"><path d="M28 8 H96 V60 L76 80 H60 L48 94 V80 H28 Z" fill="#9146ff"/><rect x="54" y="26" width="9" height="24" fill="#fff"/><rect x="74" y="26" width="9" height="24" fill="#fff"/></svg>'],
+    [/crunchyroll/i, '<svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="46" fill="#f47521"/><circle cx="60" cy="48" r="24" fill="#0d1420"/><circle cx="68" cy="42" r="10" fill="#f47521"/></svg>'],
+    [/^emby/i, '<svg viewBox="0 0 104 104"><rect x="22" y="22" width="60" height="60" rx="8" fill="#52b54b" transform="rotate(45 52 52)"/><path d="M44 36 L68 52 L44 68 Z" fill="#fff"/></svg>'],
+    [/moonlight/i, '<svg viewBox="0 0 120 104"><path d="M78 14 A44 44 0 1 0 78 90 A48 48 0 0 1 78 14 Z" fill="#b8c6ff"/><circle cx="96" cy="30" r="5" fill="#fff"/><circle cx="104" cy="56" r="3" fill="#fff"/></svg>'],
+    [/steam/i, '<svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="46" fill="#1b2838"/><path d="M34 66 L66 40" stroke="#fff" stroke-width="7"/><circle cx="68" cy="38" r="13" fill="none" stroke="#fff" stroke-width="6"/><circle cx="34" cy="66" r="9" fill="#fff"/></svg>'],
+    [/xbox/i, '<svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="46" fill="#107c10"/><path d="M30 28 L74 76 M74 28 L30 76" stroke="#fff" stroke-width="10" stroke-linecap="round"/></svg>'],
+    [/tv\s*plus/i, '<svg viewBox="0 0 120 90"><rect width="120" height="90" rx="18" fill="#1428a0"/><text x="60" y="58" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="36" fill="#fff">TV+</text></svg>'],
+    [/^internet$|browser/i, '<svg viewBox="0 0 104 104"><g fill="none" stroke="#6ab0ff" stroke-width="6"><circle cx="52" cy="52" r="44"/><ellipse cx="52" cy="52" rx="18" ry="44"/><path d="M8 52 H96 M16 30 H88 M16 74 H88"/></g></svg>'],
+    [/gallery/i, '<svg viewBox="0 0 120 96"><rect x="4" y="4" width="112" height="88" rx="14" fill="#2f7fa6"/><circle cx="84" cy="30" r="10" fill="#ffd36e"/><path d="M14 82 L46 40 L66 64 L78 52 L106 82 Z" fill="#fff"/></svg>']
+  ];
+
+  function knownIcon(name) {
+    for (var i = 0; i < KNOWN_ICONS.length; i++) if (KNOWN_ICONS[i][0].test(name || '')) return KNOWN_ICONS[i][1];
+    return '';
+  }
+
   // What "Add app" lists in the browser preview, so the picker can be tried without a TV.
   var PREVIEW_APPS = [
     ['YouTube', '111299001912'], ['YouTube TV', '3201707014489'], ['Jellyfin', 'AprZAARz4r.Jellyfin'],
     ['Netflix', 'preview.netflix'], ['Plex', 'preview.plex'], ['Spotify', 'preview.spotify'],
     ['Prime Video', 'preview.primevideo'], ['Disney+', 'preview.disneyplus'], ['Apple TV', 'preview.appletv'],
     ['Max', 'preview.max'], ['Hulu', 'preview.hulu'], ['Peacock', 'preview.peacock'],
-    ['Samsung TV Plus', 'preview.tvplus'], ['Internet', 'preview.browser'], ['Gallery', 'preview.gallery']
+    ['Samsung TV Plus', 'preview.tvplus'], ['Internet', 'preview.browser'], ['Gallery', 'preview.gallery'],
+    ['Moonlight', 'preview.moonlight'], ['Paramount+', 'preview.paramount'], ['Tubi', 'preview.tubi'],
+    ['Twitch', 'preview.twitch'], ['Crunchyroll', 'preview.crunchyroll'], ['Some Other App', 'preview.other']
   ].map(function (a) { return { id: a[1], name: a[0], icon: '', show: true }; });
 
   var MONO_COLORS = ['#3d6fb6', '#7a4fb0', '#2f8f7a', '#b5543c', '#a3427a', '#4a7d2f', '#b07d2a', '#2f7fa6'];
@@ -101,7 +133,7 @@
   // A tile from settings -> { key, name, svg | img }, or null for an unknown built-in.
   function tileInfo(t) {
     if (t.key) return APPS[t.key] ? { key: t.key, name: APPS[t.key].name, svg: APPS[t.key].icon } : null;
-    return { key: 'id:' + t.id, name: t.name, img: t.icon };
+    return { key: 'id:' + t.id, name: t.name, svg: knownIcon(t.name), img: t.icon };
   }
 
   function monogram(name) {
@@ -110,7 +142,7 @@
     return h('span', { class: 'mono', style: 'background-color:' + MONO_COLORS[sum % MONO_COLORS.length], text: ch });
   }
 
-  // Icon element for a tile or picker entry: drawn SVG, the TV's own app icon, or a letter.
+  // Icon element for a tile or picker entry: a drawn SVG, else the TV's own app icon, else a letter.
   function iconEl(info) {
     var wrap = h('span', { class: 'icon' });
     if (info.svg) { wrap.innerHTML = info.svg; return wrap; }
