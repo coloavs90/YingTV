@@ -182,7 +182,9 @@
           var sc = !err && readSummary(text), cur = cache[key];
           if (!sc || !cur) return;
           cur.items.forEach(function (x) {
-            if (x.id === it.id) { x.state = sc.state; x.detail = sc.detail; x.as = sc.as; x.hs = sc.hs; }
+            if (x.id !== it.id) return;
+            if (sc.state === 'post' && x.state !== 'post') x.finAt = Date.now();   // keeps the final up until the midnight after
+            x.state = sc.state; x.detail = sc.detail; x.as = sc.as; x.hs = sc.hs;
           });
           saveCache();
           notify();
@@ -215,6 +217,7 @@
         delete busy[key];
         if (!stillThere(key)) return;
         var prev = cache[key] || { items: [], name: '' };
+        if (!err) keepFinals(prev.items, res.items);
         cache[key] = err
           ? { at: Date.now(), ok: false, name: prev.name, items: prev.items, error: err }
           : { at: Date.now(), ok: true, name: res.name || prev.name, items: res.items, error: '' };
@@ -223,6 +226,13 @@
         if (!err && c.kind === 'espn') live();
       });
     });
+  }
+
+  // A new schedule read keeps when each game's final was first seen.
+  function keepFinals(old, items) {
+    var fin = {};
+    old.forEach(function (x) { if (x.finAt) fin[x.id] = x.finAt; });
+    items.forEach(function (x) { if (fin[x.id] && x.state === 'post') x.finAt = fin[x.id]; });
   }
 
   function stillThere(key) {
@@ -246,8 +256,8 @@
 
   // A game still going stays on screen; a finished one keeps its final score until midnight.
   function shownUntil(it) {
-    if (it.state === 'in') return Math.max(it.end, Date.now() + MIN);
-    if (it.state === 'post' && it.hs) return Math.max(it.end, nextMidnight(it.start));
+    if (it.state === 'in') return Math.min(it.start + LIVE_MS, Math.max(it.end, Date.now() + MIN));
+    if (it.state === 'post' && it.hs) return Math.max(it.end, nextMidnight(it.finAt || it.start));
     return it.end;
   }
 

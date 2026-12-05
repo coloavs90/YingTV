@@ -172,8 +172,9 @@
         // Winter snowcaps: everything above a ragged line near the tops, cut to the ridge's shape.
         var clip = el('clipPath', { id: 'far-ridge' }, el('defs', {}, svg));
         el('path', { d: ridgePath(ys) }, clip);
-        var capLine = minY + 85, cap = 'M0 0 L' + W + ' 0';
-        for (var cx = W; cx >= 0; cx -= 24) cap += ' L' + cx + ' ' + (capLine + (rand() - 0.5) * 26 + (yAt(ys, cx) - minY) * 0.35).toFixed(1);
+        // Its own random numbers, so the ridges after it keep their shapes.
+        var capRand = rng(2026), capLine = minY + 85, cap = 'M0 0 L' + W + ' 0';
+        for (var cx = W; cx >= 0; cx -= 24) cap += ' L' + cx + ' ' + (capLine + (capRand() - 0.5) * 26 + (yAt(ys, cx) - minY) * 0.35).toFixed(1);
         parts.cap = el('path', { class: 'snowcap', d: cap + ' Z', 'clip-path': 'url(#far-ridge)', display: 'none' }, svg);
       }
 

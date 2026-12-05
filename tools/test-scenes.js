@@ -1048,6 +1048,29 @@ check('scores: a final score already in the schedule is shown', async (page) => 
   if (c !== 'Kings 98 · Nuggets 107 | Final') throw new Error(c);
 });
 
+check('scores: a game the TV last saw in progress drops off 8 hours after its start', async (page) => {
+  const on = game('g9', '2026-12-07T02:00Z', 'Kings', 'Nuggets', true, ['ALT']);
+  on.competitions[0].status = { type: { state: 'in', shortDetail: '3rd 5:12' } };
+  on.competitions[0].competitors[0].score = { displayValue: '80' };
+  on.competitions[0].competitors[1].score = { displayValue: '88' };
+  await homeWith(page, [NUGGETS_CAL], 3, { now: new Date('2026-12-07T10:30:00Z'), espn: { events: [on] } });
+  await page.waitForFunction(() => document.querySelector('#agenda .ev, #agenda .none'));
+  const shown = await page.evaluate(() => YingCalendar.upcoming(Date.now(), Date.now() + 864e5).map((i) => i.title).join());
+  if (/Kings/.test(shown)) throw new Error('stale live game still shown: ' + shown);
+});
+
+check('scores: a late game that ends after midnight still shows its final', async (page) => {
+  let state = 'in';
+  // 9:30 PM tip in Denver; it is now 12:40 AM and the game is in overtime.
+  const late = { team: { displayName: 'Denver Nuggets' }, events: [game('g7', '2026-12-07T04:30Z', 'Kings', 'Nuggets', true, ['ALT'])] };
+  await homeWith(page, [NUGGETS_CAL], 3, { now: new Date('2026-12-07T07:40:00Z'), install: true, espn: late,
+    summary: () => state === 'in' ? summary('in', 'OT 0:40', 120, 121) : summary('post', 'Final/OT', 122, 125) });
+  await page.waitForFunction(() => /121/.test((document.querySelector('#agenda .ev .what') || {}).textContent || ''));
+  state = 'post';
+  await page.clock.fastForward(61 * 1000);
+  await page.waitForFunction(() => /Final/.test((document.querySelector('#agenda .ev .sub') || {}).textContent || ''), null, { timeout: 5000 });
+});
+
 /* ---------- Seasonal touches ---------- */
 const clocked = new WeakSet();
 async function seasonPage(page, when, settings) {
@@ -1058,6 +1081,12 @@ async function seasonPage(page, when, settings) {
 }
 const capShown = (page) => page.evaluate(() => { const c = document.querySelector('#scenery .snowcap'); return !!c && c.getAttribute('display') !== 'none'; });
 const bursts = (page) => page.evaluate(() => document.querySelectorAll('#fireworks .burst').length);
+
+check('seasons: the mountains are the same shape as before snowcaps existed', async (page) => {
+  await seasonPage(page, new Date('2026-07-10T18:00:00Z'));
+  const sig = await page.evaluate(() => { let h = 0; const s = [].map.call(document.querySelectorAll('#scenery > path:not(.snowcap), #scenery > g path'), (e) => e.getAttribute('d')).join('|'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ':' + h; });
+  if (sig !== '14032:-1376542910') throw new Error('ridges changed: ' + sig);
+});
 
 check('seasons: in December, snow on the peaks and a countdown under the date', async (page) => {
   await seasonPage(page, NOW);
