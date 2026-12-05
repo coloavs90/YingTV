@@ -1833,7 +1833,8 @@ check('defaults: a first launch that cannot read the apps tries again next launc
 
 check('defaults: Reset all settings on a TV fills the tiles again from what is installed', async (page) => {
   await twoLaunches(page);
-  await page.evaluate(() => { window.__fail = false; });
+  // The next launch reads the apps. (Set before load: the sessionStorage marker can be lost on a quick reload.)
+  await page.addInitScript(() => { window.__fail = false; });
   await page.reload(); await page.waitForSelector('.tile'); await page.waitForTimeout(200);
   await page.evaluate(() => YingSettings.change((s) => { s.tiles = [{ key: 'jellyfin' }]; }));
   await page.evaluate(() => YingSettings.reset());
