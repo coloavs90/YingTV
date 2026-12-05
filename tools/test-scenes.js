@@ -1558,6 +1558,34 @@ check('home: the calendar panel starts at the top, even with only a few events',
   if (r.gap > 30) throw new Error('first day ' + r.gap + 'px below the top with ' + r.evs + ' events');
 });
 
+// ---------- Three-column home: settings ----------
+async function reloadWith(page, items) {
+  await page.evaluate((it) => { localStorage.clear(); Object.keys(it).forEach((k) => localStorage.setItem(k, it[k])); }, items);
+  await page.reload();
+  await page.waitForSelector('.tile');
+}
+
+check('settings: up to 6 cities', async (page) => {
+  const n = await page.evaluate(() => {
+    YingSettings.change((s) => { s.cities = Array.from({ length: 8 }, (_, i) => ({ name: 'C' + i, lat: i, lon: i })); });
+    return YingSettings.get().cities.length;
+  });
+  const max = await page.evaluate(() => YingSettings.MAX_CITIES);
+  if (n !== 6 || max !== 6) throw new Error('cities ' + n + ', max ' + max);
+});
+
+check('settings: default-tiles flag — fresh install false, saved settings or earlier weather true, reset false', async (page) => {
+  const flag = () => page.evaluate(() => YingSettings.get().tilesFilled);
+  await reloadWith(page, {});
+  if (await flag() !== false) throw new Error('fresh install: ' + await flag());
+  await reloadWith(page, { 'yingtv.settings.v1': '{"units":"C"}' });
+  if (await flag() !== true) throw new Error('saved settings: ' + await flag());
+  await reloadWith(page, { 'yingtv.weather.v2': '{"t":1}' });
+  if (await flag() !== true) throw new Error('weather cache: ' + await flag());
+  await page.evaluate(() => YingSettings.reset());
+  if (await flag() !== false) throw new Error('after reset: ' + await flag());
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

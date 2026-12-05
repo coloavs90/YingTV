@@ -133,7 +133,7 @@
     if (s.cities.length < S.MAX_CITIES) {
       cityRows.push(row('', [btn('+ Add a city', 'add-city', function () { openCitySearch(-1); })], 'add'));
     }
-    scroller.appendChild(section('Weather cities', 'Up to ' + S.MAX_CITIES + '. The top city shows first, on the left, and sets sunrise and sunset for the sky.', cityRows));
+    scroller.appendChild(section('Weather cities', 'Up to ' + S.MAX_CITIES + '. The first three show on the home screen; press Down on the third for the rest. The top city sets sunrise and sunset for the sky.', cityRows));
 
     var tileRows = s.tiles.map(function (t, i) {
       var info = L.tileInfo(t), key = S.tileKey(t), held = moving && moving.id === key;

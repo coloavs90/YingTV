@@ -10,7 +10,7 @@
     ambientShows: 'clock', // what ambient mode shows: 'clock' or a scene id (scenes.js)
     sky: 'auto',       // 'auto' follows sunrise and sunset; 'night' keeps the starry night sky
     seasonal: true,    // winter snowcaps, holiday fireworks, the countdown to the next holiday
-    // Up to three. The first city also sets sunrise and sunset for the sky.
+    // Up to six, three on screen at a time. The first city also sets sunrise and sunset for the sky.
     cities: [
       { name: 'Golden, CO', lat: 39.7555, lon: -105.2211 },
       { name: 'The Villages, FL', lat: 28.9342, lon: -81.9598 },
@@ -27,10 +27,13 @@
     calendars: [],
     // Google Photos albums shared by link, each a slideshow scene (photos.js):
     //   { url, shuffle }   url is the album's share link; shuffle plays it in random order
-    albums: []
+    albums: [],
+    // False until a TV has replaced the tiles above with its own installed apps, once, on its
+    // first launch (launcher.js fillDefaults). Saved settings from before this existed count as filled.
+    tilesFilled: false
   };
 
-  var MAX_CITIES = 3;
+  var MAX_CITIES = 6;
   var MAX_TILES = 12;
   var MAX_CALENDARS = 8;
   var MAX_PRIVATE_CALENDARS = 3;
@@ -98,7 +101,8 @@
       clock: pick(s.clock, ['12', '24'], d.clock),
       idleMinutes: pick(s.idleMinutes, IDLE_CHOICES, d.idleMinutes),
       sky: pick(s.sky, ['auto', 'night'], d.sky),
-      seasonal: pick(s.seasonal, [true, false], d.seasonal)
+      seasonal: pick(s.seasonal, [true, false], d.seasonal),
+      tilesFilled: s.tilesFilled !== false
     };
 
     out.cities = (Array.isArray(s.cities) ? s.cities : d.cities).filter(function (c) {
@@ -140,7 +144,11 @@
   function load() {
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { /* ignore */ }
-    current = clean(saved || DEFAULTS);
+    if (saved) { current = clean(saved); return; }
+    current = clean(DEFAULTS);
+    // Settings are only saved once something changes, so a TV that has run YingTV before may
+    // have none. The weather cache it saves on every run marks it: keep its tiles as they are.
+    try { if (localStorage.getItem('yingtv.weather.v2')) current.tilesFilled = true; } catch (e) { /* ignore */ }
   }
 
   function save() {
