@@ -79,7 +79,9 @@ The installer downloads its tools and looks for TVs on your network. The first t
 1. Back at the computer, press Return (Enter on Windows) in the installer window so it looks again. When it lists your TV, press Return (or type its number).
    - If it still says the TV isn't ready, check that the Host PC IP on the TV matches the address the installer shows, and that you hard-rebooted the TV (held the power button until it restarted; see Part 2).
 2. **The first time only**, your web browser opens a **Samsung account** sign-in. Sign in. This lets the installer make a free signing certificate for your TV. Then come back to the installer window.
-3. When you see **"Done!"**, YingTV is on your TV and opens by itself.
+3. When you see **"Done!"**, YingTV is on your TV.
+4. The installer then asks whether to **install Jellyfin as well**. [Jellyfin](https://jellyfin.org) is a free app for watching your own movies and shows from a Jellyfin server, and YingTV has a tile for it. It isn't in Samsung's app store, so if you use Jellyfin, answer **y** and the installer puts it on the TV the same way. Otherwise press Return to skip it. When the installer finishes, YingTV opens on the TV.
+   - Changed your mind later? Run the installer again; it asks again. (To skip the question, add `--with-jellyfin` or `--no-jellyfin` on a Mac, Linux or Chromebook, or `-WithJellyfin` / `-NoJellyfin` on Windows.)
 
 ---
 
@@ -109,6 +111,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 
 - **Updating:** run the installer again. Your settings are kept.
 - **Another TV:** run the installer and turn on Developer Mode on that TV too (Parts 1–2), then pick that TV. It may ask you to sign in to Samsung again so the certificate covers the new TV.
+- **Jellyfin:** run the installer again and answer **y** when it asks about Jellyfin. If Jellyfin is already on the TV from somewhere else (another installer or Tizen Studio), it says it has to remove that copy first, which signs you out of your Jellyfin server on that TV.
 - **Switching from Tizen Studio:** if you installed YingTV with Tizen Studio before, the installer says it has to remove that copy first, because it was signed with a different certificate. Removing it resets YingTV's settings, so you'll set them again once.
 
 ---

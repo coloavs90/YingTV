@@ -7,13 +7,14 @@
 # On the first install, Apps2Samsung opens a Samsung account sign-in in your browser to make
 # a signing certificate for your TV; later installs reuse it.
 #
-#   Usage: install-yingtv.sh [--tv <ip>] [--source | --wgt <file>] [--tizen-cert] [--help]
+#   Usage: install-yingtv.sh [--tv <ip>] [--source | --wgt <file>] [--with-jellyfin | --no-jellyfin] [--tizen-cert] [--help]
 #
 #   (no option)   install the latest YingTV release from GitHub
 #   --source      install the app/ folder next to this script (a checkout of the repository)
 #   --wgt <file>  install this unsigned YingTV .wgt
 #   --tv <ip>     the TV's IP address (otherwise the network is scanned)
 #   --tizen-cert  sign with a generic Tizen certificate instead (no Samsung account; older TVs only)
+#   --with-jellyfin / --no-jellyfin   install the Jellyfin app too, or don't (otherwise it asks)
 #
 # Run it from GitHub without downloading anything first:
 #   bash -c "$(curl -fsSL https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.sh)"
@@ -62,7 +63,7 @@ download() { # url file
 }
 
 # ---------- Options ----------
-TV=''; WGT=''; SOURCE=0; CERT_FLAG='--samsung-cert'
+TV=''; WGT=''; SOURCE=0; CERT_FLAG='--samsung-cert'; JELLYFIN=ask
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -71,6 +72,8 @@ while [ $# -gt 0 ]; do
     --source) SOURCE=1; shift ;;
     --tizen-cert) CERT_FLAG='--tizen-cert'; shift ;;
     --pause) PAUSE_AT_END=1; shift ;;
+    --with-jellyfin) JELLYFIN=yes; shift ;;
+    --no-jellyfin) JELLYFIN=no; shift ;;
     -h|--help) sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "Unknown option: $1 (try --help)" ;;
   esac
@@ -155,9 +158,10 @@ fi
 
 # ---------- 3. Find the TV ----------
 remove_help() {
+  local name="${1:-YingTV}"
   say ""
-  say "To remove the old YingTV yourself: on the TV, open ${B}Apps${R}, then the ${B}Settings${R} gear at the top right."
-  say "Highlight ${B}YingTV${R} and choose ${B}Delete${R}. Then run this installer again."
+  say "To remove the old $name yourself: on the TV, open ${B}Apps${R}, then the ${B}Settings${R} gear at the top right."
+  say "Highlight ${B}$name${R} and choose ${B}Delete${R}. Then run this installer again."
 }
 
 devmode_help() {
@@ -281,58 +285,97 @@ if [ "$CERT_FLAG" = --samsung-cert ]; then
   fi
 fi
 
-LOG="$CACHE/last-install.log"
-EXTRA=''
-for _ in 1 2 3 4; do
-  # shellcheck disable=SC2086
-  "$CLI" install "$PKG" --tv "$TV" "$CERT_FLAG" --launch $EXTRA 2>&1 | tee "$LOG"
-  CODE=${PIPESTATUS[0]}
-  [ "$CODE" = 0 ] && break
-
-  OUT="$(cat "$LOG")"
-  if printf '%s' "$OUT" | grep -qi -e '--allow-remove' -e 'different certificate'; then
-    if printf '%s' "$EXTRA" | grep -q -e '--allow-remove' -e '--remove-first'; then
-      remove_help; finish 1
-    fi
-    say ""
-    warn "YingTV is already on this TV, installed with a different certificate (for example, from Tizen Studio)."
-    say "To replace it, the old copy has to be removed first. That resets YingTV's settings"
-    say "(cities, units, tiles), which you'd set again in its Settings screen."
-    yes_no "Remove the old copy and install this one?" || { remove_help; finish 1; }
-    # The tool names --allow-remove when it can remove the old copy itself as part of the
-    # install; for a plain certificate clash it only says so, and --remove-first does it.
-    if printf '%s' "$OUT" | grep -q -- '--allow-remove'; then EXTRA="$EXTRA --allow-remove"; else EXTRA="$EXTRA --remove-first"; fi
-  elif printf '%s' "$OUT" | grep -q -- '--samsung-cert'; then
-    say ""
-    warn "This TV doesn't accept a generic Tizen certificate."
-    yes_no "Sign with a Samsung certificate instead (needs a Samsung account sign-in)?" || finish 1
-    CERT_FLAG='--samsung-cert'
-  elif printf '%s' "$OUT" | grep -q -- '--new-id'; then
-    say ""
-    warn "The TV refused YingTV's usual app ID."
-    yes_no "Install it under a new ID? (It shows up as a separate YingTV tile.)" || finish 1
-    EXTRA="$EXTRA --new-id"
-  elif [ "$CODE" = 3 ]; then
-    say ""
-    warn "Apps2Samsung stopped at a check (see the message above). Usually Developer Mode is off,"
-    warn "or its Host PC IP isn't this computer."
-    devmode_help
-    yes_no $'\nThe TV can misreport this. Try anyway?' || finish 1
-    EXTRA="$EXTRA --yes"
-  else
-    say ""
-    say "${RED}The install didn't finish.${R} The messages above say why."
-    say "A full log is in: $LOG"
-    say "If you're stuck, open an issue: https://github.com/coloavs90/YingTV/issues/new?template=bug-report.yml"
-    finish 1
+# install_app <package file or catalog name> <name to show> <what removing an old copy erases>
+# Runs Apps2Samsung's install, reacting to the messages it uses to ask for a retry with a flag.
+# Returns 0 when installed, 1 when not (after saying why).
+install_app() {
+  local target="$1" name="$2" erases="$3" extra='' code out
+  LOG="$CACHE/last-install.log"
+  if [ "$CHROMEOS" = 1 ]; then
+    # Apps2Samsung's pre-install checks compare this machine's address with the TV's. Inside
+    # ChromeOS's Linux container that address is 100.115.92.x, so they wrongly report "different
+    # subnets" and a Developer IP pointing elsewhere. The install goes out through the Chromebook's
+    # real Wi-Fi address, so skip those checks here.
+    extra='--yes'
   fi
-done
+  for _ in 1 2 3 4; do
+    # shellcheck disable=SC2086
+    "$CLI" install "$target" --tv "$TV" "$CERT_FLAG" $extra 2>&1 | tee "$LOG"
+    code=${PIPESTATUS[0]}
+    [ "$code" = 0 ] && return 0
 
-if [ "$CODE" = 0 ]; then
+    out="$(cat "$LOG")"
+    if printf '%s' "$out" | grep -qi -e '--allow-remove' -e 'different certificate'; then
+      if printf '%s' "$extra" | grep -q -e '--allow-remove' -e '--remove-first'; then
+        remove_help "$name"; return 1
+      fi
+      say ""
+      warn "$name is already on this TV, installed with a different certificate (for example, from Tizen Studio)."
+      say "To replace it, the old copy has to be removed first. That erases $erases."
+      yes_no "Remove the old copy and install this one?" || { remove_help "$name"; return 1; }
+      # The tool names --allow-remove when it can remove the old copy itself as part of the
+      # install; for a plain certificate clash it only says so, and --remove-first does it.
+      if printf '%s' "$out" | grep -q -- '--allow-remove'; then extra="$extra --allow-remove"; else extra="$extra --remove-first"; fi
+    elif [ "$CERT_FLAG" != --samsung-cert ] && printf '%s' "$out" | grep -q -- '--samsung-cert'; then
+      say ""
+      warn "This TV doesn't accept a generic Tizen certificate."
+      yes_no "Sign with a Samsung certificate instead (needs a Samsung account sign-in)?" || return 1
+      CERT_FLAG='--samsung-cert'
+    elif printf '%s' "$out" | grep -q -- '--new-id'; then
+      say ""
+      warn "The TV refused $name's usual app ID."
+      yes_no "Install it under a new ID? (It shows up as a separate $name tile.)" || return 1
+      extra="$extra --new-id"
+    elif [ "$code" = 3 ]; then
+      say ""
+      warn "Apps2Samsung stopped at a check (see the message above). Usually Developer Mode is off,"
+      warn "or its Host PC IP isn't this computer."
+      devmode_help
+      yes_no $'\nThe TV can misreport this. Try anyway?' || return 1
+      extra="$extra --yes"
+    else
+      say ""
+      say "${RED}$name didn't install.${R} The messages above say why."
+      say "A full log is in: $LOG"
+      say "If you're stuck, open an issue: https://github.com/coloavs90/YingTV/issues/new?template=bug-report.yml"
+      return 1
+    fi
+  done
   say ""
-  say "${GRN}${B}Done! $APP_NAME_ON_TV is on your TV.${R}"
-  say "To keep it handy: on the TV, open Apps, highlight YingTV, choose Add to Home, then move it to the front."
-  say "Run this installer again any time to update YingTV."
-  finish 0
+  warn "$name still didn't install after several tries. The messages above say why."
+  return 1
+}
+
+install_app "$PKG" YingTV "YingTV's settings (cities, units, tiles), which you'd set again in its Settings screen" || finish 1
+say ""
+say "${GRN}${B}Done! $APP_NAME_ON_TV is on your TV.${R}"
+
+# ---------- 5. Jellyfin (optional) ----------
+# Jellyfin's Tizen app comes from Apps2Samsung's app catalog. YingTV's built-in Jellyfin tile
+# finds it once it's installed.
+if [ "$JELLYFIN" = ask ]; then
+  say ""
+  say "YingTV has a tile for ${B}Jellyfin${R}, the free media server app. It isn't in Samsung's app store,"
+  say "but this installer can put it on the TV too, with the same certificate."
+  if yes_no "Install Jellyfin as well?"; then JELLYFIN=yes; else JELLYFIN=no; fi
 fi
-finish 1
+JELLYFIN_OK=0
+if [ "$JELLYFIN" = yes ]; then
+  step "5. Installing Jellyfin on $TV"
+  if install_app jellyfin Jellyfin "Jellyfin's saved servers and sign-in on this TV"; then
+    JELLYFIN_OK=1
+    say ""
+    say "${GRN}${B}Jellyfin is on your TV too.${R} Open it and enter your Jellyfin server's address."
+  else
+    warn "YingTV is installed; only Jellyfin didn't. Run this again with --with-jellyfin to retry it."
+  fi
+fi
+
+# Open YingTV at the end, so it's what's on screen when the installer finishes.
+"$CLI" launch YngTvLnchr.YingTV --tv "$TV" >/dev/null 2>&1 || true
+
+say ""
+say "To keep it handy: on the TV, open Apps, highlight YingTV, choose Add to Home, then move it to the front."
+say "Run this installer again any time to update YingTV."
+[ "$JELLYFIN" = yes ] && [ "$JELLYFIN_OK" = 0 ] && finish 1
+finish 0

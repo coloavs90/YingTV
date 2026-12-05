@@ -7,13 +7,14 @@
   On the first install, Apps2Samsung opens a Samsung account sign-in in your browser to make
   a signing certificate for your TV; later installs reuse it.
 
-    install-yingtv.ps1 [-Tv <ip>] [-Source | -Wgt <file>] [-TizenCert]
+    install-yingtv.ps1 [-Tv <ip>] [-Source | -Wgt <file>] [-TizenCert] [-WithJellyfin | -NoJellyfin]
 
     (no option)  install the latest YingTV release from GitHub
     -Source      install the app\ folder next to this script (a copy of the repository)
     -Wgt <file>  install this unsigned YingTV .wgt
     -Tv <ip>     the TV's IP address (otherwise the network is scanned)
     -TizenCert   sign with a generic Tizen certificate instead (no Samsung account; older TVs only)
+    -WithJellyfin / -NoJellyfin   install the Jellyfin app too, or don't (otherwise it asks)
 
   Run it from GitHub without downloading anything first (in PowerShell):
     & ([scriptblock]::Create((irm https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.ps1)))
@@ -23,6 +24,8 @@ param(
   [string]$Wgt = '',
   [switch]$Source,
   [switch]$TizenCert,
+  [switch]$WithJellyfin,
+  [switch]$NoJellyfin,
   [switch]$Pause
 )
 
@@ -132,10 +135,10 @@ if ($Wgt) {
 
 # ---------- 3. Find the TV ----------
 $LocalIp = ''
-function RemoveHelp {
+function RemoveHelp([string]$name = 'YingTV') {
   Say ''
-  Say 'To remove the old YingTV yourself: on the TV, open Apps, then the Settings gear at the top right.'
-  Say 'Highlight YingTV and choose Delete. Then run this installer again.'
+  Say "To remove the old $name yourself: on the TV, open Apps, then the Settings gear at the top right."
+  Say "Highlight $name and choose Delete. Then run this installer again."
 }
 function DevModeHelp {
   Say ''
@@ -217,65 +220,92 @@ Set-Content -Path $LastTvFile -Value $Tv
 
 # ---------- 4. Install ----------
 Step "4. Installing YingTV on $Tv"
-$certFlag = if ($TizenCert) { '--tizen-cert' } else { '--samsung-cert' }
-if ($certFlag -eq '--samsung-cert') {
+$script:certFlag = if ($TizenCert) { '--tizen-cert' } else { '--samsung-cert' }
+if ($script:certFlag -eq '--samsung-cert') {
   Say 'The first time, your browser opens a Samsung account sign-in. Signing in lets'
   Say 'Apps2Samsung make a free certificate that lets this TV install YingTV.'
   Say 'Later installs and updates reuse it.'
 }
 
-$extra = @()
-$script:CliCode = 1
-for ($attempt = 1; $attempt -le 4; $attempt++) {
-  $out = RunCli (@('install', $Pkg, '--tv', $Tv, $certFlag, '--launch') + $extra)
-  if ($script:CliCode -eq 0) { break }
+# InstallApp <package file or catalog name> <name to show> <what removing an old copy erases>
+# Runs Apps2Samsung's install, reacting to the messages it uses to ask for a retry with a flag.
+# Returns $true when installed, $false when not (after saying why).
+function InstallApp([string]$target, [string]$name, [string]$erases) {
+  $extra = @()
+  for ($attempt = 1; $attempt -le 4; $attempt++) {
+    $out = RunCli (@('install', $target, '--tv', $Tv, $script:certFlag) + $extra)
+    if ($script:CliCode -eq 0) { return $true }
 
-  if ($out -match '--allow-remove' -or $out -match 'different certificate') {
-    if ($extra -contains '--allow-remove' -or $extra -contains '--remove-first') { RemoveHelp; Finish 1 }
-    Say ''
-    Warn 'YingTV is already on this TV, installed with a different certificate (for example, from Tizen Studio).'
-    Say "To replace it, the old copy has to be removed first. That resets YingTV's settings"
-    Say "(cities, units, tiles), which you'd set again in its Settings screen."
-    if (-not (YesNo 'Remove the old copy and install this one?')) { RemoveHelp; Finish 1 }
-    # The tool names --allow-remove when it can remove the old copy itself as part of the
-    # install; for a plain certificate clash it only says so, and --remove-first does it.
-    if ($out -match '--allow-remove') { $extra += '--allow-remove' } else { $extra += '--remove-first' }
-  } elseif ($out -match '--samsung-cert') {
-    Say ''
-    Warn "This TV doesn't accept a generic Tizen certificate."
-    if (-not (YesNo 'Sign with a Samsung certificate instead (needs a Samsung account sign-in)?')) { Finish 1 }
-    $certFlag = '--samsung-cert'
-  } elseif ($out -match '--new-id') {
-    Say ''
-    Warn "The TV refused YingTV's usual app ID."
-    if (-not (YesNo 'Install it under a new ID? (It shows up as a separate YingTV tile.)')) { Finish 1 }
-    $extra += '--new-id'
-  } elseif ($script:CliCode -eq 3) {
-    Say ''
-    Warn 'Apps2Samsung stopped at a check (see the message above). Usually Developer Mode is off,'
-    Warn "or its Host PC IP isn't this computer."
-    DevModeHelp
-    if (-not (YesNo "`nThe TV can misreport this. Try anyway?")) { Finish 1 }
-    $extra += '--yes'
-  } else {
-    Say ''
-    Write-Host "The install didn't finish." -ForegroundColor Red -NoNewline
-    Say ' The messages above say why.'
-    Say "If you're stuck, open an issue: https://github.com/coloavs90/YingTV/issues/new?template=bug-report.yml"
-    Finish 1
+    if ($out -match '--allow-remove' -or $out -match 'different certificate') {
+      if ($extra -contains '--allow-remove' -or $extra -contains '--remove-first') { RemoveHelp $name; return $false }
+      Say ''
+      Warn "$name is already on this TV, installed with a different certificate (for example, from Tizen Studio)."
+      Say "To replace it, the old copy has to be removed first. That erases $erases."
+      if (-not (YesNo 'Remove the old copy and install this one?')) { RemoveHelp $name; return $false }
+      # The tool names --allow-remove when it can remove the old copy itself as part of the
+      # install; for a plain certificate clash it only says so, and --remove-first does it.
+      if ($out -match '--allow-remove') { $extra += '--allow-remove' } else { $extra += '--remove-first' }
+    } elseif ($script:certFlag -ne '--samsung-cert' -and $out -match '--samsung-cert') {
+      Say ''
+      Warn "This TV doesn't accept a generic Tizen certificate."
+      if (-not (YesNo 'Sign with a Samsung certificate instead (needs a Samsung account sign-in)?')) { return $false }
+      $script:certFlag = '--samsung-cert'
+    } elseif ($out -match '--new-id') {
+      Say ''
+      Warn "The TV refused $name's usual app ID."
+      if (-not (YesNo "Install it under a new ID? (It shows up as a separate $name tile.)")) { return $false }
+      $extra += '--new-id'
+    } elseif ($script:CliCode -eq 3) {
+      Say ''
+      Warn 'Apps2Samsung stopped at a check (see the message above). Usually Developer Mode is off,'
+      Warn "or its Host PC IP isn't this computer."
+      DevModeHelp
+      if (-not (YesNo "`nThe TV can misreport this. Try anyway?")) { return $false }
+      $extra += '--yes'
+    } else {
+      Say ''
+      Write-Host "$name didn't install." -ForegroundColor Red -NoNewline
+      Say ' The messages above say why.'
+      Say "If you're stuck, open an issue: https://github.com/coloavs90/YingTV/issues/new?template=bug-report.yml"
+      return $false
+    }
   }
+  Say ''
+  Warn "$name still didn't install after several tries. The messages above say why."
+  return $false
 }
 
-if ($script:CliCode -eq 0) {
-  Say ''
-  Good 'Done! YingTV is on your TV.'
-  Say 'To keep it handy: on the TV, open Apps, highlight YingTV, choose Add to Home, then move it to the front.'
-  Say 'Run this installer again any time to update YingTV.'
-  Finish 0
-}
+if (-not (InstallApp $Pkg 'YingTV' "YingTV's settings (cities, units, tiles), which you'd set again in its Settings screen")) { Finish 1 }
 Say ''
-Warn "The install still didn't finish after several tries. The messages above say why."
-Finish 1
+Good 'Done! YingTV is on your TV.'
+
+# ---------- 5. Jellyfin (optional) ----------
+# Jellyfin's Tizen app comes from Apps2Samsung's app catalog. YingTV's built-in Jellyfin tile
+# finds it once it's installed.
+$jellyfin = if ($WithJellyfin) { 'yes' } elseif ($NoJellyfin) { 'no' } else { 'ask' }
+if ($jellyfin -eq 'ask') {
+  Say ''
+  Say "YingTV has a tile for Jellyfin, the free media server app. It isn't in Samsung's app store,"
+  Say 'but this installer can put it on the TV too, with the same certificate.'
+  $jellyfin = if (YesNo 'Install Jellyfin as well?') { 'yes' } else { 'no' }
+}
+$jellyfinOk = $true
+if ($jellyfin -eq 'yes') {
+  Step "5. Installing Jellyfin on $Tv"
+  $jellyfinOk = InstallApp 'jellyfin' 'Jellyfin' "Jellyfin's saved servers and sign-in on this TV"
+  Say ''
+  if ($jellyfinOk) { Good "Jellyfin is on your TV too. Open it and enter your Jellyfin server's address." }
+  else { Warn "YingTV is installed; only Jellyfin didn't. Run this again with -WithJellyfin to retry it." }
+}
+
+# Open YingTV at the end, so it's what's on screen when the installer finishes.
+$old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+try { & $Cli launch 'YngTvLnchr.YingTV' --tv $Tv *> $null } catch { } finally { $ErrorActionPreference = $old }
+
+Say ''
+Say 'To keep it handy: on the TV, open Apps, highlight YingTV, choose Add to Home, then move it to the front.'
+Say 'Run this installer again any time to update YingTV.'
+if ($jellyfinOk) { Finish 0 } else { Finish 1 }
 } catch {
   if ("$($_.Exception.Message)" -ne 'YingTV-finish') {
     Write-Host ''
