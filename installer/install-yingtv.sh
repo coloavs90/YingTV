@@ -228,7 +228,7 @@ fi
 
 LOG="$CACHE/last-install.log"
 EXTRA=''
-for ATTEMPT in 1 2 3 4; do
+for _ in 1 2 3 4; do
   # shellcheck disable=SC2086
   "$CLI" install "$PKG" --tv "$TV" "$CERT_FLAG" --launch $EXTRA 2>&1 | tee "$LOG"
   CODE=${PIPESTATUS[0]}
