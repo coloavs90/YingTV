@@ -2032,6 +2032,60 @@ check('rain: no hourly data in the answer -> the card is unchanged', async (page
   if (t !== 'Clear') throw new Error('cond: ' + t);
 });
 
+/* ---------- Hourly strip ---------- */
+
+const hoursFix = () => wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(80, 61) });
+const openFc = async (page) => {
+  await page.evaluate(() => YingNav.focus(document.querySelector('.wx')));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.panel.fc');
+};
+
+check('hours: 12 entries from the current local hour, converted to °F', async (page) => {
+  await loadWx(page, hoursFix());
+  const r = await page.evaluate(() => YingWeather.hours(YingSettings.get().cities[0], Date.now(), 12));
+  if (r.length !== 12) throw new Error('length ' + r.length);
+  if (r[0].label !== '11 AM' || r[1].label !== '12 PM' || r[11].label !== '10 PM') throw new Error('labels: ' + r.map((x) => x.label));
+  if (r[0].temp !== 41 || r[1].temp !== 43) throw new Error('temps (5C, 6C): ' + r[0].temp + ', ' + r[1].temp);
+  if (r[3].rain !== 80 || r[0].rain !== 0) throw new Error('rain: ' + r[0].rain + ', ' + r[3].rain);
+});
+
+check('hours: 24-hour labels', async (page) => {
+  await loadWx(page, hoursFix(), { clock: '24' });
+  const r = await page.evaluate(() => YingWeather.hours(YingSettings.get().cities[0], Date.now(), 3));
+  if (r.map((x) => x.label).join() !== '11:00,12:00,13:00') throw new Error('labels: ' + r.map((x) => x.label));
+});
+
+check('hours: no hourly data -> []', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN }));
+  const r = await page.evaluate(() => YingWeather.hours(YingSettings.get().cities[0], Date.now(), 12));
+  if (r.length) throw new Error('length ' + r.length);
+});
+
+check('forecast screen: the hourly strip has 12 columns, text at least 24px, and fits the stage', async (page) => {
+  await loadWx(page, hoursFix());
+  await openFc(page);
+  const r = await page.evaluate(() => {
+    const cols = document.querySelectorAll('.fc-hours .fc-hour'), small = [];
+    [].forEach.call(document.querySelectorAll('.fc-hours *'), (e) => {
+      if (e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24) small.push(e.className);
+    });
+    const p = document.querySelector('.panel.fc').getBoundingClientRect();
+    return { n: cols.length, small: small, bottom: p.bottom, first: cols[0].textContent, hot: cols[3] && cols[3].textContent };
+  });
+  if (r.n !== 12) throw new Error('columns ' + r.n);
+  if (r.small.length) throw new Error('text under 24px: ' + r.small);
+  if (r.bottom > 1040) throw new Error('panel bottom ' + r.bottom);
+  if (!/11 AM/.test(r.first) || !/80%/.test(r.hot)) throw new Error('text: ' + r.first + ' | ' + r.hot);
+});
+
+check('forecast screen without hourly data: no strip, the five days still show', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN }));
+  await openFc(page);
+  const r = await page.evaluate(() => ({ strip: document.querySelectorAll('.fc-hours').length, days: document.querySelectorAll('.fc-day').length }));
+  if (r.strip || r.days < 1) throw new Error(JSON.stringify(r));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

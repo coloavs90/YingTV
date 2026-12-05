@@ -552,6 +552,18 @@ html, body {
 .fc-day .lo { color: #8fc3ff; }
 .fc-day .sep { color: #6b788a; margin: 0 8px; }
 .fc-rain { margin-top: 12px; font-size: 24px; color: #7fb8ff; min-height: 26px; }
+.fc-hours { display: -webkit-flex; display: flex; margin-top: 22px; }
+.fc-hour {
+  -webkit-flex: 1 1 0%; flex: 1 1 0%;
+  padding: 12px 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+}
+.fc-hour + .fc-hour { margin-left: 8px; }
+.fc-hlabel { font-size: 24px; color: #95a3b6; white-space: nowrap; }
+.fc-htemp { font-size: 34px; color: #f4c27a; margin-top: 4px; }
+.fc-hrain { font-size: 24px; color: #7fb8ff; margin-top: 4px; min-height: 28px; }
 .fc-empty { padding: 120px 0; text-align: center; font-size: 28px; color: #95a3b6; }
 .fc-foot { margin-top: 22px; text-align: center; font-size: 24px; color: #95a3b6; }
 

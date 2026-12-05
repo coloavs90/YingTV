@@ -158,6 +158,26 @@
     return rs.word + ' at ' + S.timeText(d.getUTCHours(), d.getUTCMinutes());
   }
 
+  // The next `count` hours from the one now, in the city's own time zone:
+  // [{ label: '3 PM' or '15:00', temp (converted), rain: percent or null }]. [] without hourly data.
+  function hours(city, nowMs, count) {
+    var r = city && data[cityKey(city)], out = [];
+    if (!r || !r.hourly || !r.hourly.time) return out;
+    var off = r.utc_offset_seconds || 0, now = typeof nowMs === 'number' ? nowMs : Date.now(), hr = r.hourly;
+    for (var i = 0; i < hr.time.length && out.length < count; i++) {
+      var t = localToEpoch(hr.time[i], off);
+      if (!isFinite(t) || t + HOUR_MS <= now) continue;
+      var hh = new Date(t + off * 1000).getUTCHours();
+      var rain = hr.precipitation_probability ? hr.precipitation_probability[i] : null;
+      out.push({
+        label: S.get().clock === '24' ? (hh < 10 ? '0' : '') + hh + ':00' : ((hh % 12) || 12) + ' ' + (hh < 12 ? 'AM' : 'PM'),
+        temp: S.temp(hr.temperature_2m[i]),
+        rain: typeof rain === 'number' ? rain : null
+      });
+    }
+    return out;
+  }
+
   /* ---------- Cards ---------- */
 
   // The time right now in a city with the given UTC offset, as the clock setting writes it.
@@ -294,6 +314,16 @@
         ]));
       }
       panel.appendChild(days);
+      var hrs = hours(city, Date.now(), 12);
+      if (hrs.length) {
+        panel.appendChild(h('div', { class: 'fc-hours' }, hrs.map(function (x) {
+          return h('div', { class: 'fc-hour' }, [
+            h('div', { class: 'fc-hlabel', text: x.label }),
+            h('div', { class: 'fc-htemp', text: x.temp + '°' }),
+            h('div', { class: 'fc-hrain', text: x.rain !== null && x.rain >= 10 ? x.rain + '%' : ' ' })
+          ]);
+        })));
+      }
     }
     panel.appendChild(h('p', { class: 'fc-foot', text: (many ? '◀ ▶ other cities  ·  ' : '') + 'Back to close' }));
 
@@ -427,6 +457,7 @@
     cityKey: cityKey,
     rainSoon: rainSoon,
     rainText: rainText,
+    hours: hours,
     PAGE_SIZE: PAGE_SIZE,
     page: function () { return page; },
     setPage: function (n) { setPage(n); onRender(); }
