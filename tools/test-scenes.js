@@ -1763,7 +1763,12 @@ const tileNames = (page) => page.evaluate(() => YingSettings.get().tiles.map((t)
 check('defaults: a first launch that cannot read the apps tries again next launch, even after the weather loaded', async (page) => {
   await twoLaunches(page);
   if (await tileNames(page) !== 'youtube,youtubetv,jellyfin') throw new Error('launch 1: ' + await tileNames(page));
-  await page.evaluate(() => localStorage.setItem('yingtv.weather.v2', '{"t":1}'));   // the weather loaded
+  // The weather loaded, then the TV restarts. (Stored directly: a reload right after a write can
+  // outrun Chromium saving localStorage.)
+  const stored = await page.evaluate(() => localStorage.getItem('yingtv.settings.v1'));
+  if (!/"tilesFilled":false/.test(stored || '')) throw new Error('launch 1 stored: ' + stored);
+  // (Also says this launch reads the apps: the sessionStorage marker can be lost the same way.)
+  await page.addInitScript((s) => { localStorage.setItem('yingtv.settings.v1', s); localStorage.setItem('yingtv.weather.v2', '{"t":1}'); window.__fail = false; }, stored);
   await page.reload(); await page.waitForSelector('.tile'); await page.waitForTimeout(200);
   if (await tileNames(page) !== 'Netflix') throw new Error('launch 2: ' + await tileNames(page));
 });
