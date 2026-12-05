@@ -27,11 +27,13 @@ decisions below are theirs unless marked as a call.
   reached the same way: Down from the bottom row goes to apps 7–12 if there are any,
   otherwise to Scenes and Settings; Up from page 2's top row goes back. Dots as for the
   weather. Fewer than 6 apps: the grid stays 2 columns and the empty spots stay blank.
-- **Default apps:** a new install starts with 6 tiles: YouTube, YouTube TV and Jellyfin (the
-  built-in tiles), plus the 3 most popular apps actually installed on that TV (ranked by the
-  existing `POPULAR` list in launcher.js, e.g. Netflix, Prime Video, Disney+), filled in once
-  on first launch with the TV's own icons. People already using YingTV keep their tiles as
-  they are.
+- **Default apps (owner's decision: installed apps only, no dead tiles):** on a new
+  install's first launch, YingTV builds 6 tiles from the apps actually installed on that TV:
+  first whichever of YouTube, YouTube TV and Jellyfin are installed (the built-in tiles, in
+  that order), then the most popular other installed apps (ranked by the existing `POPULAR`
+  list in launcher.js, e.g. Netflix, Prime Video, Disney+) until there are 6, using the TV's
+  own icons. Fewer than 6 suitable apps: fewer tiles. People already using YingTV keep their
+  tiles as they are.
 - **Calendar placeholder:** until a calendar is added, the right column shows a placeholder
   card where the calendar goes, saying that calendars (your Google Calendar, holidays, teams)
   can be added in Settings. **OK on it opens Settings at the Calendars section.** Once a
@@ -53,7 +55,7 @@ decisions below are theirs unless marked as a call.
 - The remote doing something unexpected: focus vanishing onto a hidden page, a key that
   does nothing where there's an obvious place to go, or Back doing anything but return to
   the first app.
-- Dead tiles from the default list: an app tile for something not installed.
+- Dead tiles from the default list: a default tile for something not installed on the TV.
 - Existing users' tiles or cities changed by the update.
 
 ## Constraints
@@ -130,20 +132,18 @@ x: 120          590 630                  1280 1320          1800
 
 - `MAX_CITIES` 3 → 6; the Weather cities note in Settings says up to 6, and that the first
   three show first. Weather is already fetched for all cities in one request.
-- Default tiles: the defaults stay the three built-in tiles plus a one-time flag (e.g.
-  `tilesFilled: false`). On a TV, once the installed apps are listed, if the flag is false,
-  add up to 3 popular installed apps that aren't already tiles, then set it true. Saved
+- Default tiles: `DEFAULTS.tiles` stays the three built-ins (what the browser preview shows,
+  since it can't list installed apps), plus a one-time flag (e.g. `tilesFilled: false`). On a
+  TV, once the installed apps are listed, if the flag is false, the tiles are **replaced**
+  with the installed-apps-only default described under Goals, then the flag is set true. If
+  the app list can't be read, nothing changes and the fill tries again next launch. Saved
   settings from before this change load as already filled, so existing tiles never change.
 - **Existing users who never changed a setting** (call, from the builder check): settings are
   only saved once something is changed, so such a TV looks like a new install. The weather
   cache YingTV saves on every run marks earlier use: if it's there and no settings are saved,
   the TV counts as already filled and keeps its tiles. Only a true first launch gets the fill.
-- **Open question for the owner:** whether YouTube TV and Jellyfin stay default tiles on a
-  TV where they aren't installed (today's behavior) or only installed built-ins are used and
-  the rest of the 6 come from popular installed apps (no dead tiles). The default-tiles
-  description above assumes the former until answered.
-- Reset all settings: back to the three built-ins with the flag false, so the fill runs
-  again.
+- Reset all settings: back to the defaults with the flag false, so the fill runs again on
+  the TV.
 
 ### Ambient mode
 
@@ -155,8 +155,6 @@ ambient mode already moves it to the center.
 
 - Exact pixel sizes, font sizes of the stacked weather cards (≥ 24px), and the dots' look.
 - Where the weather status line sits relative to the dots, as long as both stay readable.
-- What the browser preview does for the 3 extra default apps (it can't list installed
-  apps): leaving them out there is acceptable.
 - The placeholder's wording and look, within the rule that it says calendars can be added
   in Settings and that OK opens Settings there.
 - Rewriting the home layout tests in `tools/test-scenes.js` for the new layout, plus new
