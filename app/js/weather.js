@@ -138,8 +138,9 @@
       });
       card.appendChild(h('div', { class: 'city', text: city.name }));
       if (!r || !r.current) {
-        card.appendChild(h('div', { class: 'mid' }, [h('div', { class: 'temp', text: '--' }), h('span', { html: icon('cloud', 1) })]));
-        card.appendChild(h('div', { class: 'meta' }, h('span', { class: 'cond', text: 'Waiting for weather…' })));
+        // No icon without data: a cloud here would read as a real forecast.
+        card.appendChild(h('div', { class: 'mid' }, h('div', { class: 'temp', text: '--' })));
+        card.appendChild(h('div', { class: 'meta' }, h('span', { class: 'cond', text: lastFailed ? 'No connection' : 'Loading…' })));
       } else {
         var d = describe(r.current.weather_code);
         card.appendChild(h('div', { class: 'mid' }, [tempEl(r.current.temperature_2m), h('span', { html: icon(d[1], r.current.is_day) })]));
@@ -158,8 +159,9 @@
       statusEl.textContent = '';
       statusEl.className = 'weather-status';
     } else if (!lastOk) {
-      statusEl.textContent = lastFailed ? 'Weather unavailable — will retry' : '';
-      statusEl.className = 'weather-status' + (lastFailed ? ' offline' : '');
+      // Nothing to show yet: the cards themselves say "Loading…" or "No connection".
+      statusEl.textContent = '';
+      statusEl.className = 'weather-status';
     } else if (lastFailed) {
       statusEl.textContent = 'Offline — showing weather from ' + when;
       statusEl.className = 'weather-status offline';
@@ -194,13 +196,14 @@
       for (var k = t; k < r.daily.time.length && k < t + 5; k++) {
         var d = describe(r.daily.weather_code[k]), lbl = dayLabel(r.daily.time[k], k === t);
         var rain = r.daily.precipitation_probability_max ? r.daily.precipitation_probability_max[k] : null;
+        var what = d[1] === 'snow' ? 'Snow ' : 'Rain ';
         days.appendChild(h('div', { class: 'fc-day' + (k === t ? ' today' : '') }, [
           h('div', { class: 'fc-name', text: lbl.name }),
           h('div', { class: 'fc-date', text: lbl.date }),
           h('div', { class: 'fc-ico', html: icon(d[1], 1) }),
           h('div', { class: 'fc-cond', text: d[0] }),
           hiLo(r, k),
-          h('div', { class: 'fc-rain', text: rain === null || rain === undefined ? ' ' : rain + '% chance of rain' })
+          h('div', { class: 'fc-rain', text: rain === null || rain === undefined ? ' ' : what + rain + '%' })
         ]));
       }
       panel.appendChild(days);
@@ -310,7 +313,7 @@
 
   function fail() {
     lastFailed = true;
-    renderStatus();
+    if (lastOk) renderStatus(); else render();   // with no data yet, the cards say "No connection"
     schedule(RETRY_MS);
   }
 

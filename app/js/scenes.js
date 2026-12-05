@@ -5,7 +5,7 @@
 
   var NS = 'http://www.w3.org/2000/svg';
   var LIST = [{ id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }];
-  var builders = { snow: buildSnow, fire: buildFire };   // id -> function (root) that fills the scene
+  var builders = { snow: buildSnow, fire: buildFire };   // id -> function (root, still) that fills the scene
   var showing = null, exitCb = null, timers = [];
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
   var DRIFT_PX = 12;
@@ -63,12 +63,12 @@
     layer.appendChild(svg);
   }
 
-  function buildSnow(root) {
+  function buildSnow(root, still) {
     var s = div('scene-snow', root);
     snowLayer(s, 'snow-far', 11, 140, 1.5, 2.5, 0.5);
     snowLayer(s, 'snow-mid', 22, 90, 2.5, 4, 0.7);
     snowLayer(s, 'snow-near', 33, 45, 4, 6.5, 0.9);
-    addClock(s);
+    if (!still) addClock(s);
   }
 
   /* ---------- Fireplace ---------- */
@@ -88,7 +88,7 @@
     return { div: d, svg: svg };
   }
 
-  function buildFire(root) {
+  function buildFire(root, still) {
     var f = div('scene-fire', root);
 
     // Static room: wall, mantel, stone surround, firebox, hearth slab (one svg, never animated).
@@ -147,7 +147,7 @@
       em.style.webkitAnimationDelay = em.style.animationDelay = (-er() * 6).toFixed(2) + 's';
       em.className = 'ember ember-' + (i % 3);
     }
-    addClock(f);
+    if (!still) addClock(f);
   }
 
   /* ---------- Engine ---------- */
@@ -223,7 +223,24 @@
     startDrift(root);
   }
 
+  // A still of a scene at full size, for the picker to shrink (CSS stops its animations).
+  // Snowfall falls over the home screen's mountains, so it gets a copy of them in their
+  // current colors.
+  function still(id) {
+    var box = div('scene-mini');
+    if (id === 'snow') {
+      var sc = document.getElementById('scenery').cloneNode(true);
+      sc.removeAttribute('id');
+      sc.removeAttribute('style');
+      sc.setAttribute('class', 'mini-scenery');
+      box.appendChild(sc);
+    }
+    if (builders[id]) builders[id](box, true);
+    return box;
+  }
+
   window.YingScenes = {
+    still: still,
     LIST: LIST,
     start: start,
     stop: stop,

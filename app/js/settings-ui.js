@@ -4,10 +4,9 @@
   'use strict';
 
   var S = window.YingSettings, N = window.YingNav, L = window.YingLauncher, h = N.h;
-  var VERSION = '1.1.0';   // shown in the browser preview; on a TV the installed package's version is used
-
+  // The installed package's version on a TV; the browser preview has none to show.
   function version() {
-    try { return tizen.application.getCurrentApplication().appInfo.version || VERSION; } catch (e) { return VERSION; }
+    try { return tizen.application.getCurrentApplication().appInfo.version || ''; } catch (e) { return ''; }
   }
 
   var US_STATES = {
@@ -64,17 +63,48 @@
 
   var settingsScope = null, scroller = null, resetArmed = 0;
 
-  function move(list, i, dir) {
-    var j = i + dir;
-    if (j < 0 || j >= list.length) return;
-    var t = list[i]; list[i] = list[j]; list[j] = t;
+  /* Reordering: "Move" picks a row up; Up/Down carry it through the list (saved as it goes);
+     OK or Back puts it down. moving = { list: 'cities' | 'tiles', id } while one is held. */
+  var moving = null;
+
+  function cityId(c) { return 'city' + c.lat + ',' + c.lon; }
+
+  function indexOfMoving(s) {
+    var list = s[moving.list];
+    for (var i = 0; i < list.length; i++) {
+      if ((moving.list === 'cities' ? cityId(list[i]) : S.tileKey(list[i])) === moving.id) return i;
+    }
+    return -1;
   }
 
-  // After moving something to the end of a list, keep focus on a button that still works.
-  function afterMove(prefix, i, dir, len) {
-    var j = i + dir, side = dir < 0 ? 'left' : 'right';
-    if ((dir < 0 && j === 0) || (dir > 0 && j === len - 1)) side = dir < 0 ? 'right' : 'left';
-    N.refresh(settingsScope, prefix + ':' + side);
+  function stepMoving(dir) {
+    var i = indexOfMoving(S.get()), j = i + dir;
+    if (i < 0 || j < 0 || j >= S.get()[moving.list].length) return;
+    S.change(function (x) { var l = x[moving.list], t = l[i]; l[i] = l[j]; l[j] = t; });
+  }
+
+  function endMoving() {
+    var id = moving.id;
+    moving = null;
+    buildSettings();
+    N.refresh(settingsScope, id + ':move');
+  }
+
+  function moveBtn(list, id, n) {
+    if (n < 2) return null;
+    var held = moving && moving.id === id;
+    return btn(held ? 'Done' : 'Move', id + ':move', function () {
+      if (held) { endMoving(); return; }
+      moving = { list: list, id: id };
+      buildSettings();
+      N.refresh(settingsScope, id + ':move');
+    }, { sel: held });
+  }
+
+  // The row's name, plus a hint while it is being moved.
+  function itemLabel(lead, name, id) {
+    var held = moving && moving.id === id;
+    return h('div', { class: 'slabel' }, [lead, name, held ? h('span', { class: 'move-hint', text: '▲ ▼ to move' }) : null]);
   }
 
   function buildSettings() {
@@ -93,46 +123,36 @@
     scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Ambient mode: after this long without a button press, the screen shows just the clock and the mountains, or the scene you pick. Any button brings everything back.' }));
 
     var cityRows = s.cities.map(function (c, i) {
-      var id = 'city' + c.lat + ',' + c.lon, n = s.cities.length;
-      return row(h('div', { class: 'slabel' }, [h('span', { class: 'num', text: String(i + 1) }), c.name]), [
+      var id = cityId(c), held = moving && moving.id === id;
+      return row(itemLabel(h('span', { class: 'num', text: String(i + 1) }), c.name, id), held ? [moveBtn('cities', id, s.cities.length)] : [
+        moveBtn('cities', id, s.cities.length),
         btn('Change', id + ':change', function () { openCitySearch(i); }),
-        btn('Move left', id + ':left', function () {
-          S.change(function (x) { move(x.cities, i, -1); }); afterMove(id, i, -1, n);
-        }, { disabled: i === 0 }),
-        btn('Move right', id + ':right', function () {
-          S.change(function (x) { move(x.cities, i, 1); }); afterMove(id, i, 1, n);
-        }, { disabled: i === n - 1 }),
         btn('Remove', id + ':remove', function () { S.change(function (x) { x.cities.splice(i, 1); }); })
-      ]);
+      ], held ? 'moving' : '');
     });
     if (s.cities.length < S.MAX_CITIES) {
       cityRows.push(row('', [btn('+ Add a city', 'add-city', function () { openCitySearch(-1); })], 'add'));
     }
-    scroller.appendChild(section('Weather cities', 'Up to ' + S.MAX_CITIES + ', shown left to right. The first city also sets sunrise and sunset for the sky.', cityRows));
+    scroller.appendChild(section('Weather cities', 'Up to ' + S.MAX_CITIES + '. The top city shows first, on the left, and sets sunrise and sunset for the sky.', cityRows));
 
     var tileRows = s.tiles.map(function (t, i) {
-      var info = L.tileInfo(t), key = S.tileKey(t), n = s.tiles.length;
+      var info = L.tileInfo(t), key = S.tileKey(t), held = moving && moving.id === key;
       var name = info ? info.name : t.key;
-      return row(h('div', { class: 'slabel' }, [info ? L.iconEl(info) : null, name]), [
-        btn('Move left', key + ':left', function () {
-          S.change(function (x) { move(x.tiles, i, -1); }); afterMove(key, i, -1, n);
-        }, { disabled: i === 0 }),
-        btn('Move right', key + ':right', function () {
-          S.change(function (x) { move(x.tiles, i, 1); }); afterMove(key, i, 1, n);
-        }, { disabled: i === n - 1 }),
+      return row(itemLabel(info ? L.iconEl(info) : null, name, key), held ? [moveBtn('tiles', key, s.tiles.length)] : [
+        moveBtn('tiles', key, s.tiles.length),
         btn('Remove', key + ':remove', function () {
           S.change(function (x) { x.tiles.splice(i, 1); });
           N.toast('Removed ' + name + ' from the home screen');
         })
-      ], 'app');
+      ], 'app' + (held ? ' moving' : ''));
     });
     if (s.tiles.length < S.MAX_TILES) {
       tileRows.push(row('', [btn('+ Add an app', 'add-app', openAppPicker)], 'add'));
     }
-    scroller.appendChild(section('App tiles', 'Shown left to right on the home screen. "Add an app" lists everything installed on this TV.', tileRows));
+    scroller.appendChild(section('App tiles', 'The top app shows first, on the left of the home screen. "Add an app" lists everything installed on this TV.', tileRows));
 
     scroller.appendChild(section('About', null, [
-      row('YingTV ' + version() + ' · weather by Open-Meteo.com', [
+      row((version() ? 'YingTV ' + version() : 'YingTV browser preview') + ', weather by Open-Meteo.com', [
         btn(resetArmed ? 'Press OK again to reset' : 'Reset all settings', 'reset', function () {
           if (resetArmed && Date.now() - resetArmed < 5000) {
             resetArmed = 0;
@@ -150,13 +170,21 @@
 
   function openSettings() {
     resetArmed = 0;
+    moving = null;
     scroller = h('div', { class: 'scroller' });
     var ov = overlay('Settings', 'Changes save automatically  ·  Back to close', [scroller]);
     ov.firstChild.className += ' settings';
     buildSettings();
     settingsScope = N.openOverlay(ov, {
       scroller: scroller,
-      onClose: function () { settingsScope = null; scroller = null; }
+      // While a row is held, the arrows move it and OK or Back puts it down.
+      onKey: function (code) {
+        if (!moving) return false;
+        if (code === N.KEY.UP || code === N.KEY.DOWN) { stepMoving(code === N.KEY.UP ? -1 : 1); return true; }
+        if (code === N.KEY.ENTER || N.isBack(code)) { endMoving(); return true; }
+        return code === N.KEY.LEFT || code === N.KEY.RIGHT;
+      },
+      onClose: function () { settingsScope = null; scroller = null; moving = null; }
     });
   }
 
@@ -350,24 +378,10 @@
 
   /* ---------- Scene picker ---------- */
 
-  // Static preview drawings (flat colors, no animation).
-  var SCENE_PREVIEW = {
-    snow: '<svg viewBox="0 0 200 110"><rect width="200" height="110" fill="#14233a"/>' +
-      '<circle cx="30" cy="22" r="3" fill="#eef2f7"/><circle cx="70" cy="60" r="4" fill="#eef2f7"/>' +
-      '<circle cx="110" cy="30" r="2.5" fill="#eef2f7"/><circle cx="150" cy="72" r="3.5" fill="#eef2f7"/>' +
-      '<circle cx="175" cy="26" r="3" fill="#eef2f7"/><circle cx="50" cy="90" r="2.5" fill="#eef2f7"/>' +
-      '<circle cx="125" cy="94" r="3" fill="#eef2f7"/></svg>',
-    fire: '<svg viewBox="0 0 200 110"><rect width="200" height="110" fill="#1c1410"/>' +
-      '<rect x="55" y="25" width="90" height="70" fill="#0b0705"/>' +
-      '<path d="M100 38 C112 55 122 62 118 80 L82 80 C78 62 90 55 100 38 Z" fill="#e8742a"/>' +
-      '<path d="M100 56 C107 66 112 70 109 80 L91 80 C88 70 94 66 100 56 Z" fill="#f6c453"/></svg>'
-  };
-
   function openScenePicker() {
     var scenes = window.YingScenes.LIST;
     var cards = scenes.map(function (sc) {
-      var prev = h('div', { class: 'scene-prev' });
-      prev.innerHTML = SCENE_PREVIEW[sc.id] || '';
+      var prev = h('div', { class: 'scene-prev' }, window.YingScenes.still(sc.id));
       return h('button', {
         class: 'scene-card nav-item', 'data-nav-id': 'scene:' + sc.id,
         onselect: function () { N.pop(); window.YingScenes.start(sc.id); }
@@ -377,6 +391,7 @@
       h('p', { class: 'note', text: 'Fills the screen until you press any button.' }),
       h('div', { class: 'scene-row nav-row' }, cards)
     ]);
+    ov.firstChild.className += ' scenes';
     N.openOverlay(ov, {});
   }
 

@@ -157,6 +157,14 @@
       initial: firstTile(),
       onBack: function () { N.focus(firstTile()); },
       onEdge: onEdge,
+      // Down from the bottom row of tiles always lands on Settings, the first button below,
+      // rather than whichever button happens to sit closest under the tile.
+      onKey: function (code) {
+        var cur = homeScope && homeScope.cur;
+        if (code !== N.KEY.DOWN || !cur || !cur.classList.contains('tile') || cur.parentNode !== appsRow.lastChild) return false;
+        N.focus(document.getElementById('settings-btn'));
+        return true;
+      },
       onFocus: function (el) {
         root.classList.toggle('wx-focus', el.classList.contains('wx'));
       }

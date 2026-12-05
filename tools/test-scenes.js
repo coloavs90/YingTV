@@ -1,4 +1,4 @@
-// Scene tests: node tools/test-scenes.js. Add a check by pushing onto `checks`.
+// App tests (scenes, home screen, Settings): node tools/test-scenes.js. Add a check by pushing onto `checks`.
 const { chromium } = require('playwright');
 const path = require('path');
 const URL = 'file://' + path.resolve(__dirname, '../app/index.html');
@@ -306,6 +306,48 @@ check('preview badge hidden under a scene', async (page) => {
   if (await vis() === 'none') throw new Error('badge not shown in preview');
   await page.evaluate(() => YingScenes.start('snow'));
   if (await vis() !== 'none') throw new Error('badge visible over scene');
+});
+
+/* ---------- Home screen and Settings (design audit fixes) ---------- */
+
+const focusedId = (page) => page.evaluate(() => YingNav.top().cur.getAttribute('data-nav-id'));
+
+check('down from any tile goes to Settings', async (page) => {
+  for (const presses of [0, 2]) {
+    await page.reload(); await page.waitForSelector('.tile.app');
+    for (let i = 0; i < presses; i++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    const f = await focusedId(page);
+    if (f !== 'settings') throw new Error('from tile ' + presses + ': ' + f);
+  }
+});
+
+check('move reorders with up/down, OK puts it down', async (page) => {
+  const names = () => page.evaluate(() => YingSettings.get().cities.map((c) => c.name));
+  const before = await names();
+  await page.evaluate(() => YingSettingsUI.open());
+  await page.evaluate(() => {
+    const c = YingSettings.get().cities[0];
+    YingNav.focus(document.querySelector('[data-nav-id="city' + c.lat + ',' + c.lon + ':move"]'));
+  });
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  const moved = await names();
+  if (moved[1] !== before[0] || moved[0] !== before[1]) throw new Error('not moved: ' + moved.join(', '));
+  await page.keyboard.press('Enter');
+  if (!/:move$/.test(await focusedId(page))) throw new Error('focus left the Move button');
+  await page.keyboard.press('ArrowDown');
+  if ((await names()).join() !== moved.join()) throw new Error('kept moving after OK');
+});
+
+check('no weather: cards say so, with no icon', async (page) => {
+  await page.waitForFunction(() => /No connection/.test(document.getElementById('weather-cards').textContent));
+  const r = await page.evaluate(() => ({
+    icons: document.querySelectorAll('#weather-cards .ico').length,
+    status: document.getElementById('weather-status').textContent
+  }));
+  if (r.icons) throw new Error(r.icons + ' weather icons without data');
+  if (r.status) throw new Error('status line also shown: ' + r.status);
 });
 
 (async () => {

@@ -28,7 +28,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🌅 **Sky that follows the day** | Night, dawn, daytime blue and a dusk glow, timed from real sunrise and sunset for your first city. Or keep the starry night sky all the time. |
 | 🕒 **Clock & date** | Large and easy to read across the room. 12‑ or 24‑hour. |
 | ⛅ **Weather for up to 3 places** | Current temperature, conditions and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key), in °F or °C. Refreshes every 30 minutes and keeps showing the last good data when offline. |
-| 📅 **5-day forecast** | Highlight a city and press **OK**: five days of highs, lows, conditions and chance of rain, plus sunrise and sunset. **◀ ▶** switches cities. |
+| 📅 **5-day forecast** | Highlight a city and press **OK**: five days of highs, lows, conditions and chance of rain or snow, plus sunrise and sunset. **◀ ▶** switches cities. |
 | ▶️ **Any app as a tile** | YouTube, YouTube TV and Jellyfin to start. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Moonlight, Spotify or anything else. No app IDs needed. About 20 well-known apps get a drawn icon; others use the TV's own icon or a colored letter. |
 | ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
 | 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
