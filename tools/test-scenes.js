@@ -1483,6 +1483,24 @@ check('albums: albums are scenes in the picker and in ambient mode, which scroll
   if (!/^album:/.test(cur || '')) throw new Error('ambient shows ' + cur);
 });
 
+check('scene picker: one focus ring, and a long album name stays inside its card', async (page) => {
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  await page.waitForSelector('.scene-card.focused');
+  const r = await page.evaluate(() => {
+    const cards = document.querySelectorAll('.scene-card'), f = document.querySelector('.scene-card.focused');
+    const other = [].filter.call(cards, (c) => c !== f)[0];
+    const name = other.querySelector('.pname');
+    name.textContent = 'MyYinglings · Mar 5, 1989 – Dec 3, 2026 📷';
+    const c = other.getBoundingClientRect(), n = name.getBoundingClientRect();
+    return { fb: getComputedStyle(f).borderTopColor, ob: getComputedStyle(other).borderTopColor,
+      inside: n.left >= c.left && n.right <= c.right && n.bottom <= c.bottom, n: [n.left, n.right, n.bottom], c: [c.left, c.right, c.bottom] };
+  });
+  if (r.fb !== r.ob) throw new Error('focused card adds an inner white border: ' + r.fb);
+  if (!r.inside) throw new Error('name outside the card: ' + JSON.stringify(r));
+});
+
 check('weather: each card shows its city\'s local time, which moves on with the clock', async (page) => {
   await page.unroute(/open-meteo\.com/);
   const one = (off) => ({ utc_offset_seconds: off, current: { temperature_2m: 5, weather_code: 0, is_day: 1 },

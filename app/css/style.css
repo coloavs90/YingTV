@@ -908,11 +908,10 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
   transition: transform 150ms ease, background-color 150ms ease;
 }
 .scene-card:last-child { margin-right: 0; }
-.scene-card.focused {
+.scene-card.focused {   /* one white ring outside the card */
   -webkit-transform: scale(1.04); transform: scale(1.04);
   background-color: #22324a;
-  border-color: #d8ecff;
-  box-shadow: 0 0 0 4px #0b111b, 0 0 0 8px #d8ecff, 0 0 30px 8px rgba(140, 200, 255, 0.45);
+  box-shadow: 0 0 0 4px #d8ecff, 0 0 30px 8px rgba(140, 200, 255, 0.45);
   z-index: 2;
 }
 .scene-prev { position: relative; width: 376px; height: 212px; border-radius: 14px; overflow: hidden; background: #0a0f17; }
@@ -927,7 +926,10 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 .scene-mini .fire-glow { opacity: 0.16; }
 .scene-mini .stars { opacity: 0.6; }
 .mini-clock { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 260px; font-weight: 200; color: #ffffff; }
-.scene-card .pname { margin-top: 16px; font-size: 28px; }
+.scene-card .pname {   /* one line; a long album name is cut short */
+  display: block; max-width: 376px; margin-top: 16px; font-size: 28px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .scene-card.sel .pname { color: #f4c27a; }
 
 /* ---------- Settings: calendars ---------- */
