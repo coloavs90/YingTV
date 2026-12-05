@@ -15,23 +15,28 @@ The YingTV installer does the technical work for you: it finds the TV, makes the
 
 ## Part 1 – Start the installer
 
-Make sure the TV is **on**. Then get YingTV onto your computer: on the [YingTV GitHub page](https://github.com/coloavs90/YingTV), click **Code → Download ZIP**, and open the downloaded zip so you have a **YingTV** folder.
+Make sure the TV is **on**. Then start the installer on your computer with one line. It downloads the latest YingTV release and checks it, so there's nothing to download first. (Prefer to double-click a file? See [Without a terminal](#without-a-terminal) below.)
 
 **On a Mac**
-1. In the **YingTV** folder, double-click **Install on TV.command**.
-   - **The first time, the Mac will probably block it** with a security warning (for example, "Apple could not verify…" or "can't be opened"). Click **Done** (or **OK**), then:
-     1. Open **System Settings** (from the Apple menu) and click **Privacy & Security**.
-     2. Scroll down to the **Security** section. Next to the message about **Install on TV.command**, click **Open Anyway**.
-     3. Enter your Mac password if asked, and click **Open Anyway** again in the window that appears.
-
-     You only need to do this once. (On older macOS versions you can instead right-click the file, choose **Open**, then click **Open**.)
+1. Open **Terminal**: press **⌘ Space**, type **Terminal**, and press Return.
+2. Paste this line and press Return:
+   ```bash
+   bash -c "$(curl -fsSL https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.sh)"
+   ```
 
 **On Windows**
-1. In the **YingTV** folder, double-click **Install on TV (Windows).bat**.
-   - If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+1. Open **PowerShell**: click **Start**, type **PowerShell**, and press Enter.
+2. Paste this line and press Enter:
+   ```powershell
+   & ([scriptblock]::Create((irm https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.ps1)))
+   ```
 
 **On Linux**
-1. Open a terminal in the **YingTV** folder and run `bash installer/install-yingtv.sh --source`.
+1. In a terminal, paste this line and press Enter:
+   ```bash
+   bash -c "$(curl -fsSL https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.sh)"
+   ```
+   If it says `curl` is needed, first run `sudo apt install curl`.
 
 **On a Chromebook** (new, and still being tested; please [tell us how it goes](https://github.com/coloavs90/YingTV/issues/new?template=bug-report.yml))
 1. Turn on Linux: open **Settings → About ChromeOS → Developers → Linux development environment → Turn on**, and follow the steps. This takes a few minutes the first time and opens a **Terminal** window.
@@ -44,16 +49,24 @@ Make sure the TV is **on**. Then get YingTV onto your computer: on the [YingTV G
 4. In Developer Mode (Part 2), use the **Chromebook's** address as Host PC IP: on the Chromebook, open **Settings → Network**, click your Wi‑Fi network, and use the **IP address** shown there. Don't use the `100.115.92.x` address that Linux shows; that one only exists inside the Chromebook.
 5. If the Samsung sign-in page says it can't connect, open **Settings → About ChromeOS → Developers → Linux development environment → Port forwarding**, add port **4794** (TCP), and run the installer again.
 
-> [!TIP]
-> **No zip needed:** once a YingTV release is published, you can also run the installer straight from the internet. It installs the latest release.
-> - **Mac or Linux** (in Terminal):
->   ```bash
->   bash -c "$(curl -fsSL https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.sh)"
->   ```
-> - **Windows** (in PowerShell):
->   ```powershell
->   & ([scriptblock]::Create((irm https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.ps1)))
->   ```
+#### Without a terminal
+
+If you'd rather not paste a command, download YingTV and double-click its installer instead. This installs the copy you downloaded, so to update later, download it again.
+
+On the [YingTV GitHub page](https://github.com/coloavs90/YingTV), click **Code → Download ZIP**, and open the downloaded zip so you have a **YingTV** folder. Then:
+
+- **Mac:** in the **YingTV** folder, double-click **Install on TV.command**.
+   - **The first time, the Mac will probably block it** with a security warning (for example, "Apple could not verify…" or "can't be opened"). Click **Done** (or **OK**), then:
+     1. Open **System Settings** (from the Apple menu) and click **Privacy & Security**.
+     2. Scroll down to the **Security** section. Next to the message about **Install on TV.command**, click **Open Anyway**.
+     3. Enter your Mac password if asked, and click **Open Anyway** again in the window that appears.
+
+     You only need to do this once. (On older macOS versions you can instead right-click the file, choose **Open**, then click **Open**.)
+
+- **Windows:** in the **YingTV** folder, double-click **Install on TV (Windows).bat**.
+   - If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+
+- **Linux:** open a terminal in the **YingTV** folder and run `bash installer/install-yingtv.sh --source`.
 
 The installer downloads its tools and looks for TVs on your network. The first time, it will say your TV isn't ready yet and show **your computer's address** (it looks like `192.168.1.20`). Leave the installer window open and go to Part 2.
 
@@ -115,7 +128,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 
 ## Updating, and more than one TV
 
-- **Updating:** run the installer again. Your settings are kept.
+- **Updating:** run the same command again (or, if you used [Without a terminal](#without-a-terminal), download the zip again and double-click the installer). Your settings are kept.
 - **Another TV:** run the installer and turn on Developer Mode on that TV too (Parts 1–2), then pick that TV. It may ask you to sign in to Samsung again so the certificate covers the new TV.
 - **Jellyfin:** run the installer again and answer **y** when it asks about Jellyfin. If Jellyfin is already on the TV from somewhere else (another installer or Tizen Studio), it says it has to remove that copy first, which signs you out of your Jellyfin server on that TV.
 - **Switching from Tizen Studio:** if you installed YingTV with Tizen Studio before, the installer says it has to remove that copy first, because it was signed with a different certificate. Removing it resets YingTV's settings, so you'll set them again once.
@@ -139,7 +152,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 | Problem | What to do |
 |---|---|
 | Typing 1 2 3 4 5 on the Apps screen does nothing | You have to type all five within about 1–2 seconds. On a remote without number buttons, press **123** first, then click the numbers on the on-screen pad as fast as you can. If that's too hard, use the number pad in the **SmartThings** app on your phone or a Bluetooth keyboard. |
-| The Mac won't open **Install on TV.command** ("Apple could not verify…" or "can't be opened") | Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about the file. Then open it again (Part 1). |
+| The Mac won't open **Install on TV.command** ("Apple could not verify…" or "can't be opened") | Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about the file. Then open it again (see [Without a terminal](#without-a-terminal)). |
 | "The TV already has this app signed with a different certificate" | YingTV is already on the TV from an older install (for example, Tizen Studio). Answer **y** when the installer offers to remove the old copy, or delete it yourself: on the TV, **Apps** → **Settings** gear (top right) → highlight **YingTV** → **Delete**, then run the installer again. This resets YingTV's settings once. |
 | The installer finds no TV, or says it "isn't ready" | Make sure the TV is on and on the same network, and that Developer Mode is on with the address the installer shows as Host PC IP (Part 2). Hard-reboot the TV after changing it: hold the power button for a few seconds until it restarts, since a quick press only puts it to sleep. If you know the TV's IP address, you can type it instead. |
 | "No Samsung TV answers at …" | The TV is off, asleep, or its IP address changed. Turn it on and run the installer again. |
@@ -187,7 +200,7 @@ If you prefer Samsung's own developer tools (or are developing YingTV), you can 
 For several TVs, add every TV in Device Manager **before** making the certificate; all connected TVs are included. If you already made one, delete the `YingTV` profile in Certificate Manager and make it again.
 
 **Install**
-1. In the **YingTV** folder, double-click **Install with Tizen Studio.command**. If the Mac blocks it, allow it in **System Settings → Privacy & Security → Open Anyway**, as in Part 1.
+1. In the **YingTV** folder (from **Code → Download ZIP**, as in [Without a terminal](#without-a-terminal)), double-click **Install with Tizen Studio.command**. If the Mac blocks it, allow it in **System Settings → Privacy & Security → Open Anyway**, as described there.
 2. Type the **TV's** IP address and press Return.
 3. When it asks for the certificate profile name, just press Return (it uses `YingTV`).
 4. When you see **"Done!"**, YingTV is on your TV. To update later, run it again.
