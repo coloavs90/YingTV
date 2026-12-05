@@ -94,28 +94,83 @@
 
   var UNREADABLE = 'Couldn’t read this album. Check that it’s shared by link and the TV is online.';
 
-  // cb(error sentence or null, { at, name, photos }).
-  function read(album, cb) {
-    var id = idOf(album), xhr = new XMLHttpRequest(), done = false;
-    reading[id] = true;
-    function finish(err, data) {
-      if (done) return;
-      done = true;
-      delete reading[id];
-      if (err) errors[id] = err; else delete errors[id];
-      if (data) store(album, data);
-      notify();
-      if (cb) cb(err, data);
+  /* Getting the album's page. Google refuses requests a web page makes to it from another
+     site (the browser marks them "Sec-Fetch-Site: cross-site", from Chromium 76 on, and a
+     page can't remove that), which is every request an app makes. So on the TV the page is
+     fetched by Tizen's download service, which isn't a browser, into the app's own temp
+     folder, read, and deleted. The browser preview (and a TV without that service) falls
+     back to an ordinary request, which works only where the browser doesn't add the mark. */
+
+  function canDownload() {
+    var t = window.tizen;
+    return !!(t && t.download && t.DownloadRequest && t.filesystem);
+  }
+
+  // cb(error sentence or null, text). Tries each path with the newer file API (Tizen 5.0+),
+  // then the older one.
+  function readFile(paths, virtualPath, cb) {
+    var fs = window.tizen.filesystem;
+    if (fs.openFile) {
+      for (var i = 0; i < paths.length; i++) {
+        try {
+          var fh = fs.openFile(paths[i], 'r'), text = fh.readString();
+          fh.close();
+          cb(null, text);
+          return;
+        } catch (e) { /* try the next way */ }
+      }
     }
     try {
-      xhr.open('GET', album.url, true);
+      fs.resolve(virtualPath, function (f) {
+        f.readAsText(function (text) { cb(null, text); }, function () { cb(UNREADABLE); }, 'UTF-8');
+      }, function () { cb(UNREADABLE); }, 'r');
+    } catch (e) { cb(UNREADABLE); }
+  }
+
+  function removeFile(path, name) {
+    var fs = window.tizen.filesystem;
+    try { if (fs.deleteFile) { fs.deleteFile(path); return; } } catch (e) { /* try the older way */ }
+    try {
+      fs.resolve('wgt-private-tmp', function (dir) {
+        try { dir.deleteFile(dir.fullPath + '/' + name, function () {}, function () {}); } catch (e) { /* leave it */ }
+      }, function () {}, 'rw');
+    } catch (e) { /* leave it: the system clears tmp */ }
+  }
+
+  function download(url, cb) {
+    var name = 'yingtv-album-' + Date.now() + '.html', vpath = 'wgt-private-tmp/' + name, done = false, id = null, timer;
+    function finish(err, text) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      cb(err, text);
+    }
+    timer = setTimeout(function () {
+      try { if (id !== null) window.tizen.download.cancel(id); } catch (e) { /* ignore */ }
+      finish('Google Photos took too long to answer. Try again in a minute.');
+    }, TIMEOUT_MS);
+    id = window.tizen.download.start(new window.tizen.DownloadRequest(url, 'wgt-private-tmp', name), {
+      oncompleted: function (dlId, path) {
+        readFile([vpath, path], vpath, function (err, text) {
+          removeFile(vpath, name);
+          finish(err, text);
+        });
+      },
+      onfailed: function () { finish(UNREADABLE); },
+      oncanceled: function () { finish(UNREADABLE); }
+    });
+  }
+
+  function request(url, cb) {
+    var xhr = new XMLHttpRequest(), done = false;
+    function finish(err, text) { if (!done) { done = true; cb(err, text); } }
+    try {
+      xhr.open('GET', url, true);
       xhr.timeout = TIMEOUT_MS;
       xhr.onload = function () {
-        if (xhr.status === 404) { finish('Google Photos didn’t find this album. Copy the link again.'); return; }
-        if (xhr.status !== 200) { finish(UNREADABLE); return; }
-        var p = parse(xhr.responseText || '');
-        if (!p.photos.length) { finish('No photos found. In Google Photos, check the album is shared by link.'); return; }
-        finish(null, { at: Date.now(), name: p.name, photos: p.photos });
+        if (xhr.status === 404) finish('Google Photos didn’t find this album. Copy the link again.');
+        else if (xhr.status !== 200) finish(onTv() ? UNREADABLE : 'The browser preview can’t read Google Photos. Albums play on the TV.');
+        else finish(null, xhr.responseText || '');
       };
       xhr.onerror = function () {
         finish(onTv() ? UNREADABLE : 'The browser preview can’t read Google Photos. Albums play on the TV.');
@@ -125,6 +180,32 @@
     } catch (e) {
       finish(UNREADABLE);
     }
+  }
+
+  function getPage(url, cb) {
+    if (canDownload()) {
+      try { download(url, cb); return; } catch (e) { /* no download privilege: try a request */ }
+    }
+    request(url, cb);
+  }
+
+  // cb(error sentence or null, { at, name, photos }).
+  function read(album, cb) {
+    var id = idOf(album);
+    reading[id] = true;
+    getPage(album.url, function (err, html) {
+      var data = null;
+      if (!err) {
+        var p = parse(html || '');
+        if (p.photos.length) data = { at: Date.now(), name: p.name, photos: p.photos };
+        else err = 'No photos found. In Google Photos, check the album is shared by link.';
+      }
+      delete reading[id];
+      if (err) errors[id] = err; else delete errors[id];
+      if (data) store(album, data);
+      notify();
+      if (cb) cb(err, data);
+    });
   }
 
   // Re-read the list if it's old (or missing), unless that's already happening.
