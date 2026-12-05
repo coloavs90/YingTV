@@ -6,7 +6,7 @@
   var S = window.YingSettings, C = window.YingCalendar, N = window.YingNav, h = N.h;
   var DAY = 24 * 60 * 60 * 1000;
   var WEEK_DAYS = 7, SCROLL_STEP = 300;
-  var PANEL_DAYS = 14, PANEL_MAX = 8;   // at most; fewer when they don't fit (fit() below)
+  var PANEL_DAYS = 14, PANEL_MAX = 10;   // at most; fewer when they don't fit (fit() below)
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

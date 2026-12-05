@@ -251,10 +251,15 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
   -webkit-flex-direction: column; flex-direction: column;
   -webkit-justify-content: flex-end; justify-content: flex-end;
 }
-.with-cal .settings-row { margin-top: 26px; }
+/* The buttons sit under the tiles, on the right, so the panel can run down beside them. */
+.with-cal .settings-row {
+  margin: 26px 0 0 520px;
+  display: -webkit-flex; display: flex;
+  -webkit-justify-content: flex-end; justify-content: flex-end;
+}
 
 .agenda-card {
-  display: block; width: 480px; height: 580px; padding: 18px 20px 18px 12px;
+  display: block; width: 480px; height: 670px;   /* 580 + the 26 gap + the 64 buttons beside it */ padding: 18px 20px 18px 12px;
   text-align: left; overflow: hidden;
 }
 /* A button centers its contents up and down; the days start at the top instead. */

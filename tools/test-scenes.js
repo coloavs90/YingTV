@@ -690,7 +690,7 @@ check('home: with a calendar, the panel is on the left and every tile fits on th
   for (const n of [1, 3, 5, 8, 12]) {
     await homeWith(page, [FAMILY], n);
     const p = (await boxes(page, '#agenda .agenda-card'))[0];
-    if (!p || p.l !== 120 || p.r !== 600 || p.t < 320 || p.t > 345 || p.b < 900 || p.b > 915) throw new Error('panel at ' + JSON.stringify(p));
+    if (!p || p.l !== 120 || p.r !== 600 || p.t < 320 || p.t > 345 || p.b < 990 || p.b > 1005) throw new Error('panel at ' + JSON.stringify(p));
     const t = await unfocusedBoxes(page);
     if (t.length !== n) throw new Error(n + ' tiles shown: ' + t.length);
     t.forEach((b, i) => {
@@ -701,7 +701,9 @@ check('home: with a calendar, the panel is on the left and every tile fits on th
     const wantRows = n <= 3 ? 1 : n <= 8 ? 2 : 3;
     if (rows !== wantRows) throw new Error(n + ' tiles in ' + rows + ' rows');
     const s = (await boxes(page, '#settings-btn'))[0];
-    if (s.t < 920 || s.b > 1005) throw new Error('settings at ' + JSON.stringify(s));   // focused, so 6% larger
+    const c = (await boxes(page, '#scenes-btn'))[0];
+    // Beside the panel, on the right under the tiles (Settings is focused, so 6% larger).
+    if (s.t < 920 || s.b > 1005 || s.l < p.r + 20 || Math.abs(c.r - 1800) > 2) throw new Error('buttons at ' + JSON.stringify([s, c]));
   }
 });
 
@@ -735,7 +737,7 @@ check('home: the panel fills its space without running past it; today is circled
   await homeWith(page, [FAMILY], 3, { ics: ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n') });
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
   const n = await page.evaluate(() => document.querySelectorAll('#agenda .ev').length);
-  if (n < 5 || n > 6) throw new Error(n + ' shown');
+  if (n < 7 || n > 8) throw new Error(n + ' shown');   // 9 events; the rest don't fit
   const first = await page.evaluate(() => { const g = document.querySelector('#agenda .daygrp'); return g.classList.contains('today') + ' ' + g.querySelector('.wd').textContent + ' ' + g.querySelector('.dn').textContent; });
   if (first !== 'true Sat 5') throw new Error(first);
   const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#agenda *'), (e) => e.children.length === 0 && e.textContent && parseFloat(getComputedStyle(e).fontSize) < 24).length);
@@ -749,7 +751,7 @@ check('home: empty panel says so', async (page) => {
   await page.waitForFunction(() => /Nothing in the next 2 weeks/.test(document.getElementById('agenda').textContent));
 });
 
-check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings', async (page) => {
+check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings, Left from Settings comes back', async (page) => {
   await homeWith(page, [FAMILY], 5);
   await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[3]));   // first tile of the 2nd row
   await page.keyboard.press('ArrowLeft');
@@ -762,6 +764,8 @@ check('home: Left from the first tile reaches the panel, Right returns, Down rea
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('ArrowDown');
   if (await focusedId(page) !== 'settings') throw new Error('down: ' + await focusedId(page));
+  await page.keyboard.press('ArrowLeft');
+  if (await focusedId(page) !== 'agenda') throw new Error('left from settings: ' + await focusedId(page));
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('ArrowUp');
   if (await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from panel: ' + await focusedId(page));
