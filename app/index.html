@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, initial-scale=1">
-  <!-- No third-party scripts, fonts or analytics (team logos are ESPN images). Network calls: Open-Meteo (weather, city search), Google Calendar (calendars you add), ESPN (team schedules and logos). -->
+  <!-- No third-party scripts, fonts or analytics (team logos are ESPN images). Network calls: Open-Meteo (weather, city search), Google Calendar (calendars you add), ESPN (team schedules and logos), Google Photos (albums you add). -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: https://a.espncdn.com; connect-src https://api.open-meteo.com http://api.open-meteo.com https://geocoding-api.open-meteo.com http://geocoding-api.open-meteo.com https://calendar.google.com https://site.api.espn.com; font-src 'self' file: data:">
+        content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: https://a.espncdn.com https://lh3.googleusercontent.com; connect-src https://api.open-meteo.com http://api.open-meteo.com https://geocoding-api.open-meteo.com http://geocoding-api.open-meteo.com https://calendar.google.com https://site.api.espn.com https://photos.app.goo.gl https://photos.google.com; font-src 'self' file: data:">
   <title>YingTV</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -52,6 +52,7 @@
   <script src="js/nav.js"></script>
   <script src="js/scenery.js"></script>
   <script src="js/scenes.js"></script>
+  <script src="js/photos.js"></script>
   <script src="js/weather.js"></script>
   <script src="js/seasons.js"></script>
   <script src="js/ical.js"></script>

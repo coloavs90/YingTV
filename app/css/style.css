@@ -932,4 +932,23 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 
 /* ---------- Settings: calendars ---------- */
 .cal-item .slabel .dot { display: inline-block; width: 18px; height: 18px; border-radius: 9px; margin-right: 16px; vertical-align: 2px; -webkit-flex: none; flex: none; }
-.cal-item .cal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-item .cal-name, .album-item .cal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Photo album slideshow (photos.js) ---------- */
+.scene-photos { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+.scene-photos .photo {
+  position: absolute; left: 0; top: 0;
+  width: 1920px; height: 1080px;
+  object-fit: contain;
+  opacity: 0;
+  -webkit-transition: opacity 2s ease; transition: opacity 2s ease;
+}
+.scene-photos .photo.on { opacity: 1; }
+.photo-msg {
+  position: absolute; left: 240px; right: 240px; top: 470px;
+  text-align: center; font-size: 40px; line-height: 1.4; color: #c3cddb;
+}
+.photo-ph { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #101a28; }
+.photo-ph svg { position: absolute; left: 660px; top: 252px; width: 600px; height: 480px; }
+.scene-mini .photo { -webkit-transition: none; transition: none; }
+.panel.scenes.tall { bottom: 56px; }

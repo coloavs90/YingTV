@@ -24,13 +24,18 @@
     //                                   read-only access for anyone who has it, so it stays here
     //   { kind: 'holiday', id, name }   one of Google's holiday calendars, e.g. 'en.usa'
     //   { kind: 'espn', sport, league, team, name, short }   a team's games, from ESPN
-    calendars: []
+    calendars: [],
+    // Google Photos albums shared by link, each a slideshow scene (photos.js):
+    //   { url, shuffle }   url is the album's share link; shuffle plays it in random order
+    albums: []
   };
 
   var MAX_CITIES = 3;
   var MAX_TILES = 12;
   var MAX_CALENDARS = 8;
   var MAX_PRIVATE_CALENDARS = 3;
+  var MAX_ALBUMS = 6;
+  var SCENES = ['snow', 'fire', 'rain', 'aquarium', 'aurora'];   // scenes.js LIST
   var IDLE_CHOICES = [0, 2, 5, 10, 15];
   var STORE_KEY = 'yingtv.settings.v1';
 
@@ -65,6 +70,23 @@
     return c.kind === 'holiday' ? 'holiday:' + c.id : c.kind === 'espn' ? 'espn:' + c.sport + '/' + c.league + '/' + c.team : 'ics:' + c.url;
   }
 
+  // A Google Photos share link -> a clean https URL, or ''. Takes the first link out of
+  // whatever was pasted ("Check out my album: https://photos.app.goo.gl/..."), since that's
+  // what the share sheet on a phone copies.
+  function albumUrl(u) {
+    var m = /(https?:\/\/)(photos\.app\.goo\.gl\/[A-Za-z0-9_-]+|photos\.google\.com\/(?:u\/\d+\/)?share\/[^\s"'<>]+)/i.exec(String(u || ''));
+    if (!m) return '';
+    u = 'https://' + m[2].replace(/^photos\.app/i, 'photos.app').replace(/^photos\.google/i, 'photos.google');
+    return u.length <= 2048 ? u : '';
+  }
+
+  // A short, stable scene id for an album: 'album:' and a hash of its link.
+  function albumId(url) {
+    var h = 5381;
+    for (var i = 0; i < url.length; i++) h = ((h * 33) ^ url.charCodeAt(i)) >>> 0;
+    return 'album:' + h.toString(36);
+  }
+
   function tileKey(t) { return t.key ? t.key : 'id:' + t.id; }
 
   // Accepts anything (old or hand-edited data) and returns a complete, valid settings object.
@@ -75,7 +97,6 @@
       units: pick(s.units, ['F', 'C'], d.units),
       clock: pick(s.clock, ['12', '24'], d.clock),
       idleMinutes: pick(s.idleMinutes, IDLE_CHOICES, d.idleMinutes),
-      ambientShows: pick(s.ambientShows, ['clock', 'snow', 'fire', 'rain', 'aquarium', 'aurora'], d.ambientShows),
       sky: pick(s.sky, ['auto', 'night'], d.sky),
       seasonal: pick(s.seasonal, [true, false], d.seasonal)
     };
@@ -104,6 +125,15 @@
       if (c.kind === 'ics') privateCount++;
       return true;
     }).slice(0, MAX_CALENDARS);
+    var albumSeen = {};
+    out.albums = (Array.isArray(s.albums) ? s.albums : []).map(function (a) {
+      var url = a && albumUrl(a.url);
+      if (!url || albumSeen[url]) return null;
+      albumSeen[url] = true;
+      return { url: url, shuffle: a.shuffle === true };
+    }).filter(Boolean).slice(0, MAX_ALBUMS);
+    // What ambient mode shows: the clock, a scene, or an album that is still in the list.
+    out.ambientShows = pick(s.ambientShows, ['clock'].concat(SCENES, out.albums.map(function (a) { return albumId(a.url); })), d.ambientShows);
     return out;
   }
 
@@ -163,6 +193,9 @@
     MAX_PRIVATE_CALENDARS: MAX_PRIVATE_CALENDARS,
     calendarKey: calendarKey,
     calendarUrl: calendarUrl,
+    MAX_ALBUMS: MAX_ALBUMS,
+    albumUrl: albumUrl,
+    albumId: albumId,
     IDLE_CHOICES: IDLE_CHOICES,
     get: function () { return current; },
     change: change,

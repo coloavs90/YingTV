@@ -35,10 +35,11 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, seasonal touches, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
 | 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
 | 🔥 **Scenes** | Five silent, full-screen scenes for when guests are over: snowfall, a fireplace, rain, an aquarium and the northern lights. Start one from **Scenes**, or let ambient mode show it. |
+| 🖼️ **Photo albums** | Paste a Google Photos album's share link and it becomes a scene: a full-screen slideshow, a photo every 15 seconds, in order or shuffled. |
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
 | 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc, settings included. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
 | 🩺 **Built-in diagnostics** | Press **Up five times** on the top row to see installed apps, their IDs and the TV's Tizen version. |
-| 🔒 **Private** | No analytics, ads, web fonts or third-party code. Network requests go only to Open‑Meteo (weather), and, if you add calendars, Google Calendar and ESPN. |
+| 🔒 **Private** | No analytics, ads, web fonts or third-party code. Network requests go only to Open‑Meteo (weather), and, if you add them, Google Calendar, ESPN and Google Photos. |
 
 <a name="install"></a>
 ## 🚀 Install on your TV in 5 steps
@@ -154,7 +155,7 @@ To change what a **fresh install** starts with, or to go further:
 
 ```
 app/                     the TV app (this folder becomes the .wgt)
-  config.xml             Tizen manifest: app ID, privileges, allowed network host
+  config.xml             Tizen manifest: app ID, privileges, allowed network hosts
   index.html             page structure + Content-Security-Policy
   css/style.css          look & feel, 1920×1080 canvas
   js/settings.js         saved settings and their defaults
@@ -162,6 +163,8 @@ app/                     the TV app (this folder becomes the .wgt)
   js/scenery.js          layered mountain SVG, sky through the day
   js/weather.js          Open-Meteo, 30-min refresh, offline cache, 5-day forecast
   js/seasons.js          winter snowcaps, holiday fireworks and countdown
+  js/scenes.js           full-screen scenes (snowfall, fireplace, rain, aquarium, aurora)
+  js/photos.js           Google Photos albums: reading a shared album, the slideshow
   js/launcher.js         app tiles, installed-app list, launching, diagnostics
   js/settings-ui.js      Settings screen, city search, "Add an app"
   js/main.js             clock, home screen, ambient mode, scaling
@@ -204,7 +207,8 @@ Publishing a GitHub release runs [`.github/workflows/release.yml`](.github/workf
 
 ## 🔒 Privacy
 
-- The **only** network requests go to Open‑Meteo: `api.open-meteo.com` for the weather, and `geocoding-api.open-meteo.com` only while you search for a city in Settings. Both `config.xml` (`<access>`) and the page's Content‑Security‑Policy enforce this.
+- Without calendars or photo albums, the **only** network requests go to Open‑Meteo: `api.open-meteo.com` for the weather, and `geocoding-api.open-meteo.com` only while you search for a city in Settings. Both `config.xml` (`<access>`) and the page's Content‑Security‑Policy enforce this.
+- Calendars you add are read from Google Calendar and ESPN. Photo albums you add are read from their share page (`photos.app.goo.gl`, `photos.google.com`), and the photos load from `lh3.googleusercontent.com`.
 - Older TVs that can't validate modern HTTPS certificates retry the same request over plain HTTP. Nothing else is ever contacted.
 - No analytics, ads, cookies, web fonts or third‑party scripts. Settings and weather are stored locally on the TV.
 
