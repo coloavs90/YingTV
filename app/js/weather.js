@@ -13,7 +13,8 @@
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   var S = window.YingSettings, N = window.YingNav, h = N.h;
-  var cardsEl, statusEl, timer = null, lastOk = 0, lastFailed = false;
+  var cardsEl, statusEl, dotsEl, timer = null, lastOk = 0, lastFailed = false;
+  var PAGE_SIZE = 3, page = 0;   // three cities on screen; 4-6 are a second page
   var data = {};          // cityKey -> Open-Meteo result
   var requestId = 0;
   var onRender = function () {};
@@ -143,6 +144,17 @@
     ]);
   }
 
+  function pages() { return Math.max(1, Math.ceil(cities().length / PAGE_SIZE)); }
+
+  // Shows page n of the cities (only that page is in the layout), clamped to one that has cities.
+  function setPage(n) {
+    page = Math.max(0, Math.min(n, pages() - 1));
+    [].forEach.call(cardsEl.children, function (row, i) {
+      row.classList.toggle('pg-off', Math.floor(i / PAGE_SIZE) !== page);
+    });
+    dotsEl.textContent = pages() > 1 ? (page ? '\u25cb \u25cf' : '\u25cf \u25cb') : '';
+  }
+
   function render() {
     var list = cities();
     cardsEl.innerHTML = '';
@@ -170,8 +182,10 @@
         card.appendChild(h('div', { class: 'mid' }, [tempEl(r.current.temperature_2m), h('span', { html: icon(d[1], r.current.is_day) })]));
         card.appendChild(h('div', { class: 'meta' }, [h('span', { class: 'cond', text: d[0] }), hiLo(r, todayIndex(r))]));
       }
-      cardsEl.appendChild(card);
+      // One card per row: Up and Down move between them.
+      cardsEl.appendChild(h('div', { class: 'wx-row nav-row' }, card));
     });
+    setPage(page);
     renderStatus();
     onRender();
     if (redrawForecast) redrawForecast();
@@ -347,6 +361,7 @@
     init: function (opts) {
       cardsEl = document.getElementById('weather-cards');
       statusEl = document.getElementById('weather-status');
+      dotsEl = document.getElementById('weather-dots');
       if (opts && opts.onRender) onRender = opts.onRender;
       loadCache();
       render();
@@ -361,6 +376,9 @@
       if (Date.now() - lastOk > REFRESH_MS) refresh();
     },
     sun: sun,
-    tick: tickLocal
+    tick: tickLocal,
+    PAGE_SIZE: PAGE_SIZE,
+    page: function () { return page; },
+    setPage: function (n) { setPage(n); onRender(); }
   };
 })();

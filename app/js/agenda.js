@@ -1,16 +1,17 @@
-/* The "Up next" panel on the home screen: the next events from every calendar, each with its
-   calendar's color, day, time and title. Only shown when at least one calendar is added. */
+/* The "Up next" panel on the home screen's right column: the next events from every calendar,
+   each with its calendar's color, day, time and title. Until a calendar is added, a placeholder
+   holds the column and OK on it opens Settings at Calendars. */
 (function () {
   'use strict';
 
   var S = window.YingSettings, C = window.YingCalendar, N = window.YingNav, h = N.h;
   var DAY = 24 * 60 * 60 * 1000;
   var WEEK_DAYS = 7, SCROLL_STEP = 300;
-  var PANEL_DAYS = 14, PANEL_MAX = 10;   // at most; fewer when they don't fit (fit() below)
+  var PANEL_DAYS = 14, PANEL_MAX = 16;   // at most; fewer when they don't fit (fit() below)
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  var panel = null, list = null;
+  var panel = null, list = null, placeholder = null;
 
   function midnight(ms) { var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
 
@@ -77,7 +78,22 @@
   function renderPanel() {
     var box = document.getElementById('agenda');
     if (!box) return;
-    if (!S.get().calendars.length) { box.innerHTML = ''; panel = list = null; return; }
+    if (!S.get().calendars.length) {
+      if (!placeholder) {
+        panel = list = null;
+        // The same nav id as the panel, so focus stays put when the first calendar is added.
+        placeholder = h('button', { class: 'tile agenda-card placeholder nav-item', 'data-nav-id': 'agenda' }, h('div', { class: 'evs' }, [
+          h('h3', { text: 'Your calendar' }),
+          h('p', { text: 'What\u2019s coming up shows here: your Google Calendar, holidays, your teams\u2019 games.' }),
+          h('p', { class: 'go', text: 'OK \u00b7 add one in Settings' })
+        ]));
+        placeholder.yingSelect = function () { window.YingSettingsUI.open('add-cal'); };
+        box.innerHTML = '';
+        box.appendChild(h('div', { class: 'nav-row' }, placeholder));
+      }
+      return;
+    }
+    placeholder = null;
     if (!panel) {
       list = h('div', { class: 'evs' });
       panel = h('button', { class: 'tile agenda-card nav-item', 'data-nav-id': 'agenda' }, list);

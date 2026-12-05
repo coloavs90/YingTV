@@ -124,9 +124,7 @@ check('no gradients in fire', async (page) => {
 });
 
 check('scenes button', async (page) => {
-  await page.focus('.tile.app');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowRight');
+  await page.evaluate(() => YingNav.focus(document.getElementById('scenes-btn')));
   const f = await page.evaluate(() => (document.querySelector('.focused') || {}).id);
   if (f !== 'scenes-btn') throw new Error('focus on ' + f);
   await page.keyboard.press('Enter');
@@ -138,9 +136,7 @@ check('scenes button', async (page) => {
 });
 
 async function openPicker(page) {
-  await page.focus('.tile.app');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowRight');
+  await page.evaluate(() => YingNav.focus(document.getElementById('scenes-btn')));
   await page.keyboard.press('Enter');
 }
 
@@ -187,11 +183,7 @@ check('ambient shows scene', async (page) => {
 
 check('not over settings', async (page) => {
   await loadWith(page, '{"idleMinutes":2,"ambientShows":"fire"}');
-  await page.focus('.tile.app');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowLeft');
-  const f = await page.evaluate(() => (document.querySelector('.focused') || {}).id);
-  if (f !== 'settings-btn') throw new Error('focus on ' + f);
+  await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn')));
   await page.keyboard.press('Enter');
   const d = await page.evaluate(() => YingNav.depth());
   if (d < 2) throw new Error('settings did not open');
@@ -314,16 +306,6 @@ check('preview badge hidden under a scene', async (page) => {
 /* ---------- Home screen and Settings (design audit fixes) ---------- */
 
 const focusedId = (page) => page.evaluate(() => YingNav.top().cur.getAttribute('data-nav-id'));
-
-check('down from any tile goes to Settings', async (page) => {
-  for (const presses of [0, 2]) {
-    await page.reload(); await page.waitForSelector('.tile.app');
-    for (let i = 0; i < presses; i++) await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('ArrowDown');
-    const f = await focusedId(page);
-    if (f !== 'settings') throw new Error('from tile ' + presses + ': ' + f);
-  }
-});
 
 check('move reorders with up/down, OK puts it down', async (page) => {
   const names = () => page.evaluate(() => YingSettings.get().cities.map((c) => c.name));
@@ -658,55 +640,6 @@ async function homeWith(page, calendars, n, opts) {
   await page.addInitScript((a) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: a[0], tiles: a[1] })), [calendars, tilesN(n)]);
   await calendarPage(page, null, opts);
 }
-const boxes = (page, sel) => page.evaluate((s) => [].map.call(document.querySelectorAll(s), (e) => {
-  const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) };
-}), sel);
-const unfocusedBoxes = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(250); return boxes(page, '.tile.app'); };
-
-// Tile and Scenes-button boxes measured on the home screen before the calendar panel existed.
-// The home screen without calendars: tiles and buttons sit at the bottom, the buttons 80px
-// above the screen's edge, the tiles' bottoms on one line whatever their number.
-const OLD_LAYOUT = {
-  1: [[120, 612, 660, 892], [354, 936, 550, 1000]],
-  3: [[120, 612, 653, 892], [693, 612, 1227, 892], [1267, 612, 1800, 892], [354, 936, 550, 1000]],
-  6: [[120, 632, 377, 892], [405, 632, 661, 892], [689, 632, 946, 892], [974, 632, 1231, 892], [1259, 632, 1515, 892], [1543, 632, 1800, 892], [354, 936, 550, 1000]],
-  9: [[120, 488, 433, 678], [461, 488, 774, 678], [802, 488, 1115, 678], [1143, 488, 1456, 678], [1484, 488, 1797, 678], [120, 702, 433, 892], [461, 702, 774, 892], [802, 702, 1115, 892], [1143, 702, 1456, 892], [354, 936, 550, 1000]]
-};
-const layout = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(300);
-  return page.evaluate(() => [].map.call(document.querySelectorAll('.tile.app, #scenes-btn'), (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })); };
-
-check('home: with no calendars the layout is the expected one', async (page) => {
-  for (const n of [1, 3, 6, 9]) {
-    await homeWith(page, [], n);
-    if (await page.evaluate(() => document.getElementById('ui').classList.contains('with-cal'))) throw new Error('with-cal set');
-    const a = await boxes(page, '#agenda');
-    if (a[0] && a[0].r > a[0].l) throw new Error('panel shown with no calendars');
-    const got = JSON.stringify(await layout(page));
-    if (got !== JSON.stringify(OLD_LAYOUT[n])) throw new Error(n + ' tiles: ' + got);
-  }
-});
-
-check('home: with a calendar, the panel is on the left and every tile fits on the right', async (page) => {
-  for (const n of [1, 3, 5, 8, 12]) {
-    await homeWith(page, [FAMILY], n);
-    const p = (await boxes(page, '#agenda .agenda-card'))[0];
-    if (!p || p.l !== 120 || p.r !== 600 || p.t < 320 || p.t > 345 || p.b < 990 || p.b > 1005) throw new Error('panel at ' + JSON.stringify(p));
-    const t = await unfocusedBoxes(page);
-    if (t.length !== n) throw new Error(n + ' tiles shown: ' + t.length);
-    t.forEach((b, i) => {
-      if (b.l < 640 || b.r > 1800 || b.t < 320 || b.b > 915) throw new Error(n + ' tiles: tile ' + i + ' at ' + JSON.stringify(b));
-      t.forEach((o, j) => { if (j > i && b.l < o.r && o.l < b.r && b.t < o.b && o.t < b.b) throw new Error(n + ' tiles: ' + i + ' overlaps ' + j); });
-    });
-    const rows = new Set(t.map((b) => b.t)).size;
-    const wantRows = n <= 3 ? 1 : n <= 8 ? 2 : 3;
-    if (rows !== wantRows) throw new Error(n + ' tiles in ' + rows + ' rows');
-    const s = (await boxes(page, '#settings-btn'))[0];
-    const c = (await boxes(page, '#scenes-btn'))[0];
-    // Under the tiles beside the panel: Scenes at their left edge, Settings at the right
-    // (Settings is focused, so 6% larger).
-    if (s.t < 920 || s.b > 1005 || Math.abs(c.l - 640) > 2 || s.r < 1795 || s.r > 1810) throw new Error('buttons at ' + JSON.stringify([s, c]));
-  }
-});
 
 const grpDate = (e) => { const g = e.closest('.daygrp'); return g.querySelector('.wd').textContent + ' ' + g.querySelector('.dn').textContent; };
 check('home: the panel lists what is next as colored cards under their days', async (page) => {
@@ -734,11 +667,11 @@ check('home: the panel lists what is next as colored cards under their days', as
 
 check('home: the panel fills its space without running past it; today is circled', async (page) => {
   const evs = [];
-  for (let i = 0; i < 9; i++) evs.push('BEGIN:VEVENT', 'UID:m' + i, 'DTSTART:2026120' + (5 + (i % 3)) + 'T' + (18 + (i % 5)) + '0000Z', 'SUMMARY:Meeting ' + i, 'END:VEVENT');
+  for (let i = 0; i < 20; i++) evs.push('BEGIN:VEVENT', 'UID:m' + i, 'DTSTART:202612' + String(5 + (i % 6)).padStart(2, '0') + 'T' + (18 + (i % 5)) + '0000Z', 'SUMMARY:Meeting ' + i, 'END:VEVENT');
   await homeWith(page, [FAMILY], 3, { ics: ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n') });
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
   const n = await page.evaluate(() => document.querySelectorAll('#agenda .ev').length);
-  if (n < 7 || n > 8) throw new Error(n + ' shown');   // 9 events; the rest don't fit
+  if (n < 11 || n >= 16) throw new Error(n + ' shown');   // 20 events in the full-height column; the rest don't fit
   const first = await page.evaluate(() => { const g = document.querySelector('#agenda .daygrp'); return g.classList.contains('today') + ' ' + g.querySelector('.wd').textContent + ' ' + g.querySelector('.dn').textContent; });
   if (first !== 'true Sat 5') throw new Error(first);
   const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#agenda *'), (e) => e.children.length === 0 && e.textContent && parseFloat(getComputedStyle(e).fontSize) < 24).length);
@@ -750,42 +683,6 @@ check('home: the panel fills its space without running past it; today is circled
 check('home: empty panel says so', async (page) => {
   await homeWith(page, [FAMILY], 3, { ics: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR' });
   await page.waitForFunction(() => /Nothing in the next 2 weeks/.test(document.getElementById('agenda').textContent));
-});
-
-check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings, Left from Settings to Scenes to the panel', async (page) => {
-  await homeWith(page, [FAMILY], 5);
-  await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[3]));   // first tile of the 2nd row
-  await page.keyboard.press('ArrowLeft');
-  if (await focusedId(page) !== 'agenda') throw new Error('left: ' + await focusedId(page));
-  await page.keyboard.press('ArrowRight');
-  if (await focusedId(page) !== 'tile:id:a3') throw new Error('right: ' + await focusedId(page));
-  await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[0]));
-  await page.keyboard.press('ArrowUp');
-  if (!/^wx/.test(await focusedId(page) || '') && await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from top tile: ' + await focusedId(page));
-  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
-  await page.keyboard.press('ArrowDown');
-  if (await focusedId(page) !== 'settings') throw new Error('down: ' + await focusedId(page));
-  await page.keyboard.press('ArrowLeft');
-  if (await focusedId(page) !== 'scenes') throw new Error('left from settings: ' + await focusedId(page));
-  await page.keyboard.press('ArrowLeft');
-  if (await focusedId(page) !== 'agenda') throw new Error('left from scenes: ' + await focusedId(page));
-  await page.keyboard.press('ArrowDown');
-  if (await focusedId(page) !== 'settings') throw new Error('down again: ' + await focusedId(page));
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowRight');
-  if (await focusedId(page) !== 'settings') throw new Error('right from scenes: ' + await focusedId(page));
-  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
-  await page.keyboard.press('ArrowUp');
-  if (await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from panel: ' + await focusedId(page));
-});
-
-check('home: removing the last calendar restores the layout and keeps focus real', async (page) => {
-  await homeWith(page, [FAMILY], 3);
-  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
-  await page.evaluate(() => YingSettings.change((s) => { s.calendars = []; }));
-  const st = await page.evaluate(() => ({ cal: document.getElementById('ui').classList.contains('with-cal'), cur: YingNav.top().cur && document.body.contains(YingNav.top().cur) && YingNav.top().cur.offsetWidth > 0 }));
-  if (st.cal || !st.cur) throw new Error(JSON.stringify(st));
-  if (JSON.stringify(await layout(page)) !== JSON.stringify(OLD_LAYOUT[3])) throw new Error(JSON.stringify(await layout(page)));
 });
 
 /* ---------- 7-day view and the ambient line ---------- */
@@ -1634,6 +1531,113 @@ check('defaults: when the app list cannot be read nothing changes and it tries a
 check('defaults: a TV with none of the known apps gets the Add an app tile', async (page) => {
   const r = await tvWith(page, [['g.gallery', 'Gallery']], null);
   if (r.tiles !== '' || r.filled !== true || r.shown !== 'tile:add') throw new Error(JSON.stringify(r));
+});
+
+// ---------- Three-column home: layout ----------
+const citiesN = (n) => Array.from({ length: n }, (_, i) => ({ name: 'City ' + (i + 1), lat: 30 + i, lon: -100 - i }));
+async function home3(page, o) {
+  o = o || {};
+  await page.addInitScript((s) => localStorage.setItem('yingtv.settings.v1', JSON.stringify(s)),
+    { calendars: o.cals || [], tiles: o.tiles || tilesN(o.n === undefined ? 6 : o.n), cities: o.cities || citiesN(o.c === undefined ? 3 : o.c) });
+  await calendarPage(page, null, o);
+}
+const shown = (page, sel) => page.evaluate((s) => [].map.call(document.querySelectorAll(s), (e) => {
+  const r = e.getBoundingClientRect(); return { id: e.getAttribute('data-nav-id'), l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) };
+}).filter((b) => b.r > b.l), sel);
+const parkFocus = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(300); };
+
+check('home: three columns — clock and weather left, apps middle, calendar right', async (page) => {
+  await home3(page, { cals: [FAMILY], n: 6, c: 3 });
+  await parkFocus(page);
+  const clock = (await shown(page, '.clock'))[0];
+  if (clock.l !== 120 || clock.t < 72 || clock.r > 590) throw new Error('clock ' + JSON.stringify(clock));
+  const wx = await shown(page, '.wx');
+  if (wx.length !== 3) throw new Error(wx.length + ' cities shown');
+  wx.forEach((b, i) => {
+    if (b.l < 120 || b.r > 590 || b.t < clock.b || b.b > 1000) throw new Error('city ' + i + ' at ' + JSON.stringify(b));
+    if (i && b.t < wx[i - 1].b) throw new Error('cities overlap');
+  });
+  const foot = (await shown(page, '.weather-foot'))[0];
+  if (foot.b > 1000 || foot.t < wx[2].b) throw new Error('weather status at ' + JSON.stringify(foot));
+  const p = (await shown(page, '.agenda-card'))[0];
+  if (!p || p.l < 1315 || p.r > 1805 || p.t > 80 || p.b < 990 || p.b > 1005) throw new Error('panel at ' + JSON.stringify(p));
+  const t = await shown(page, '#apps-row .tile');
+  if (t.length !== 6) throw new Error(t.length + ' tiles');
+  t.forEach((b, i) => {
+    if (b.l < 625 || b.r > 1285 || b.t < 72) throw new Error('tile ' + i + ' at ' + JSON.stringify(b));
+    t.forEach((o, j) => { if (j > i && b.l < o.r && o.l < b.r && b.t < o.b && o.t < b.b) throw new Error(i + ' overlaps ' + j); });
+  });
+  if (new Set(t.map((b) => b.l)).size !== 2 || new Set(t.map((b) => b.t)).size !== 3) throw new Error('not 2 x 3: ' + JSON.stringify(t));
+  const btns = await shown(page, '#scenes-btn, #settings-btn');
+  btns.forEach((b) => { if (b.t < Math.max.apply(null, t.map((x) => x.b)) || b.b > 1005 || b.l < 625 || b.r > 1290) throw new Error('button at ' + JSON.stringify(b)); });
+  const sc = (await shown(page, '#scenes-btn'))[0], se = (await shown(page, '#settings-btn'))[0];
+  if (sc.l > se.l) throw new Error('Scenes should be left of Settings');
+});
+
+check('home: fewer than 6 apps keep the 2-column grid; 7 to 12 make a second page', async (page) => {
+  await home3(page, { n: 3 });
+  await parkFocus(page);
+  let t = await shown(page, '#apps-row .tile');
+  if (t.length !== 3 || t[0].r - t[0].l > 340 || t[1].l <= t[0].r || t[2].l !== t[0].l) throw new Error('3 apps: ' + JSON.stringify(t));
+  if ((await shown(page, '#apps-dots')).length && await page.evaluate(() => document.getElementById('apps-dots').textContent.trim())) throw new Error('dots with 3 apps');
+  await page.evaluate(() => YingSettings.change((s) => { s.tiles = Array.from({ length: 9 }, (_, i) => ({ id: 'a' + i, name: 'App number ' + (i + 1) })); }));
+  await page.waitForTimeout(300);
+  t = await shown(page, '#apps-row .tile');
+  if (t.map((b) => b.id).join() !== 'tile:id:a0,tile:id:a1,tile:id:a2,tile:id:a3,tile:id:a4,tile:id:a5') throw new Error('page 1: ' + t.map((b) => b.id));
+  if (!(await page.evaluate(() => document.getElementById('apps-dots').textContent.trim()))) throw new Error('no dots with 9 apps');
+  await page.evaluate(() => YingHome.setAppPage(1));
+  t = await shown(page, '#apps-row .tile');
+  if (t.map((b) => b.id).join() !== 'tile:id:a6,tile:id:a7,tile:id:a8') throw new Error('page 2: ' + t.map((b) => b.id));
+});
+
+check('home: with no calendar a placeholder holds the right column; OK opens Settings at Calendars', async (page) => {
+  await home3(page, {});
+  await parkFocus(page);
+  const p = (await shown(page, '.agenda-card.placeholder'))[0];
+  if (!p || p.l < 1315 || p.r > 1805 || p.t > 80 || p.b < 990) throw new Error('placeholder at ' + JSON.stringify(p));
+  if (!/Settings/.test(await page.textContent('.agenda-card.placeholder'))) throw new Error(await page.textContent('.agenda-card.placeholder'));
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('Enter');
+  const r = await page.evaluate(() => ({ d: YingNav.depth(), id: YingNav.top().cur.getAttribute('data-nav-id') }));
+  if (r.d !== 2 || r.id !== 'add-cal') throw new Error(JSON.stringify(r));
+});
+
+check('home: adding the first calendar swaps the placeholder for the panel, focus kept', async (page) => {
+  await home3(page, {});
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.evaluate((f) => YingSettings.change((s) => { s.calendars = [f]; }), FAMILY);
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
+  const r = await page.evaluate(() => ({ ph: !!document.querySelector('.agenda-card.placeholder'), cur: YingNav.top().cur.getAttribute('data-nav-id'), real: document.body.contains(YingNav.top().cur) }));
+  if (r.ph || r.cur !== 'agenda' || !r.real) throw new Error(JSON.stringify(r));
+  await page.evaluate(() => YingSettings.change((s) => { s.calendars = []; }));
+  const back = await page.evaluate(() => ({ ph: !!document.querySelector('.agenda-card.placeholder'), cur: YingNav.top().cur.getAttribute('data-nav-id'), real: document.body.contains(YingNav.top().cur) }));
+  if (!back.ph || back.cur !== 'agenda' || !back.real) throw new Error(JSON.stringify(back));
+});
+
+check('home: more than 3 cities make a second page of weather with dots', async (page) => {
+  await home3(page, { c: 5 });
+  await parkFocus(page);
+  const ids = async () => (await shown(page, '.wx')).map((b) => b.id).join();
+  if (await ids() !== 'wx0,wx1,wx2') throw new Error('page 1: ' + await ids());
+  if (!(await page.evaluate(() => document.getElementById('weather-dots').textContent.trim()))) throw new Error('no dots');
+  await page.evaluate(() => YingWeather.setPage(1));
+  if (await ids() !== 'wx3,wx4') throw new Error('page 2: ' + await ids());
+  const wx = await shown(page, '.wx');
+  if (wx[0].t > 400) throw new Error('page 2 starts at ' + wx[0].t);
+  await page.evaluate(() => YingSettings.change((s) => { s.cities = s.cities.slice(0, 3); }));
+  if (await ids() !== 'wx0,wx1,wx2' || await page.evaluate(() => YingWeather.page()) !== 0) throw new Error('after removing: ' + await ids());
+  if (await page.evaluate(() => document.getElementById('weather-dots').textContent.trim())) throw new Error('dots with 3 cities');
+});
+
+check('home: a long city name and a long app name still fit, nothing under 24px', async (page) => {
+  await home3(page, { cities: [{ name: 'Rancho Santa Margarita, CA', lat: 33.64, lon: -117.6 }], tiles: [{ id: 'x', name: 'Samsung TV Plus Live' }, { id: 'y', name: 'Netflix' }] });
+  await parkFocus(page);
+  const r = await page.evaluate(() => {
+    const cut = (e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1;
+    const small = [].filter.call(document.querySelectorAll('#ui *'), (e) => e.offsetParent && e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24).map((e) => e.className + ':' + e.textContent);
+    return { city: cut(document.querySelector('.wx .city')), app: cut(document.querySelector('.tile .label')), small };
+  });
+  if (r.city || r.app || r.small.length) throw new Error(JSON.stringify(r));
 });
 
 (async () => {

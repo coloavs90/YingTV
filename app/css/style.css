@@ -36,28 +36,25 @@ html, body {
 #ui {
   position: absolute;
   left: 0; top: 0; right: 0; bottom: 0;
-  /* The header at the top, the tiles and buttons down at the bottom (main's margin-top: auto),
-     80px from the bottom edge: clear of TV overscan, without dead space under the buttons. */
+  /* Three columns inside 72px top, 120px sides, 80px bottom (clear of TV overscan): the clock
+     and weather (470), the app tiles (650), the calendar (480), 40px apart. */
   padding: 72px 120px 80px;
   display: -webkit-flex; display: flex;
-  -webkit-flex-direction: column; flex-direction: column;
   -webkit-transition: opacity 260ms ease;
   transition: opacity 260ms ease;
 }
 
-/* ---------- Header: clock + weather ---------- */
-header {
-  display: -webkit-flex;
-  display: flex;
-  -webkit-justify-content: space-between;
-  justify-content: space-between;
-  -webkit-align-items: flex-start;
-  align-items: flex-start;
-  height: 250px;
-  -webkit-flex: none; flex: none;
-}
+/* ---------- Columns ---------- */
+.col-left, .col-mid, .col-right { -webkit-flex: none; flex: none; height: 928px; }
+.col-left { width: 470px; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.col-mid { width: 650px; margin: 0 40px; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.col-right { width: 480px; }
+#ui .pg-off { display: none; }   /* the page of cities or apps not showing (weather.js, home.js) */
+.dots { font-size: 24px; letter-spacing: 6px; color: #d8ecff; }
+.dots:empty { display: none; }
 
 .clock {
+  -webkit-flex: none; flex: none;
   padding-top: 4px;
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.5);
   -webkit-transform-origin: 0 0;
@@ -97,13 +94,18 @@ header {
   100% { opacity: 0; transform: translateX(150px); }
 }
 
+/* The weather fills the bottom of the left column: three cards, then the dots and status. */
 .weather {
+  -webkit-flex: none; flex: none;
+  margin-top: auto;
+  height: 664px;
   display: -webkit-flex; display: flex;
   -webkit-flex-direction: column; flex-direction: column;
-  -webkit-align-items: flex-end; align-items: flex-end;
 }
-.weather-cards { display: -webkit-flex; display: flex; }
-.weather-foot { margin-top: 14px; font-size: 24px; min-height: 30px; color: #ffffff; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6); }
+.weather-cards { -webkit-flex: 1; flex: 1; }
+.wx-row { margin-bottom: 16px; }
+.weather-foot { font-size: 24px; height: 28px; line-height: 28px; color: #ffffff; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6); white-space: nowrap; overflow: hidden; }
+.weather-foot .dots { margin-right: 18px; }
 .weather-hint { display: none; color: #d8ecff; }
 .wx-focus .weather-hint { display: inline; }
 .wx-focus .weather-status { display: none; }
@@ -112,7 +114,7 @@ header {
 
 .wx {
   position: relative;
-  width: 370px;   /* room for the city's name and its local time on one line (3 x 370 + 2 x 20 = 1150) */
+  width: 470px;
   height: 196px;
   padding: 22px 22px;
   border-radius: 22px;
@@ -121,7 +123,6 @@ header {
   display: -webkit-flex; display: flex;
   -webkit-flex-direction: column; flex-direction: column;
 }
-.wx + .wx { margin-left: 20px; }
 .wx {
   -webkit-transition: -webkit-transform 180ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
   transition: transform 180ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
@@ -150,12 +151,11 @@ header {
 .wx .sep { color: #6b788a; margin: 0 6px; }
 .wx.empty .temp { color: #6b788a; }
 
-/* ---------- Rows & tiles ---------- */
-main { margin-top: auto; -webkit-flex: none; flex: none; }
-
-
+/* ---------- App tiles: 2 x 3 in the middle column ---------- */
 .row { display: -webkit-flex; display: flex; }
-.row .tile + .tile { margin-left: 40px; }
+.apps { -webkit-flex: none; flex: none; height: 822px; }   /* 3 rows of 250 + 24 below each */
+.apps .row { margin-bottom: 24px; }
+.apps .tile + .tile { margin-left: 28px; }
 
 .tile {
   position: relative;
@@ -195,15 +195,17 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 .tile.pressed { -webkit-transform: scale(1.02); transform: scale(1.02); }
 
 .tile.app {
-  height: 280px;
+  -webkit-flex: none; flex: none;
+  width: 311px;   /* (650 - 28) / 2 */
+  height: 250px;
+  border-radius: 22px;
   display: -webkit-flex; display: flex;
   -webkit-flex-direction: column; flex-direction: column;
   -webkit-align-items: center; align-items: center;
   -webkit-justify-content: center; justify-content: center;
 }
-.tile.app { max-width: 540px; min-width: 0; }   /* min-width: long names truncate instead of widening the tile */
-.tile.app .icon { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; height: 124px; width: 180px; }
-.tile.app .icon svg { height: 124px; width: 180px; display: block; }
+.tile.app .icon { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; height: 104px; width: 150px; }
+.tile.app .icon svg { height: 104px; width: 150px; display: block; }
 .icon img { max-width: 100%; max-height: 100%; display: block; }
 .mono {
   display: block;
@@ -213,54 +215,22 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
   font-size: 72px; font-weight: 500; color: #fff;
 }
 .tile.app .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90%; }
-.tile.add .plus { font-size: 140px; font-weight: 200; color: #95a3b6; line-height: 124px; }
-.tile.app .label { margin-top: 30px; }
-.tile .label { font-size: 44px; font-weight: 400; }
+.tile.app .mono { width: 104px; height: 104px; line-height: 104px; border-radius: 26px; font-size: 56px; }
+.tile.add .plus { font-size: 120px; font-weight: 200; color: #95a3b6; line-height: 104px; }
+.tile.app .label { margin-top: 22px; }
+.tile .label { font-size: 34px; font-weight: 400; }
 /* Set by main.js when a name still doesn't fit on one line at its smallest size. */
 .tile.app .label.two-line {
   white-space: normal; text-overflow: clip; text-align: center; line-height: 1.1;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
 
-/* More app tiles: 6 share one row at a smaller size; 7-12 go on two rows (the top row takes
-   the extra one), with tiles sized by the top row's count so both rows line up. Row: 1680px. */
-.apps .row + .row { margin-top: 24px; }
-.apps.size-l .tile + .tile, .apps.two-rows .tile + .tile { margin-left: 28px; }
-.apps.size-l .tile.app { height: 260px; border-radius: 22px; }
-.apps.size-l .tile.app .icon, .apps.size-l .tile.app .icon svg { width: 150px; height: 104px; }
-.apps.size-l .mono { width: 104px; height: 104px; line-height: 104px; border-radius: 26px; font-size: 56px; }
-.apps.size-l .tile.app .label { font-size: 34px; margin-top: 26px; }
+.tile.app .label.two-line { margin-top: 10px; }
+.apps-dots { height: 40px; line-height: 40px; margin-top: -24px; text-align: center; }
 
-.apps.two-rows .tile.app { height: 190px; border-radius: 20px; -webkit-flex: none; flex: none; }
-.apps.two-rows.cols-4 .tile.app { width: 399px; }   /* (1680 - 3 x 28) / 4 */
-.apps.two-rows.cols-5 .tile.app { width: 313px; }   /* (1680 - 4 x 28) / 5 */
-.apps.two-rows.cols-6 .tile.app { width: 256px; }   /* (1680 - 5 x 28) / 6 */
-.apps.two-rows .tile.app .icon, .apps.two-rows .tile.app .icon svg { width: 130px; height: 90px; }
-.apps.two-rows .mono { width: 90px; height: 90px; line-height: 90px; border-radius: 22px; font-size: 44px; }
-.apps.two-rows .tile.app .label { font-size: 28px; margin-top: 14px; }
-.apps.two-rows .tile.app .label.two-line { margin-top: 8px; }
-
-/* ---------- With a calendar: "Up next" on the left, tiles in the 1160 x 580 area beside it ---------- */
-.agenda { display: none; }
-.with-cal .home-body { display: -webkit-flex; display: flex; height: 580px; }   /* 1080 - 80 below - 90 buttons - 330 header */
-.with-cal .agenda { display: block; -webkit-order: -1; order: -1; -webkit-flex: none; flex: none; width: 480px; margin-right: 40px; }
-.with-cal .apps {
-  -webkit-flex: 1; flex: 1; min-width: 0;
-  display: -webkit-flex; display: flex;
-  -webkit-flex-direction: column; flex-direction: column;
-  -webkit-justify-content: flex-end; justify-content: flex-end;
-}
-/* The buttons sit under the tiles, so the panel can run down beside them: Scenes at the
-   left edge of the tiles, Settings at the right. */
-.with-cal .settings-row {
-  margin: 26px 0 0 520px;
-  display: -webkit-flex; display: flex;
-  -webkit-justify-content: space-between; justify-content: space-between;
-}
-.with-cal #scenes-btn { -webkit-order: -1; order: -1; margin-left: 0; }
-
+/* ---------- Calendar: the right column, full height ---------- */
 .agenda-card {
-  display: block; width: 480px; height: 670px;   /* 580 + the 26 gap + the 64 buttons beside it */ padding: 18px 20px 18px 12px;
+  display: block; width: 480px; height: 928px; padding: 18px 20px 18px 12px;
   text-align: left; overflow: hidden;
 }
 /* A button centers its contents up and down; the days start at the top instead. */
@@ -269,6 +239,13 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 /* The card clips its overflow, so its outline sits just inside the edge rather than outside. */
 .agenda-card:after { left: 0; top: 0; right: 0; bottom: 0; border-radius: 26px; }
 .agenda .none { margin: 16px 0 0 20px; font-size: 28px; color: #95a3b6; }
+/* Until a calendar is added: what goes here, and OK to add one. */
+.agenda-card.placeholder { background-color: rgba(23, 33, 49, 0.7); border-style: dashed; border-color: rgba(255, 255, 255, 0.28); }
+.agenda-card.placeholder .evs { left: 36px; right: 36px; top: 40px; }
+.placeholder h3 { font-size: 40px; font-weight: 300; color: #eef2f7; margin-bottom: 20px; }
+.placeholder p { font-size: 28px; line-height: 1.4; color: #c3cddb; }
+.placeholder p.go { margin-top: 28px; color: #d8ecff; }
+
 
 /* A day of events, like a phone calendar's schedule: the date on the left (today circled),
    each event a card in its calendar's color. Used by the panel and the 7-day view. */
@@ -282,22 +259,6 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 .ev .what, .ev .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev .what { font-size: 26px; line-height: 32px; font-weight: 500; }
 .ev .sub { font-size: 24px; line-height: 28px; }
-
-.with-cal .apps .tile.app { -webkit-flex: none; flex: none; }
-.with-cal .apps .tile + .tile { margin-left: 28px; }
-.apps.cal-rows-1 .tile.app { height: 280px; width: 368px; }          /* (1160 - 2 x 28) / 3 */
-.apps.cal-rows-2 .tile.app { height: 238px; border-radius: 22px; }    /* two rows, set at the bottom of the 580 */
-.apps.cal-rows-3 .tile.app { height: 150px; border-radius: 20px; }    /* three rows: 498 of the 580 */
-.apps.cal-rows-2.cal-cols-2 .tile.app { width: 566px; }   /* (1160 - 28) / 2 */
-.apps.cal-rows-2.cal-cols-3 .tile.app, .apps.cal-rows-3.cal-cols-3 .tile.app { width: 368px; }
-.apps.cal-rows-2.cal-cols-4 .tile.app, .apps.cal-rows-3.cal-cols-4 .tile.app { width: 269px; }   /* (1160 - 3 x 28) / 4 */
-.apps.cal-rows-2 .tile.app .icon, .apps.cal-rows-2 .tile.app .icon svg { width: 130px; height: 90px; }
-.apps.cal-rows-2 .mono { width: 90px; height: 90px; line-height: 90px; border-radius: 22px; font-size: 44px; }
-.apps.cal-rows-2 .tile.app .label { font-size: 30px; margin-top: 16px; }
-.apps.cal-rows-3 .tile.app .icon, .apps.cal-rows-3 .tile.app .icon svg { width: 90px; height: 62px; }
-.apps.cal-rows-3 .mono { width: 62px; height: 62px; line-height: 62px; border-radius: 16px; font-size: 32px; }
-.apps.cal-rows-3 .tile.app .label { font-size: 26px; margin-top: 8px; }
-.apps.cal-rows-2 .tile.app .label.two-line, .apps.cal-rows-3 .tile.app .label.two-line { margin-top: 6px; }
 
 /* The next event, under the clock in ambient mode only. */
 .next-line { display: none; margin-top: 14px; font-size: 34px; font-weight: 300; color: #ffffff; max-width: 1100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -315,16 +276,19 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 .week .ev .sub { font-size: 26px; line-height: 32px; }
 .week .none { margin: 0; font-size: 28px; line-height: 92px; color: #95a3b6; }
 
-/* ---------- Settings button under the tiles ---------- */
-.settings-row { margin-top: 44px; }
-#scenes-btn { margin-left: 24px; }
+/* ---------- Scenes and Settings, under the tiles: Scenes at the left, Settings at the right ---------- */
+.settings-row {
+  margin-top: auto;
+  display: -webkit-flex; display: flex;
+  -webkit-justify-content: space-between; justify-content: space-between;
+}
 
 /* ---------- Ambient mode: only the clock and the landscape ---------- */
-.weather, main, .preview-badge {
+.weather, main, .agenda, .preview-badge {
   -webkit-transition: opacity 1200ms ease;
   transition: opacity 1200ms ease;
 }
-.ambient .weather, .ambient main, .ambient .preview-badge { opacity: 0; }
+.ambient .weather, .ambient main, .ambient .agenda, .ambient .preview-badge { opacity: 0; }
 
 /* ---------- Buttons used on the home screen and in overlays ---------- */
 .pill, .btn, .key, .result {

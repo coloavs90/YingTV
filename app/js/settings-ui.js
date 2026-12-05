@@ -174,7 +174,8 @@
     ]));
   }
 
-  function openSettings() {
+  // navId: the row to start on (e.g. 'add-cal'), else the top.
+  function openSettings(navId) {
     resetArmed = 0;
     moving = null;
     scroller = h('div', { class: 'scroller' });
@@ -183,6 +184,7 @@
     buildSettings();
     settingsScope = N.openOverlay(ov, {
       scroller: scroller,
+      initial: typeof navId === 'string' ? navId : null,
       // While a row is held, the arrows move it and OK or Back puts it down.
       onKey: function (code) {
         if (!moving) return false;
