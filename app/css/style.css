@@ -499,7 +499,7 @@ main { margin-top: 150px; }
 }
 .preview .preview-badge { display: block; }
 
-/* ---------- Scenes (full-screen ambience: Snowfall, Fireplace) ---------- */
+/* ---------- Scenes (full-screen ambience: Snowfall, Fireplace, Rain, Aquarium, Northern lights) ---------- */
 #scene {
   position: absolute;
   left: 0; top: 0;
@@ -542,7 +542,7 @@ main { margin-top: 150px; }
 }
 
 /* Hidden (e.g. the TV went to another app): freeze every animated layer. */
-#scene.paused .snow-layer, #scene.paused .fire-glow, #scene.paused .flame, #scene.paused .ember {
+#scene.paused .anim {
   -webkit-animation-play-state: paused;
   animation-play-state: paused;
 }
@@ -621,6 +621,118 @@ main { margin-top: 150px; }
   100% { transform: translate(-40px, -380px); opacity: 0; }
 }
 
+/* ---------- Rain (over the mountains, like Snowfall) ---------- */
+.scene-rain { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.rain-sky { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.rain-layer {
+  position: absolute;
+  left: -180px; top: 0;   /* RAIN_SLANT in scenes.js */
+  width: 2100px; height: 2160px;
+  -webkit-animation: rain-fall linear infinite;
+  animation: rain-fall linear infinite;
+}
+.rain-layer svg { display: block; width: 2100px; height: 2160px; }
+.rain-far { -webkit-animation-duration: 2.6s; animation-duration: 2.6s; }
+.rain-mid { -webkit-animation-duration: 1.8s; animation-duration: 1.8s; }
+.rain-near { -webkit-animation-duration: 1.25s; animation-duration: 1.25s; }
+@-webkit-keyframes rain-fall {
+  0% { -webkit-transform: translate(180px, -1080px); }
+  100% { -webkit-transform: translate(0, 0); }
+}
+@keyframes rain-fall {
+  0% { -webkit-transform: translate(180px, -1080px); transform: translate(180px, -1080px); }
+  100% { -webkit-transform: translate(0, 0); transform: translate(0, 0); }
+}
+
+/* ---------- Aquarium and Northern lights: own drawings with 24px of bleed for the drift ---------- */
+.scene-aqua, .scene-aurora { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.aqua-bg, .aurora-bg, .aurora-fg { position: absolute; left: -24px; top: -24px; width: 1968px; height: 1128px; }
+.scene-aqua svg, .scene-aurora svg { display: block; }
+.weed, .fish, .bubbles, .stars, .ribbon { position: absolute; }
+.weed {
+  -webkit-transform-origin: 50% 100%; transform-origin: 50% 100%;
+  -webkit-animation: weed-sway ease-in-out infinite alternate; animation: weed-sway ease-in-out infinite alternate;
+}
+.fish { -webkit-animation: swim-right linear infinite; animation: swim-right linear infinite; }
+.fish.swim-left { -webkit-animation-name: swim-left; animation-name: swim-left; }
+.bubbles { opacity: 0.7; -webkit-animation: bubble-rise linear infinite; animation: bubble-rise linear infinite; }
+@-webkit-keyframes weed-sway {
+  0% { -webkit-transform: rotate(-5deg); }
+  100% { -webkit-transform: rotate(5deg); }
+}
+@keyframes weed-sway {
+  0% { -webkit-transform: rotate(-5deg); transform: rotate(-5deg); }
+  100% { -webkit-transform: rotate(5deg); transform: rotate(5deg); }
+}
+@-webkit-keyframes swim-right {
+  0% { -webkit-transform: translate(-220px, 0); }
+  25% { -webkit-transform: translate(370px, -14px); }
+  50% { -webkit-transform: translate(960px, 0); }
+  75% { -webkit-transform: translate(1550px, 14px); }
+  100% { -webkit-transform: translate(2140px, 0); }
+}
+@keyframes swim-right {
+  0% { -webkit-transform: translate(-220px, 0); transform: translate(-220px, 0); }
+  25% { -webkit-transform: translate(370px, -14px); transform: translate(370px, -14px); }
+  50% { -webkit-transform: translate(960px, 0); transform: translate(960px, 0); }
+  75% { -webkit-transform: translate(1550px, 14px); transform: translate(1550px, 14px); }
+  100% { -webkit-transform: translate(2140px, 0); transform: translate(2140px, 0); }
+}
+@-webkit-keyframes swim-left {
+  0% { -webkit-transform: translate(2140px, 0); }
+  25% { -webkit-transform: translate(1550px, 14px); }
+  50% { -webkit-transform: translate(960px, 0); }
+  75% { -webkit-transform: translate(370px, -14px); }
+  100% { -webkit-transform: translate(-220px, 0); }
+}
+@keyframes swim-left {
+  0% { -webkit-transform: translate(2140px, 0); transform: translate(2140px, 0); }
+  25% { -webkit-transform: translate(1550px, 14px); transform: translate(1550px, 14px); }
+  50% { -webkit-transform: translate(960px, 0); transform: translate(960px, 0); }
+  75% { -webkit-transform: translate(370px, -14px); transform: translate(370px, -14px); }
+  100% { -webkit-transform: translate(-220px, 0); transform: translate(-220px, 0); }
+}
+@-webkit-keyframes bubble-rise {
+  0% { -webkit-transform: translate(0, 0); opacity: 0; }
+  12% { -webkit-transform: translate(0, -70px); opacity: 0.75; }
+  80% { -webkit-transform: translate(8px, -480px); opacity: 0.6; }
+  100% { -webkit-transform: translate(0, -600px); opacity: 0; }
+}
+@keyframes bubble-rise {
+  0% { -webkit-transform: translate(0, 0); transform: translate(0, 0); opacity: 0; }
+  12% { -webkit-transform: translate(0, -70px); transform: translate(0, -70px); opacity: 0.75; }
+  80% { -webkit-transform: translate(8px, -480px); transform: translate(8px, -480px); opacity: 0.6; }
+  100% { -webkit-transform: translate(0, -600px); transform: translate(0, -600px); opacity: 0; }
+}
+
+.stars { opacity: 0.6; -webkit-animation: twinkle ease-in-out infinite alternate; animation: twinkle ease-in-out infinite alternate; }
+.twinkle-a { -webkit-animation-duration: 5s; animation-duration: 5s; }
+.twinkle-b { -webkit-animation-duration: 7.5s; animation-duration: 7.5s; -webkit-animation-delay: -3s; animation-delay: -3s; }
+.ribbon {
+  opacity: 0.8;
+  -webkit-transform-origin: 50% 100%; transform-origin: 50% 100%;
+  -webkit-animation: aurora-sway ease-in-out infinite alternate; animation: aurora-sway ease-in-out infinite alternate;
+}
+.aur-a { -webkit-animation-duration: 13s; animation-duration: 13s; }
+.aur-b { -webkit-animation-duration: 17s; animation-duration: 17s; -webkit-animation-direction: alternate-reverse; animation-direction: alternate-reverse; }
+.aur-c { -webkit-animation-duration: 21s; animation-duration: 21s; -webkit-animation-delay: -8s; animation-delay: -8s; }
+@-webkit-keyframes twinkle {
+  0% { opacity: 0.15; }
+  100% { opacity: 1; }
+}
+@keyframes twinkle {
+  0% { opacity: 0.15; }
+  100% { opacity: 1; }
+}
+@-webkit-keyframes aurora-sway {
+  0% { -webkit-transform: translateX(-50px) skewX(-6deg); opacity: 0.5; }
+  100% { -webkit-transform: translateX(50px) skewX(6deg); opacity: 1; }
+}
+@keyframes aurora-sway {
+  0% { -webkit-transform: translateX(-50px) skewX(-6deg); transform: translateX(-50px) skewX(-6deg); opacity: 0.5; }
+  100% { -webkit-transform: translateX(50px) skewX(6deg); transform: translateX(50px) skewX(6deg); opacity: 1; }
+}
+
 .scene-clock {
   position: absolute;
   right: 72px; bottom: 48px;
@@ -629,13 +741,13 @@ main { margin-top: 150px; }
   opacity: 0.8;
 }
 
-/* ---------- Scene picker: sized to its two cards, each with a still of the real scene ---------- */
-.panel.scenes { left: 360px; right: 360px; top: 230px; bottom: auto; }
-.scene-row { display: -webkit-flex; display: flex; margin-top: 24px; }
+/* ---------- Scene picker: a grid of three cards a row, each with a still of the real scene ---------- */
+.panel.scenes { top: 96px; bottom: auto; }
+.scene-row { display: -webkit-flex; display: flex; margin-top: 28px; }
 .scene-card {
   position: relative;
-  width: 520px; height: 350px;   /* 2 x 520 + 48 = the panel's 1088px content width */
-  margin-right: 48px;
+  width: 414px; height: 306px;   /* 3 x 414 + 2 x 40 fits the panel's 1326px content width */
+  margin-right: 40px;
   padding-top: 20px;
   font: inherit; color: inherit; outline: none; cursor: pointer;
   border-radius: 24px;
@@ -655,14 +767,17 @@ main { margin-top: 150px; }
   box-shadow: 0 0 0 4px #0b111b, 0 0 0 8px #d8ecff, 0 0 30px 8px rgba(140, 200, 255, 0.45);
   z-index: 2;
 }
-.scene-prev { position: relative; width: 480px; height: 270px; border-radius: 14px; overflow: hidden; background: #0a0f17; }
+.scene-prev { position: relative; width: 376px; height: 212px; border-radius: 14px; overflow: hidden; background: #0a0f17; }
 .scene-mini {
   position: absolute; left: 0; top: 0;
   width: 1920px; height: 1080px;
-  -webkit-transform: scale(0.25); transform: scale(0.25);
+  -webkit-transform: scale(0.19584); transform: scale(0.19584);   /* 376 / 1920 */
   -webkit-transform-origin: 0 0; transform-origin: 0 0;
 }
 .scene-mini * { -webkit-animation: none !important; animation: none !important; }
 .scene-mini .mini-scenery { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 .scene-mini .fire-glow { opacity: 0.16; }
+.scene-mini .stars { opacity: 0.6; }
+.mini-clock { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 260px; font-weight: 200; color: #ffffff; }
 .scene-card .pname { margin-top: 16px; font-size: 28px; }
+.scene-card.sel .pname { color: #f4c27a; }

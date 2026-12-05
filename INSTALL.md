@@ -123,7 +123,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 - Highlight a **weather card** and press **OK** for that city's 5‑day forecast. **◀ ▶** shows the other cities.
 - **Back** never closes YingTV or does anything surprising. It closes whatever is open; on the home screen it moves the highlight back to the first app.
 - After a few minutes without a button press, YingTV fades to just the clock and the mountains. Press any button to bring everything back. (That first press only wakes the screen.)
-- Press **Scenes** on the home screen to fill the screen with falling snow or a fireplace (silent). Press any button to close it. In **Settings**, **Ambient mode shows** chooses whether the idle screen is the clock or one of these scenes.
+- Press **Scenes** on the home screen to fill the screen with falling snow, a fireplace, rain, an aquarium or the northern lights (all silent). Press any button to close it. In **Settings**, **Ambient mode shows** opens the same choices plus the plain clock, for what the idle screen shows.
 - Weather updates every 30 minutes. If the internet is down, you'll see the last weather it got, with a note saying when.
 
 ---

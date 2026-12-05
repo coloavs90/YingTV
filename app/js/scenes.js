@@ -4,8 +4,14 @@
   'use strict';
 
   var NS = 'http://www.w3.org/2000/svg';
-  var LIST = [{ id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }];
-  var builders = { snow: buildSnow, fire: buildFire };   // id -> function (root, still) that fills the scene
+  var LIST = [
+    { id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }, { id: 'rain', name: 'Rain' },
+    { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' }
+  ];
+  // id -> function (root, still) that fills the scene. Every animated element carries the
+  // class 'anim', so one CSS rule can pause them all.
+  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora };
+  var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
   var showing = null, exitCb = null, timers = [];
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
   var DRIFT_PX = 12;
@@ -39,7 +45,7 @@
 
   /* ---------- Snowfall ---------- */
   function snowLayer(parent, cls, seed, count, rMin, rMax, opacity) {
-    var rand = rng(seed), layer = div('snow-layer ' + cls, parent);
+    var rand = rng(seed), layer = div('snow-layer anim ' + cls, parent);
     var svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 1980 2160');   // 60px wider than the screen: covers the sway
     svg.setAttribute('aria-hidden', 'true');
@@ -117,7 +123,7 @@
     svgEl('rect', { x: 760, y: 880, width: 400, height: 28, rx: 14, fill: '#4a2f1f' }, room);
 
     // Warm light on the hearth floor: one flat ellipse, opacity pulse.
-    var glow = svgBox('fire-glow', f, 360, 900, 1200, 110);
+    var glow = svgBox('fire-glow anim', f, 360, 900, 1200, 110);
     svgEl('ellipse', { cx: 600, cy: 47, rx: 570, ry: 40, fill: '#f39a2b' }, glow.svg);
 
     // Three flame layers, back to front. Each is one small element with one animation.
@@ -129,7 +135,7 @@
       { cls: 'flame-inner', fill: '#ffd166', x: 868, y: 690, w: 184, h: 210 }
     ];
     layers.forEach(function (L) {
-      var b = svgBox('flame ' + L.cls, f, L.x, L.y, L.w, L.h);
+      var b = svgBox('flame anim ' + L.cls, f, L.x, L.y, L.w, L.h);
       svgEl('path', { d: tongues, fill: L.fill, transform: 'scale(' + (L.w / 300) + ' ' + (L.h / 400) + ')' }, b.svg);
     });
 
@@ -145,9 +151,176 @@
       em.style.width = sz + 'px'; em.style.height = sz + 'px';
       em.style.webkitAnimationDuration = em.style.animationDuration = (3.2 + er() * 3).toFixed(2) + 's';
       em.style.webkitAnimationDelay = em.style.animationDelay = (-er() * 6).toFixed(2) + 's';
-      em.className = 'ember ember-' + (i % 3);
+      em.className = 'ember anim ember-' + (i % 3);
     }
     if (!still) addClock(f);
+  }
+
+  /* ---------- Rain (over the home screen's mountains) ---------- */
+  var RAIN_SLANT = 180;   // px sideways per 1080px of fall; the streaks lean the same way
+
+  function rainLayer(parent, cls, seed, count, len, width, opacity) {
+    var rand = rng(seed), layer = div('rain-layer anim ' + cls, parent);
+    var W = 1920 + RAIN_SLANT, svg = svgEl('svg', { viewBox: '0 0 ' + W + ' 2160', 'aria-hidden': 'true', opacity: opacity }, layer);
+    // One loop moves the layer by (-RAIN_SLANT, +1080), so every streak is also drawn one step
+    // along that line in both directions: the restart is seamless.
+    var i, k;
+    for (i = 0; i < count; i++) {
+      var x0 = rand() * (W + 2 * RAIN_SLANT), y0 = rand() * 1080, l = len * (0.7 + rand() * 0.6);
+      for (k = -1; k < 3; k++) {
+        var x = x0 - k * RAIN_SLANT, y = y0 + k * 1080, dx = l * RAIN_SLANT / 1080;
+        if (y + l < 0 || y > 2160 || x < -dx || x > W + dx) continue;
+        svgEl('line', { x1: x.toFixed(1), y1: y.toFixed(1), x2: (x - dx).toFixed(1), y2: (y + l).toFixed(1),
+          stroke: '#c4d3e6', 'stroke-width': width, 'stroke-linecap': 'round' }, svg);
+      }
+    }
+  }
+
+  function buildRain(root, still) {
+    var s = div('scene-rain', root);
+    // A grey veil and a low cloud deck turn the mountains into a rainy day (static).
+    var sky = svgEl('svg', { viewBox: '0 0 1920 1080', 'aria-hidden': 'true', 'class': 'rain-sky' }, s);
+    svgEl('rect', { x: -40, y: -40, width: 2000, height: 1160, fill: '#1c2430', opacity: 0.55 }, sky);
+    var r = rng(9), i;
+    for (i = 0; i < 9; i++) {
+      svgEl('ellipse', { cx: -60 + i * 260 + r() * 80, cy: 40 + r() * 60, rx: 260 + r() * 90, ry: 90 + r() * 40, fill: '#4a5463', opacity: 0.9 }, sky);
+    }
+    for (i = 0; i < 8; i++) {
+      svgEl('ellipse', { cx: 60 + i * 270 + r() * 80, cy: -10 + r() * 40, rx: 220 + r() * 80, ry: 80 + r() * 30, fill: '#5a6474' }, sky);
+    }
+    rainLayer(s, 'rain-far', 41, 260, 40, 1.5, 0.35);
+    rainLayer(s, 'rain-mid', 42, 150, 62, 2, 0.5);
+    rainLayer(s, 'rain-near', 43, 70, 95, 3, 0.65);
+    if (!still) addClock(s);
+  }
+
+  /* ---------- Aquarium ---------- */
+  function fishPath(svg, color, fin) {   // a fish facing right in a 160x80 box
+    svgEl('path', { d: 'M38 40 L4 12 L12 40 L4 68 Z', fill: fin }, svg);
+    svgEl('path', { d: 'M28 40 C48 8 110 4 150 36 Q156 40 150 44 C110 76 48 72 28 40 Z', fill: color }, svg);
+    svgEl('path', { d: 'M78 14 Q96 0 112 18 Z', fill: fin }, svg);
+    svgEl('path', { d: 'M92 26 L100 54', stroke: fin, 'stroke-width': 5, 'stroke-linecap': 'round', opacity: 0.7 }, svg);
+    svgEl('circle', { cx: 130, cy: 34, r: 6, fill: '#0b1520' }, svg);
+  }
+
+  function buildAquarium(root, still) {
+    var a = div('scene-aqua', root);
+    // Water in flat bands, faint light shafts, sand and rocks (one static svg, 24px of bleed
+    // on every side so the drift never shows an edge).
+    var bg = svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'aqua-bg' }, a);
+    svgEl('rect', { x: -24, y: -24, width: 1968, height: 1128, fill: '#0b3550' }, bg);
+    svgEl('rect', { x: -24, y: -24, width: 1968, height: 254, fill: '#16618a' }, bg);
+    svgEl('rect', { x: -24, y: 230, width: 1968, height: 230, fill: '#11507a' }, bg);
+    svgEl('rect', { x: -24, y: 460, width: 1968, height: 240, fill: '#0e4366' }, bg);
+    [[220, 160], [640, 120], [1180, 180], [1580, 110]].forEach(function (sh) {
+      svgEl('path', { d: 'M' + sh[0] + ' -24 L' + (sh[0] + sh[1]) + ' -24 L' + (sh[0] + sh[1] + 260) + ' 1104 L' + (sh[0] + 140) + ' 1104 Z', fill: '#ffffff', opacity: 0.045 }, bg);
+    });
+    svgEl('path', { d: 'M-24 900 C240 860 420 880 700 905 C980 930 1200 870 1500 880 C1700 888 1840 900 1944 890 L1944 1104 L-24 1104 Z', fill: '#a8946c' }, bg);
+    svgEl('path', { d: 'M-24 960 C300 930 600 975 960 965 C1300 955 1600 935 1944 955 L1944 1104 L-24 1104 Z', fill: '#c9b48a' }, bg);
+    svgEl('path', { d: 'M180 960 C190 880 260 850 330 870 C390 830 470 860 480 960 Z', fill: '#3b4a57' }, bg);
+    svgEl('path', { d: 'M250 965 C260 920 300 905 340 915 C370 900 420 920 420 965 Z', fill: '#2c3843' }, bg);
+    svgEl('path', { d: 'M1380 950 C1390 870 1480 830 1560 860 C1640 840 1700 900 1700 950 Z', fill: '#3b4a57' }, bg);
+    var r = rng(3), i;
+    for (i = 0; i < 40; i++) svgEl('circle', { cx: r() * 1920, cy: 975 + r() * 100, r: 2 + r() * 3, fill: '#a8946c' }, bg);
+
+    // Seaweed: each strand is its own small box that sways from its base.
+    var weeds = [[110, 330, '#2f8f5b'], [150, 260, '#3fa46a'], [540, 300, '#2f8f5b'], [585, 220, '#4bb375'],
+      [1010, 260, '#3fa46a'], [1300, 340, '#2f8f5b'], [1345, 250, '#4bb375'], [1760, 300, '#3fa46a'], [1800, 220, '#2f8f5b']];
+    weeds.forEach(function (w, n) {
+      var b = svgBox('weed anim', a, w[0] - 30, 960 - w[1], 60, w[1]), H = w[1];
+      svgEl('path', { d: 'M24 ' + H + ' C6 ' + (H * 0.75) + ' 44 ' + (H * 0.5) + ' 24 ' + (H * 0.25) + ' C16 ' + (H * 0.12) + ' 26 4 30 0 C40 ' + (H * 0.14) + ' 30 ' + (H * 0.26) + ' 38 ' + (H * 0.3) +
+        ' C56 ' + (H * 0.55) + ' 22 ' + (H * 0.75) + ' 40 ' + H + ' Z', fill: w[2] }, b.svg);
+      b.div.style.webkitAnimationDuration = b.div.style.animationDuration = (4.5 + (n % 3) * 1.3) + 's';
+      b.div.style.webkitAnimationDelay = b.div.style.animationDelay = (-n * 1.1) + 's';
+    });
+
+    // Fish: each box swims straight across on its own speed and delay; the inline transform
+    // is where it sits in the picker's still.
+    var fish = [
+      { y: 260, s: 1, dir: 1, c: '#f4a13a', f: '#d9782a', dur: 34, x: 300 },
+      { y: 420, s: 0.7, dir: -1, c: '#ffd166', f: '#e0a93a', dur: 42, x: 1250 },
+      { y: 560, s: 1.2, dir: 1, c: '#ff7a59', f: '#d9543a', dur: 28, x: 820 },
+      { y: 330, s: 0.6, dir: -1, c: '#8fd3ff', f: '#5aa8dc', dur: 50, x: 1550 },
+      { y: 700, s: 0.8, dir: -1, c: '#f4a13a', f: '#d9782a', dur: 38, x: 400 },
+      { y: 180, s: 0.55, dir: 1, c: '#ffd166', f: '#e0a93a', dur: 56, x: 1000 }
+    ];
+    fish.forEach(function (F, n) {
+      var w = Math.round(160 * F.s), ht = Math.round(80 * F.s);
+      var b = svgBox('fish anim ' + (F.dir > 0 ? 'swim-right' : 'swim-left'), a, 0, F.y, w, ht);
+      var g = svgEl('g', { transform: (F.dir > 0 ? '' : 'translate(' + w + ' 0) scale(-1 1) ') + 'scale(' + F.s + ')' }, b.svg);
+      fishPath(g, F.c, F.f);
+      b.div.style.webkitTransform = b.div.style.transform = 'translate(' + F.x + 'px, 0)';
+      b.div.style.webkitAnimationDuration = b.div.style.animationDuration = F.dur + 's';
+      b.div.style.webkitAnimationDelay = b.div.style.animationDelay = (-((n * 0.37) % 1) * F.dur).toFixed(1) + 's';
+    });
+
+    // Bubbles: short columns rising from the rocks and the sand.
+    [[300, 0], [330, 2.6], [1500, 1.3], [1540, 4.1], [880, 3.2]].forEach(function (B, n) {
+      var b = svgBox('bubbles anim', a, B[0], 760, 40, 150);
+      svgEl('circle', { cx: 20, cy: 130, r: 9, fill: 'none', stroke: '#cfeaff', 'stroke-width': 3 }, b.svg);
+      svgEl('circle', { cx: 12, cy: 80, r: 6, fill: 'none', stroke: '#cfeaff', 'stroke-width': 3 }, b.svg);
+      svgEl('circle', { cx: 24, cy: 30, r: 4.5, fill: 'none', stroke: '#cfeaff', 'stroke-width': 2.5 }, b.svg);
+      b.div.style.webkitAnimationDuration = b.div.style.animationDuration = (6 + (n % 2) * 1.5) + 's';
+      b.div.style.webkitAnimationDelay = b.div.style.animationDelay = (-B[1]) + 's';
+    });
+    if (!still) addClock(a);
+  }
+
+  /* ---------- Northern lights ---------- */
+  // A ribbon of light: three stacked bands that follow one wavy line, dimmer as they rise
+  // (flat steps instead of a gradient), tapering to points at both ends. Drawn in a w x 480 box.
+  function ribbon(svg, color, w, amp, phase) {
+    var steps = [[0, 46, 0.9], [46, 74, 0.45], [120, 140, 0.2]], n = 32;
+    steps.forEach(function (st) {
+      var top = [], bot = [], j;
+      for (j = 0; j <= n; j++) {
+        var t = j / n, x = t * w, taper = Math.sin(t * Math.PI);
+        var line = 400 + Math.sin(t * Math.PI * 2 + phase) * amp + Math.sin(t * 9 + phase) * amp * 0.25;
+        top.push(x.toFixed(0) + ' ' + (line - (st[0] + st[1]) * taper).toFixed(0));
+        bot.unshift(x.toFixed(0) + ' ' + (line - st[0] * taper).toFixed(0));
+      }
+      svgEl('path', { d: 'M' + top.join(' L') + ' L' + bot.join(' L') + ' Z', fill: color, opacity: st[2] }, svg);
+    });
+  }
+
+  function buildAurora(root, still) {
+    var a = div('scene-aurora', root);
+    var bg = svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'aurora-bg' }, a);
+    svgEl('rect', { x: -24, y: -24, width: 1968, height: 1128, fill: '#060b17' }, bg);
+    var r = rng(17), i;
+    for (i = 0; i < 160; i++) svgEl('circle', { cx: r() * 1968 - 24, cy: r() * 700 - 24, r: 0.8 + r() * 1.4, fill: '#ffffff', opacity: 0.3 + r() * 0.5 }, bg);
+    // Two sparse layers of brighter stars that slowly fade in and out.
+    ['twinkle-a', 'twinkle-b'].forEach(function (cls, n) {
+      var b = svgBox('stars anim ' + cls, a, 0, 0, 1920, 640), rr = rng(70 + n);
+      for (i = 0; i < 26; i++) svgEl('circle', { cx: rr() * 1920, cy: rr() * 620, r: 1.8 + rr() * 1.4, fill: '#ffffff' }, b.svg);
+    });
+    // Ribbons: each its own box, swaying and brightening on its own timing.
+    [{ c: '#8a6fe0', x: 40, y: -150, w: 1300, amp: 50, ph: 4.0, cls: 'aur-c' },
+      { c: '#3ee6a5', x: 140, y: -40, w: 1560, amp: 70, ph: 0.3, cls: 'aur-a' },
+      { c: '#29c2b9', x: 560, y: 40, w: 1300, amp: 55, ph: 2.1, cls: 'aur-b' }].forEach(function (R) {
+      var b = svgBox('ribbon anim ' + R.cls, a, R.x, R.y, R.w, 480);
+      ribbon(b.svg, R.c, R.w, R.amp, R.ph);
+    });
+    // Foreground: a far ridge, snowy ground and a few pines (static).
+    var fg = svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'aurora-fg' }, a);
+    svgEl('path', { d: 'M-24 760 L180 640 L330 700 L520 590 L700 690 L900 620 L1120 720 L1330 600 L1520 680 L1700 630 L1944 720 L1944 1104 L-24 1104 Z', fill: '#121c2e' }, fg);
+    svgEl('path', { d: 'M520 590 L470 620 L505 618 L520 640 L545 625 L570 618 Z M1330 600 L1290 625 L1320 622 L1340 640 L1360 626 L1385 628 Z', fill: '#8592a8' }, fg);
+    svgEl('path', { d: 'M-24 880 C300 840 640 860 960 870 C1300 880 1620 840 1944 860 L1944 1104 L-24 1104 Z', fill: '#6a7891' }, fg);
+    svgEl('path', { d: 'M-24 950 C400 925 800 960 1200 950 C1500 942 1750 930 1944 940 L1944 1104 L-24 1104 Z', fill: '#7f8ca4' }, fg);
+    [[90, 230], [190, 170], [1560, 210], [1650, 290], [1760, 190], [1850, 240]].forEach(function (p) {
+      var x = p[0], hgt = p[1], base = 900, d = 'M' + x + ' ' + (base - hgt), k;
+      for (k = 1; k <= 4; k++) {
+        var yy = base - hgt + hgt * k / 4, ww = hgt * 0.13 * k / 1.4;
+        d += ' L' + (x + ww) + ' ' + yy + ' L' + (x + ww * 0.45) + ' ' + yy;
+      }
+      d += ' L' + (x + 6) + ' ' + (base + 20) + ' L' + (x - 6) + ' ' + (base + 20);
+      for (k = 4; k >= 1; k--) {
+        var y2 = base - hgt + hgt * k / 4, w2 = hgt * 0.13 * k / 1.4;
+        d += ' L' + (x - w2 * 0.45) + ' ' + y2 + ' L' + (x - w2) + ' ' + y2;
+      }
+      svgEl('path', { d: d + ' Z', fill: '#050810' }, fg);
+    });
+    if (!still) addClock(a);
   }
 
   /* ---------- Engine ---------- */
@@ -179,7 +352,7 @@
       } while (t === last);
       last = t;
       el.style.webkitTransform = el.style.transform = t;
-      if (showing === 'snow') {   // the mountains drift with the snow; a slight scale hides the edges
+      if (OVER_SCENERY[showing]) {   // the mountains drift along; a slight scale hides their edges
         var sc = document.getElementById('scenery');
         sc.style.webkitTransform = sc.style.transform = t + ' scale(1.0125)';
       }
@@ -224,11 +397,11 @@
   }
 
   // A still of a scene at full size, for the picker to shrink (CSS stops its animations).
-  // Snowfall falls over the home screen's mountains, so it gets a copy of them in their
-  // current colors.
+  // Snowfall and Rain fall over the home screen's mountains, so they get a copy of them in
+  // their current colors. 'clock' is ambient mode's plain clock, for the Settings picker.
   function still(id) {
     var box = div('scene-mini');
-    if (id === 'snow') {
+    if (OVER_SCENERY[id] || id === 'clock') {
       var sc = document.getElementById('scenery').cloneNode(true);
       sc.removeAttribute('id');
       sc.removeAttribute('style');
@@ -236,6 +409,10 @@
       box.appendChild(sc);
     }
     if (builders[id]) builders[id](box, true);
+    if (id === 'clock') {
+      var d = new Date();
+      div('mini-clock', box).textContent = window.YingSettings.timeText(d.getHours(), d.getMinutes());
+    }
     return box;
   }
 

@@ -131,7 +131,10 @@ check('scenes button', async (page) => {
   if (f !== 'scenes-btn') throw new Error('focus on ' + f);
   await page.keyboard.press('Enter');
   const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"]'), (e) => e.textContent));
-  if (t.length !== 2 || !/Snowfall/.test(t[0]) || !/Fireplace/.test(t[1])) throw new Error('cards: ' + t.join('|'));
+  const want = ['Snowfall', 'Fireplace', 'Rain', 'Aquarium', 'Northern lights'];
+  if (t.join('|') !== want.join('|')) throw new Error('cards: ' + t.join('|'));
+  const rows = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay .scene-row'), (r) => r.children.length));
+  if (rows.join() !== '3,2') throw new Error('rows: ' + rows.join());
 });
 
 async function openPicker(page) {
@@ -348,6 +351,87 @@ check('no weather: cards say so, with no icon', async (page) => {
   }));
   if (r.icons) throw new Error(r.icons + ' weather icons without data');
   if (r.status) throw new Error('status line also shown: ' + r.status);
+});
+
+check('new scenes start, flat, one animation per element', async (page) => {
+  for (const id of ['rain', 'aquarium', 'aurora']) {
+    const r = await page.evaluate((i) => {
+      YingScenes.start(i);
+      const sc = document.getElementById('scene');
+      const anim = [].slice.call(sc.querySelectorAll('.anim'));
+      return {
+        cur: YingScenes.current(), on: sc.classList.contains('on'),
+        grad: sc.querySelectorAll('linearGradient, radialGradient').length,
+        n: anim.length,
+        moving: anim.filter((e) => (getComputedStyle(e).animationName || 'none') !== 'none').length,
+        nested: anim.filter((e) => e.parentNode.closest('.anim')).length,
+        clock: !!sc.querySelector('.scene-clock')
+      };
+    }, id);
+    if (r.cur !== id || !r.on || !r.clock) throw new Error(id + ' did not start: ' + JSON.stringify(r));
+    if (r.grad) throw new Error(id + ': ' + r.grad + ' gradients');
+    if (!r.n || r.moving !== r.n) throw new Error(id + ': ' + r.moving + ' of ' + r.n + ' animate');
+    if (r.nested) throw new Error(id + ': animated element inside another');
+  }
+});
+
+check('every scene pauses when hidden', async (page) => {
+  for (const sc of await page.evaluate(() => YingScenes.LIST.map((x) => x.id))) {
+    const left = await page.evaluate((i) => {
+      YingScenes.start(i);
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      const running = [].filter.call(document.querySelectorAll('#scene *'), (e) => {
+        const c = getComputedStyle(e);
+        return (c.animationName || 'none') !== 'none' && c.animationPlayState !== 'paused';
+      }).length;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      document.dispatchEvent(new Event('visibilitychange'));
+      return running;
+    }, sc);
+    if (left) throw new Error(sc + ': ' + left + ' animations still running while hidden');
+  }
+});
+
+check('rain drifts the landscape too; aquarium does not', async (page) => {
+  await page.clock.install();
+  await page.reload();
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingScenes.start('rain'));
+  await page.clock.runFor(3 * 60 * 1000 + 100);
+  const rain = await page.evaluate(() => document.getElementById('scenery').style.transform);
+  if (!/translate/.test(rain)) throw new Error('rain scenery: ' + rain);
+  await page.evaluate(() => YingScenes.start('aquarium'));
+  await page.clock.runFor(3 * 60 * 1000 + 100);
+  const aq = await page.evaluate(() => ({ sc: document.getElementById('scenery').style.transform, root: document.querySelector('#scene > div').style.transform }));
+  if (aq.sc || !/translate/.test(aq.root)) throw new Error('aquarium: ' + JSON.stringify(aq));
+});
+
+check('ambient mode shows: one button opens the picker, with Clock first', async (page) => {
+  await page.evaluate(() => { YingSettingsUI.open(); YingNav.focus(document.querySelector('[data-nav-id="ambshow"]')); });
+  if ((await page.textContent('[data-nav-id="ambshow"]')) !== 'Clock') throw new Error('label not Clock');
+  await page.keyboard.press('Enter');
+  const r = await page.evaluate(() => ({
+    names: [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"] .pname'), (e) => e.textContent),
+    focus: (document.querySelector('.focused') || {}).getAttribute('data-nav-id')
+  }));
+  if (r.names[0] !== '✓ Clock' || r.names.length !== 6) throw new Error('cards: ' + r.names.join('|'));
+  if (r.focus !== 'scene:clock') throw new Error('focus on ' + r.focus);
+  await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="scene:rain"]')));
+  await page.keyboard.press('Enter');
+  const after = await page.evaluate(() => ({
+    v: YingSettings.get().ambientShows, scene: YingScenes.current(),
+    label: document.querySelector('[data-nav-id="ambshow"]').textContent,
+    focus: (document.querySelector('.focused') || {}).getAttribute('data-nav-id'),
+    overlays: document.querySelectorAll('.overlay').length
+  }));
+  if (after.v !== 'rain' || after.scene || after.label !== 'Rain' || after.focus !== 'ambshow' || after.overlays !== 1) throw new Error(JSON.stringify(after));
+});
+
+check('stills in the picker do not animate', async (page) => {
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const n = await page.evaluate(() => [].filter.call(document.querySelectorAll('.scene-mini *'), (e) => (getComputedStyle(e).animationName || 'none') !== 'none').length);
+  if (n) throw new Error(n + ' animated elements in stills');
 });
 
 (async () => {

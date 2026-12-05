@@ -117,8 +117,7 @@
       choiceRow('Sky', 'sky', [['auto', 'Follows the sun'], ['night', 'Always night']], s.sky, function (x, v) { x.sky = v; }),
       choiceRow('Ambient mode', 'idle', S.IDLE_CHOICES.map(function (m) { return [m, m ? m + ' min' : 'Off']; }),
         s.idleMinutes, function (x, v) { x.idleMinutes = v; }),
-      choiceRow('Ambient mode shows', 'ambshow', [['clock', 'Clock'], ['snow', 'Snowfall'], ['fire', 'Fireplace']],
-        s.ambientShows, function (x, v) { x.ambientShows = v; })
+      row('Ambient mode shows', [btn(showName(s.ambientShows), 'ambshow', function () { openScenePicker(true); })])
     ]));
     scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Ambient mode: after this long without a button press, the screen shows just the clock and the mountains, or the scene you pick. Any button brings everything back.' }));
 
@@ -378,25 +377,41 @@
 
   /* ---------- Scene picker ---------- */
 
-  function openScenePicker() {
-    var scenes = window.YingScenes.LIST;
-    var cards = scenes.map(function (sc) {
-      var prev = h('div', { class: 'scene-prev' }, window.YingScenes.still(sc.id));
-      return h('button', {
-        class: 'scene-card nav-item', 'data-nav-id': 'scene:' + sc.id,
-        onselect: function () { N.pop(); window.YingScenes.start(sc.id); }
-      }, [prev, h('span', { class: 'pname', text: sc.name })]);
+  function showName(id) {
+    var list = window.YingScenes.LIST;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name;
+    return 'Clock';
+  }
+
+  /* Scenes, three to a row. With forAmbient, it picks what ambient mode shows instead of
+     starting a scene, and offers the plain clock first. */
+  function openScenePicker(forAmbient) {
+    var current = S.get().ambientShows;
+    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.LIST);
+    var initial = null, rows = [], i;
+    var cards = items.map(function (sc) {
+      var chosen = forAmbient && sc.id === current;
+      var card = h('button', {
+        class: 'scene-card nav-item' + (chosen ? ' sel' : ''), 'data-nav-id': 'scene:' + sc.id,
+        onselect: function () {
+          N.pop();
+          if (forAmbient) S.change(function (s) { s.ambientShows = sc.id; });
+          else window.YingScenes.start(sc.id);
+        }
+      }, [h('div', { class: 'scene-prev' }, window.YingScenes.still(sc.id)), h('span', { class: 'pname', text: (chosen ? '✓ ' : '') + sc.name })]);
+      if (chosen) initial = card;
+      return card;
     });
-    var ov = overlay('Scenes', 'Back to close', [
-      h('p', { class: 'note', text: 'Fills the screen until you press any button.' }),
-      h('div', { class: 'scene-row nav-row' }, cards)
-    ]);
+    for (i = 0; i < cards.length; i += 3) rows.push(h('div', { class: 'scene-row nav-row' }, cards.slice(i, i + 3)));
+    var ov = overlay(forAmbient ? 'Ambient mode shows' : 'Scenes', 'Back to close', [
+      h('p', { class: 'note', text: forAmbient ? 'Shown after the screen sits idle. Any button brings everything back.' : 'Fills the screen until you press any button.' })
+    ].concat(rows));
     ov.firstChild.className += ' scenes';
-    N.openOverlay(ov, {});
+    N.openOverlay(ov, { initial: initial });
   }
 
   window.YingSettingsUI = {
-    openScenePicker: openScenePicker,
+    openScenePicker: function () { openScenePicker(false); },
     open: openSettings,
     openAppPicker: openAppPicker
   };
