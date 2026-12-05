@@ -434,10 +434,12 @@
     var saveBtn = btn('Save', 'cal:save', save);
     var ov = overlay(i >= 0 ? 'Change calendar' : 'Add a calendar', 'Back to cancel', [
       h('ol', { class: 'steps' }, [
-        h('li', { text: 'In a web browser, open calendar.google.com \u2192 Settings \u2192 your calendar \u2192 Integrate calendar, and copy \u201cSecret address in iCal format\u201d.' }),
-        h('li', { text: 'Select the box below and press OK. On your phone, open SmartThings \u2192 this TV \u2192 the remote\u2019s keyboard, paste, and press Done.' }),
+        h('li', { text: 'On a computer (Google only shows this on the desktop website), open calendar.google.com \u2192 Settings \u2192 your calendar \u2192 Integrate calendar, and copy \u201cSecret address in iCal format\u201d.' }),
+        h('li', { text: 'Email that address to yourself. Open the email on your phone and copy the address from there.' }),
+        h('li', { text: 'Select the box below and press OK. In SmartThings on your phone, open this TV\u2019s remote, then its keyboard, paste, and press Done.' }),
         h('li', { text: 'Choose Save.' })
       ]),
+      h('p', { class: 'note', text: 'Keep the address private: anyone who has it can see this calendar.' }),
       h('div', { class: 'nav-row field-row' }, field),
       status,
       h('div', { class: 'nav-row cal-buttons' }, [saveBtn, btn('Cancel', 'cal:cancel', function () { N.pop(); })])
