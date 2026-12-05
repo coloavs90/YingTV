@@ -162,7 +162,7 @@ parse_scan() {
     /^[ \t]*"name":/    { label = (label == "" ? val($0) : val($0) " " label); next }
     /^[ \t]*"model":/   { label = (label == "" ? val($0) : label " " val($0)); next }
     /^[ \t]*"ready":/   { ready = val($0); next }
-    /^[ \t]*"notReadyReason":/ { reason = val($0); next }
+    /^[ \t]*"notReadyReason":/ { reason = val($0); if (reason == "null") reason = ""; next }
     END { if (ip != "") print ip "\t" ready "\t" label "\t" reason }
   '
 }
@@ -180,7 +180,7 @@ if [ -z "$TV" ]; then
       warn "No Samsung TV answered on this network."
       devmode_help
       A="$(ask $'\nPress Return to look again, or type the TV'"'"'s IP address: ')"
-      [ -n "$A" ] && TV="$A"
+      case "$A" in *.*) TV="$A" ;; ?*) warn "That doesn't look like an IP address (like 192.168.1.50)." ;; esac
       continue
     fi
     say "Found:"
@@ -193,13 +193,23 @@ if [ -z "$TV" ]; then
     done <<EOF
 $LIST
 EOF
-    DEF=1
-    if [ -n "$LAST" ]; then
-      I="$(printf '%s\n' "$LIST" | awk -F'\t' -v l="$LAST" '$1==l{print NR; exit}')"
-      [ -n "$I" ] && DEF="$I"
+    ANYWAY=''
+    if ! printf '%s\n' "$LIST" | awk -F'\t' '$2=="true"{f=1} END{exit !f}'; then
+      # Usually the first run: show the address to type into the TV right away.
+      warn "Your TV isn't ready to install to yet."
+      devmode_help
+      A="$(ask $'\nWhen the TV has restarted, press Return to look again.\n(Or type a TV'"'"'s number or IP address to try it anyway.) ')"
+      [ -z "$A" ] && continue
+      ANYWAY=1
+    else
+      DEF=1
+      if [ -n "$LAST" ]; then
+        I="$(printf '%s\n' "$LIST" | awk -F'\t' -v l="$LAST" '$1==l{print NR; exit}')"
+        [ -n "$I" ] && DEF="$I"
+      fi
+      A="$(ask $'\nWhich TV? Type its number, or an IP address ['"$DEF"']: ')"
+      [ -z "$A" ] && A="$DEF"
     fi
-    A="$(ask $'\nWhich TV? Type its number, or an IP address ['"$DEF"']: ')"
-    [ -z "$A" ] && A="$DEF"
     case "$A" in
       *.*) TV="$A" ;;
       *[!0-9]*) warn "Please type a number from the list or an IP address." ; continue ;;
@@ -207,7 +217,7 @@ EOF
          [ -z "$TV" ] && { warn "There's no TV number $A."; continue; } ;;
     esac
     R_READY="$(printf '%s\n' "$LIST" | awk -F'\t' -v t="$TV" '$1==t{print $2}')"
-    if [ "$R_READY" = false ]; then
+    if [ "$R_READY" = false ] && [ -z "$ANYWAY" ]; then
       warn "That TV isn't ready to install to yet."
       devmode_help
       if ! yes_no $'\nTry installing anyway?'; then TV=''; ask $'\nPress Return to look again. ' >/dev/null; fi

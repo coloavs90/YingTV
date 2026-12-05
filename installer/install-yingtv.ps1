@@ -168,7 +168,7 @@ if (-not $Tv) {
       Warn 'No Samsung TV answered on this network.'
       DevModeHelp
       $a = Read-Host "`nPress Enter to look again, or type the TV's IP address"
-      if ($a) { $Tv = $a.Trim() }
+      if ($a -match '\.') { $Tv = $a.Trim() } elseif ($a) { Warn "That doesn't look like an IP address (like 192.168.1.50)." }
       continue
     }
     Say 'Found:'
@@ -181,13 +181,23 @@ if (-not $Tv) {
       if ($t.ready) { Good 'ready' } else { Warn 'not ready'; if ($t.notReadyReason) { Write-Host "     $($t.notReadyReason)" -ForegroundColor DarkGray } }
       if ($t.ip -eq $last) { $def = $i + 1 }
     }
-    $a = Read-Host "`nWhich TV? Type its number, or an IP address [$def]"
-    if (-not $a) { $a = "$def" }
+    $anyway = $false
+    if (-not ($tvs | Where-Object { $_.ready })) {
+      # Usually the first run: show the address to type into the TV right away.
+      Warn "Your TV isn't ready to install to yet."
+      DevModeHelp
+      $a = Read-Host "`nWhen the TV has restarted, press Enter to look again.`n(Or type a TV's number or IP address to try it anyway.)"
+      if (-not $a) { continue }
+      $anyway = $true
+    } else {
+      $a = Read-Host "`nWhich TV? Type its number, or an IP address [$def]"
+      if (-not $a) { $a = "$def" }
+    }
     $chosen = $null
     if ($a -match '\.') { $Tv = $a.Trim() }
     elseif ($a -match '^\d+$' -and [int]$a -ge 1 -and [int]$a -le $tvs.Count) { $chosen = $tvs[[int]$a - 1]; $Tv = $chosen.ip }
     else { Warn 'Please type a number from the list or an IP address.'; continue }
-    if ($chosen -and -not $chosen.ready) {
+    if ($chosen -and -not $chosen.ready -and -not $anyway) {
       Warn "That TV isn't ready to install to yet."
       DevModeHelp
       if (-not (YesNo "`nTry installing anyway?")) { $Tv = ''; [void](Read-Host "`nPress Enter to look again") }

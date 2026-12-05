@@ -79,13 +79,13 @@ YingTV is a standard Tizen web app (`.wgt`). It's written so that TVs back to 20
 
 **Install it on your TV:** follow **[INSTALL.md](INSTALL.md)**. It's written for non-technical people and takes about 15 minutes the first time. You need a Mac, Windows or Linux computer on the same network and a free Samsung account; no developer tools. In short:
 
-1. On the TV, open **Apps**, type **1 2 3 4 5** and turn on **Developer Mode** with your computer's IP address. Restart the TV.
-2. Download this repository (**Code → Download ZIP**) and double-click **`Install on TV.command`** (Mac) or **`Install on TV (Windows).bat`** (Windows). On Linux, run `bash installer/install-yingtv.sh --source`.
-3. Pick your TV from the list. The first time, sign in to your Samsung account in the browser window that opens.
+1. Download this repository (**Code → Download ZIP**) and double-click **`Install on TV.command`** (Mac) or **`Install on TV (Windows).bat`** (Windows). On Linux, run `bash installer/install-yingtv.sh --source`. The installer shows your computer's address.
+2. On the TV, open **Apps**, type **1 2 3 4 5** and turn on **Developer Mode** with that address. Restart the TV.
+3. Back in the installer, pick your TV. The first time, sign in to your Samsung account in the browser window that opens.
 4. On the TV, add YingTV to the home row and move it to the front.
 5. In YingTV, open **Settings** (under the app tiles) to pick your cities, units and apps.
 
-Once a release is published, the installer can also run straight from the internet, with no download (see [INSTALL.md](INSTALL.md#part-3--run-the-installer)). Prefer Samsung's Tizen Studio? That route is still documented under [Advanced](INSTALL.md#advanced-install-with-tizen-studio).
+Once a release is published, the installer can also run straight from the internet, with no download (see [INSTALL.md](INSTALL.md#part-1--start-the-installer)). Prefer Samsung's Tizen Studio? That route is still documented under [Advanced](INSTALL.md#advanced-install-with-tizen-studio).
 
 The installer is a thin YingTV wrapper around [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) (GPL-3.0), which makes the Samsung certificate and installs the package. It downloads a pinned version of Apps2Samsung's command-line tool from that project's GitHub releases and checks its SHA-256 before running it; Apps2Samsung itself is not included in this repository.
 
