@@ -57,7 +57,7 @@ It shows **your computer's address** (like `192.168.1.20`). Leave it open.
 Open **Apps** and type **1 2 3 4 5** — **fast**, all within 1–2 seconds. No number buttons? Press **123** first for the on-screen pad (or use the SmartThings app on your phone). Turn **Developer Mode** on, enter the address from step 1, then **hard-reboot the TV**: hold the power button for a few seconds until it restarts (a quick press just puts it to sleep).
 
 ### 3️⃣ Pick your TV
-Back in the installer, press **Return** and pick your TV. The first time, sign in to Samsung in the browser window that opens. Wait for **Done!**
+Back in the installer, press **Return** and pick your TV. The first time, sign in to Samsung in the browser window that opens. Wait for **Done!** It then offers to install **Jellyfin** too (answer **y** if you use it).
 
 ### 4️⃣ Put it first
 On the TV: **Apps** → highlight **YingTV** → **Add to Home**, then move it all the way left.
