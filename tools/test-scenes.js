@@ -434,6 +434,113 @@ check('stills in the picker do not animate', async (page) => {
   if (n) throw new Error(n + ' animated elements in stills');
 });
 
+check('northern lights ribbons fit inside their boxes', async (page) => {
+  const bad = await page.evaluate(() => {
+    YingScenes.start('aurora');
+    return [].map.call(document.querySelectorAll('#scene .ribbon svg'), (svg) => {
+      const vb = svg.viewBox.baseVal, b = svg.getBBox();
+      return b.y < 0 || b.x < 0 || b.y + b.height > vb.height || b.x + b.width > vb.width ? JSON.stringify([b.y + b.height, vb.height]) : '';
+    }).filter(Boolean);
+  });
+  if (bad.length) throw new Error('clipped ribbons: ' + bad.join(' '));
+});
+
+check('long app names shrink, then wrap, in a wide font', async (page) => {
+  const N = ['Moonlight Game Streaming', 'Crunchyroll', 'Samsung TV Plus', 'SmartThings', 'Prime Video', 'Paramount+', 'Samsung Health', 'Universal Guide', 'Netflix', 'Plex', 'Hulu'];
+  for (const n of [4, 5, 6, 9, 11]) {
+    await page.evaluate((t) => {
+      if (!document.getElementById('wide')) {
+        const st = document.createElement('style'); st.id = 'wide';
+        st.textContent = 'body, button { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
+        document.head.appendChild(st);
+      }
+      YingSettings.change((s) => { s.tiles = t; });
+    }, N.slice(0, n).map((name, i) => ({ id: 'x' + i, name })));
+    const r = await page.evaluate(() => {
+      const ls = [].slice.call(document.querySelectorAll('.tile.app .label'));
+      return {
+        cut: ls.filter((l) => l.scrollWidth > l.clientWidth + 1 || l.scrollHeight > l.clientHeight + 1).map((l) => l.textContent),
+        out: ls.filter((l) => l.getBoundingClientRect().bottom > l.parentNode.getBoundingClientRect().bottom).map((l) => l.textContent),
+        sizes: ls.map((l) => getComputedStyle(l).fontSize).filter((v, i, a) => a.indexOf(v) === i)
+      };
+    });
+    if (r.cut.length || r.out.length || r.sizes.length !== 1) throw new Error(n + ' tiles: ' + JSON.stringify(r));
+  }
+});
+
+check('add app lists each app once, even when the TV reports it twice', async (page) => {
+  await page.addInitScript(() => {
+    const apps = [
+      ['111299001912', 'YouTube'], ['9Ur5IzDKqV.TizenYouTube', 'YouTube'],
+      ['3201707014489', 'YouTube TV'], ['PvWgqxV3Xa.YouTubeTV', 'YouTube TV'],
+      ['a.netflix', 'Netflix'], ['b.netflix', 'Netflix'], ['c.plex', 'Plex'], ['d.kids', 'YouTube Kids']
+    ].map(([id, name]) => ({ id, name, iconPath: '', show: true }));
+    window.tizen = { application: {
+      getAppsInfo: (ok) => setTimeout(() => ok(apps), 0),
+      getCurrentApplication: () => ({ appInfo: { id: 'yingtv.self', version: '' } }),
+      launch: () => {}
+    } };
+  });
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingSettingsUI.openAppPicker());
+  await page.waitForSelector('.pick');
+  const names = await page.evaluate(() => [].map.call(document.querySelectorAll('.pick .pname'), (e) => e.textContent).sort());
+  if (names.join('|') !== 'Netflix|Plex|YouTube|YouTube Kids|YouTube TV') throw new Error(names.join('|'));
+  const yt = await page.evaluate(() => [].filter.call(document.querySelectorAll('.pick'), (e) => /^YouTube$/.test(e.querySelector('.pname').textContent))[0].getAttribute('data-nav-id'));
+  if (yt !== 'app:111299001912') throw new Error('kept ' + yt);
+});
+
+check('calendar addresses are cleaned when saved', async (page) => {
+  const r = await page.evaluate(() => {
+    YingSettings.change((s) => { s.calendars = [{ url: ' webcal://calendar.google.com/a/basic.ics ' }, { url: 'not a link' }, { url: 'http://x.com/a.ics' },
+      { url: 'https://calendar.google.com/b/basic.ics' }, { url: 'https://c.com/c.ics' }, { url: 'https://d.com/d.ics' }]; });
+    return YingSettings.get().calendars.map((c) => c.url);
+  });
+  if (r.join(' ') !== 'https://calendar.google.com/a/basic.ics https://calendar.google.com/b/basic.ics https://c.com/c.ics') throw new Error(r.join(' '));
+});
+
+const ICS = 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Family\r\nBEGIN:VEVENT\r\nSUMMARY:A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+const focusedNav = (page) => page.evaluate(() => { const f = document.querySelector('.focused'); return f ? f.getAttribute('data-nav-id') : null; });
+
+check('add a calendar: type in a real text box, save, and it is checked', async (page) => {
+  await page.route(/calendar\.google\.com/, (r) => r.fulfill({ status: 200, body: ICS, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.evaluate(() => { YingSettingsUI.open(); YingNav.focus(document.querySelector('[data-nav-id="add-cal"]')); });
+  await page.keyboard.press('Enter');
+  if (await focusedNav(page) !== 'cal:field') throw new Error('starts on ' + await focusedNav(page));
+  await page.keyboard.press('Enter');
+  if (await page.evaluate(() => document.activeElement.tagName) !== 'INPUT') throw new Error('OK did not open the box for typing');
+  await page.keyboard.type('https://calendar.google.com/calendar/ical/x/private-1/basic.icsZ');
+  await page.keyboard.press('Backspace');            // edits the text; doesn't close anything
+  await page.keyboard.press('ArrowLeft');            // moves the caret, not the focus
+  const mid = await page.evaluate(() => ({ v: document.querySelector('.field').value, a: document.activeElement.tagName, o: document.querySelectorAll('.overlay').length }));
+  if (mid.v !== 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics' || mid.a !== 'INPUT' || mid.o !== 2) throw new Error('typing: ' + JSON.stringify(mid));
+  await page.keyboard.press('Escape');               // leaves the box, keeps the screen
+  const left = await page.evaluate(() => ({ a: document.activeElement.tagName, o: document.querySelectorAll('.overlay').length }));
+  if (left.a === 'INPUT' || left.o !== 2) throw new Error('back: ' + JSON.stringify(left));
+  await page.keyboard.press('ArrowDown');
+  if (await focusedNav(page) !== 'cal:save') throw new Error('down went to ' + await focusedNav(page));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Read/.test((document.querySelector('.cal-status') || {}).textContent || ''));
+  const r = await page.evaluate(() => ({ cals: YingSettings.get().calendars, st: document.querySelector('.cal-status').textContent, row: document.querySelector('[data-nav-id="cal0:change"]').closest('.srow').textContent }));
+  if (r.cals.length !== 1 || r.cals[0].url !== 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics') throw new Error(JSON.stringify(r.cals));
+  if (r.st !== '✓ Read “Family”, 2 events') throw new Error('status: ' + r.st);
+  if (/private-1/.test(r.row)) throw new Error('secret part shown: ' + r.row);
+});
+
+check('calendar: empty box and a wrong address explain themselves', async (page) => {
+  await page.route(/calendar\.google\.com/, (r) => r.fulfill({ status: 404, body: 'nope', headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.evaluate(() => { YingSettingsUI.open(); YingNav.focus(document.querySelector('[data-nav-id="add-cal"]')); });
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="cal:save"]')));
+  await page.keyboard.press('Enter');
+  const msg = await page.textContent('.cal-msg');
+  if (!/empty/.test(msg)) throw new Error('empty: ' + msg);
+  await page.evaluate(() => { document.querySelector('.field').value = 'https://calendar.google.com/wrong/basic.ics'; YingNav.focus(document.querySelector('[data-nav-id="cal:save"]')); });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /recognize/.test((document.querySelector('.cal-status') || {}).textContent || ''));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

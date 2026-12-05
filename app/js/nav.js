@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: 10009, ESC: 27, BACKSPACE: 8 };
+  var KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: 10009, ESC: 27, BACKSPACE: 8, IME_DONE: 65376, IME_CANCEL: 65385 };
   var IS_TV = typeof window.tizen !== 'undefined' && !!window.tizen.application;
   var stack = [];
   var anyKeyHook = null;
@@ -196,6 +196,16 @@
     var code = e.keyCode;
     var navKey = [KEY.LEFT, KEY.UP, KEY.RIGHT, KEY.DOWN, KEY.ENTER].indexOf(code) >= 0 || isBack(code);
     if (anyKeyHook && anyKeyHook(e)) { e.preventDefault(); return; }
+    // A real text box being typed in (the TV's keyboard, a phone keyboard through SmartThings,
+    // or a plugged-in one) gets every key except these: Up/Down leave it and move on, and
+    // Back, Enter or the TV keyboard's Done/Cancel leave it and stay on it.
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
+      var leave = code === KEY.BACK || code === KEY.ESC || code === KEY.ENTER || code === KEY.IME_DONE || code === KEY.IME_CANCEL;
+      if (!leave && code !== KEY.UP && code !== KEY.DOWN) return;
+      ae.blur();
+      if (leave) { e.preventDefault(); return; }
+    }
     var s = top();
     if (!s) return;
     if (s.onKey && s.onKey(code, e)) { e.preventDefault(); return; }

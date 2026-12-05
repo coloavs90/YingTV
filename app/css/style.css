@@ -184,6 +184,11 @@ main { margin-top: 150px; }
 .tile.add .plus { font-size: 140px; font-weight: 200; color: #95a3b6; line-height: 124px; }
 .tile.app .label { margin-top: 30px; }
 .tile .label { font-size: 44px; font-weight: 400; }
+/* Set by main.js when a name still doesn't fit on one line at its smallest size. */
+.tile.app .label.two-line {
+  white-space: normal; text-overflow: clip; text-align: center; line-height: 1.1;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 
 /* More app tiles: 6 share one row at a smaller size; 7-12 go on two rows (the top row takes
    the extra one), with tiles sized by the top row's count so both rows line up. Row: 1680px. */
@@ -201,6 +206,7 @@ main { margin-top: 150px; }
 .apps.two-rows .tile.app .icon, .apps.two-rows .tile.app .icon svg { width: 130px; height: 90px; }
 .apps.two-rows .mono { width: 90px; height: 90px; line-height: 90px; border-radius: 22px; font-size: 44px; }
 .apps.two-rows .tile.app .label { font-size: 28px; margin-top: 14px; }
+.apps.two-rows .tile.app .label.two-line { margin-top: 8px; }
 
 /* ---------- Settings button under the tiles ---------- */
 .settings-row { margin-top: 44px; }
@@ -416,7 +422,10 @@ main { margin-top: 150px; }
 }
 .pick .icon svg { width: 120px; height: 84px; }
 .pick .mono { width: 84px; height: 84px; line-height: 84px; border-radius: 22px; font-size: 44px; }
-.pick .pname { margin-top: 14px; font-size: 28px; max-width: 274px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick .pname {   /* up to two lines, then cut short */
+  margin-top: 12px; font-size: 28px; line-height: 1.1; max-width: 274px; text-align: center; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 .pick .badge { margin-top: 4px; font-size: 24px; color: #8fc3ff; }   /* under the name, clear of the icon */
 .pick.added { opacity: 0.6; }
 .pick.added.focused { opacity: 1; }
@@ -740,6 +749,28 @@ main { margin-top: 150px; }
   color: #eef2f7;
   opacity: 0.8;
 }
+
+/* ---------- Calendar address (a real text box for the TV's keyboard) ---------- */
+.panel.cal { top: 150px; bottom: auto; }
+.steps { margin: 0 0 28px 34px; font-size: 28px; line-height: 1.45; color: #c3cddb; }
+.steps li { margin-bottom: 8px; padding-left: 6px; }
+.field {
+  display: block; width: 100%; height: 80px;
+  -webkit-box-sizing: border-box; box-sizing: border-box;
+  padding: 0 26px;
+  font: inherit; font-size: 28px; color: #eef2f7;
+  background: #172131;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  outline: none;
+}
+.field::-webkit-input-placeholder { color: #6b788a; }
+.field.focused { background: #22324a; border-color: #d8ecff; box-shadow: 0 0 0 4px #0b111b, 0 0 0 8px #d8ecff, 0 0 30px 8px rgba(140, 200, 255, 0.45); }
+.field:focus { border-color: #8fc3ff; }
+.panel .cal-msg { min-height: 34px; margin: 16px 0 8px; color: #f4c27a; }
+.cal-buttons .btn:first-child { margin-left: 0; }
+.panel .cal-status { margin: -4px 0 8px; }
+.panel .cal-status.ok { color: #8fc3ff; }
 
 /* ---------- Scene picker: a grid of three cards a row, each with a still of the real scene ---------- */
 .panel.scenes { top: 96px; bottom: auto; }
