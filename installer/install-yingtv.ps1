@@ -138,7 +138,8 @@ function DevModeHelp {
   Say '  1. Open Apps, then type 1 2 3 4 5 very quickly (all within 1-2 seconds).'
   Say '     No number buttons? Press 123 first for the on-screen number pad, or use your phone or a keyboard.'
   Say "  2. Turn Developer mode on. For Host PC IP, enter this computer's address: $(if ($LocalIp) { $LocalIp } else { 'see your network settings' })"
-  Say '  3. Restart the TV (hold the power button until it turns off and back on).'
+  Say '  3. Hard-reboot the TV: hold the power button for a few seconds until it turns off and back on.'
+  Say "     (A quick press only puts it to sleep, and Developer Mode won't take effect.)"
   Say 'The TV and this computer must be on the same network.'
 }
 

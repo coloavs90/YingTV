@@ -5,6 +5,7 @@
 **A calm, mountain‑themed home launcher for Samsung Tizen TVs.**
 Clock, weather and your favorite apps: one screen, readable from the couch, no ads, no tracking.
 
+[![Install on your TV](https://img.shields.io/badge/⬇_Install_on_your_TV-5_steps,_about_15_min-2ea44f?style=for-the-badge)](#install)
 [![Live demo](https://img.shields.io/badge/▶_Live_demo-try_it_in_your_browser-8fc3ff?style=for-the-badge)](https://coloavs90.github.io/YingTV/app/)
 
 ![Tizen 3.0+](https://img.shields.io/badge/Tizen-3.0%2B-1428A0?style=flat-square)
@@ -35,6 +36,45 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc, settings included. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
 | 🩺 **Built-in diagnostics** | Press **Up five times** on the top row to see installed apps, their IDs and the TV's Tizen version. |
 | 🔒 **Private** | No analytics, ads, web fonts or third-party code. The only network requests go to Open‑Meteo. |
+
+<a name="install"></a>
+## 🚀 Install on your TV in 5 steps
+
+**About 15 minutes.** You need a Mac, Windows or Linux computer on the **same Wi‑Fi as the TV**, and a free **Samsung account**. No developer tools.
+
+### 1️⃣ Run the installer
+Download this repository (green **Code** button → **Download ZIP**), open the zip, and double-click:
+
+| Mac | Windows | Linux |
+|---|---|---|
+| **`Install on TV.command`**<br><sub>Security warning? Open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**, then double-click it again</sub> | **`Install on TV (Windows).bat`**<br><sub>Blocked? **More info** → **Run anyway**</sub> | `bash installer/install-yingtv.sh --source` |
+
+It shows **your computer's address** (like `192.168.1.20`). Leave it open.
+
+### 2️⃣ Turn on Developer Mode on the TV
+Open **Apps** and type **1 2 3 4 5** — **fast**, all within 1–2 seconds. No number buttons? Press **123** first for the on-screen pad (or use the SmartThings app on your phone). Turn **Developer Mode** on, enter the address from step 1, then **hard-reboot the TV**: hold the power button for a few seconds until it restarts (a quick press just puts it to sleep).
+
+### 3️⃣ Pick your TV
+Back in the installer, press **Return** and pick your TV. The first time, sign in to Samsung in the browser window that opens. Wait for **Done!**
+
+### 4️⃣ Put it first
+On the TV: **Apps** → highlight **YingTV** → **Add to Home**, then move it all the way left.
+
+### 5️⃣ Make it yours
+In YingTV, open **Settings** (under the app tiles) to pick your cities, units and apps.
+
+> [!TIP]
+> **Stuck?** [INSTALL.md](INSTALL.md) walks through each step in more detail, with fixes for common problems. To update YingTV later, just run the installer again; your settings are kept.
+
+**Just looking?** Try the [live demo](https://coloavs90.github.io/YingTV/app/) in your browser, no TV needed (or on a Mac, double-click `Preview in Browser.command`).
+
+<details>
+<summary><b>More install options</b></summary>
+
+- **No download:** once a release is published, the installer can run straight from the internet. See [INSTALL.md](INSTALL.md#part-1--start-the-installer).
+- **Tizen Studio:** Samsung's own developer tools still work. See [Advanced](INSTALL.md#advanced-install-with-tizen-studio).
+- **How it works:** the installer is a thin YingTV wrapper around [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) (GPL-3.0), which makes the Samsung certificate and installs the package. It downloads a pinned version of Apps2Samsung's command-line tool from that project's GitHub releases and checks its SHA-256 before running it; Apps2Samsung itself is not included in this repository.
+</details>
 
 ## 📸 Screenshots
 
@@ -73,22 +113,6 @@ YingTV is a standard Tizen web app (`.wgt`). It's written so that TVs back to 20
 > [!NOTE]
 > Hardware testing reports are very welcome. If you run it on a TV, please [fill in a TV report](https://github.com/coloavs90/YingTV/issues/new?template=tv-report.yml). It asks for the model, year and Tizen version; the diagnostics screen (**Up × 5**) shows the details.
 
-## 🚀 Getting started
-
-**Preview it** with no TV needed: open the [live demo](https://coloavs90.github.io/YingTV/app/), or on a Mac, double-click `Preview in Browser.command`.
-
-**Install it on your TV:** follow **[INSTALL.md](INSTALL.md)**. It's written for non-technical people and takes about 15 minutes the first time. You need a Mac, Windows or Linux computer on the same network and a free Samsung account; no developer tools. In short:
-
-1. Download this repository (**Code → Download ZIP**) and double-click **`Install on TV.command`** (Mac) or **`Install on TV (Windows).bat`** (Windows). On Linux, run `bash installer/install-yingtv.sh --source`. The installer shows your computer's address.
-2. On the TV, open **Apps** and quickly type **1 2 3 4 5** (all within 1–2 seconds; on a remote without number buttons, press **123** first). Turn on **Developer Mode** with that address. Restart the TV.
-3. Back in the installer, pick your TV. The first time, sign in to your Samsung account in the browser window that opens.
-4. On the TV, add YingTV to the home row and move it to the front.
-5. In YingTV, open **Settings** (under the app tiles) to pick your cities, units and apps.
-
-Once a release is published, the installer can also run straight from the internet, with no download (see [INSTALL.md](INSTALL.md#part-1--start-the-installer)). Prefer Samsung's Tizen Studio? That route is still documented under [Advanced](INSTALL.md#advanced-install-with-tizen-studio).
-
-The installer is a thin YingTV wrapper around [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) (GPL-3.0), which makes the Samsung certificate and installs the package. It downloads a pinned version of Apps2Samsung's command-line tool from that project's GitHub releases and checks its SHA-256 before running it; Apps2Samsung itself is not included in this repository.
-
 ## 🛠️ Make it yours
 
 Most things are in **Settings** on the TV: cities, °F/°C, 12/24‑hour, the sky, ambient mode, and which app tiles appear in what order. Settings are saved on each TV.
@@ -118,7 +142,7 @@ app/                     the TV app (this folder becomes the .wgt)
   js/launcher.js         app tiles, installed-app list, launching, diagnostics
   js/settings-ui.js      Settings screen, city search, "Add an app"
   js/main.js             clock, home screen, ambient mode, scaling
-  icon.png               generated by tools/make_icon.py
+  icon.png               generated by tools/make_icon.js (node tools/make_icon.js)
 installer/
   install-yingtv.sh      the installer for Mac and Linux
   install-yingtv.ps1     the installer for Windows
@@ -127,6 +151,7 @@ Install on TV (Windows).bat   Windows: the same
 Install with Tizen Studio.command   advanced route: build and install with Tizen Studio
 build.sh                 builds a signed dist/YingTV.wgt (needs Tizen Studio)
 Preview in Browser.command
+tools/make_icon.js       draws app/icon.png; tools/fonts/ holds the Antonio font it uses
 .github/                 issue templates; check.yml (syntax checks); release.yml (release files)
 docs/screenshots/        images for this page
 ```
@@ -179,4 +204,4 @@ Updating YingTV keeps them; uninstalling it erases them. Switching from a Tizen 
 
 ## 📄 License
 
-[MIT](LICENSE). YouTube, YouTube TV, Jellyfin, Netflix, Plex, Spotify, Samsung and Tizen are trademarks of their respective owners. This project isn't affiliated with or endorsed by any of them.
+[MIT](LICENSE). The app icon's wordmark uses the [Antonio](https://github.com/googlefonts/antonioFont) font (SIL Open Font License, [`tools/fonts/OFL-Antonio.txt`](tools/fonts/OFL-Antonio.txt)). YouTube, YouTube TV, Jellyfin, Netflix, Plex, Spotify, Samsung and Tizen are trademarks of their respective owners. This project isn't affiliated with or endorsed by any of them.

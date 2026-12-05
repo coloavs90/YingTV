@@ -150,7 +150,8 @@ devmode_help() {
   say "  1. Open ${B}Apps${R}, then type ${B}1 2 3 4 5${R} very quickly (all within 1-2 seconds)."
   say "     No number buttons? Press ${B}123${R} first for the on-screen number pad, or use your phone or a keyboard."
   say "  2. Turn ${B}Developer mode${R} on. For ${B}Host PC IP${R}, enter this computer's address: ${B}${LOCAL_IP:-see your network settings}${R}"
-  say "  3. Restart the TV (hold the power button until it turns off and back on)."
+  say "  3. Hard-reboot the TV: ${B}hold${R} the power button for a few seconds until it turns off and back on."
+  say "     (A quick press only puts it to sleep, and Developer Mode won't take effect.)"
   say "The TV and this computer must be on the same network."
 }
 
