@@ -15,6 +15,7 @@
     <access origin="http://api.open-meteo.com" subdomains="false"/>
     <access origin="https://geocoding-api.open-meteo.com" subdomains="false"/>
     <access origin="http://geocoding-api.open-meteo.com" subdomains="false"/>
+    <access origin="https://api.weather.gov" subdomains="false"/>   <!-- US weather alerts (Settings: Weather alerts) -->
     <access origin="https://calendar.google.com" subdomains="false"/>
     <access origin="https://site.api.espn.com" subdomains="false"/>
     <access origin="https://a.espncdn.com" subdomains="false"/>

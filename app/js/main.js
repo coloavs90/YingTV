@@ -138,6 +138,7 @@
     window.YingWeather.init({
       onRender: function () { if (homeScope) N.refresh(homeScope); updateSky(); }
     });
+    window.YingAlerts.init();
     document.getElementById('settings-btn').yingSelect = function () { window.YingSettingsUI.open(); };
     document.getElementById('scenes-btn').yingSelect = function () { window.YingSettingsUI.openScenePicker(); };
 
@@ -173,6 +174,7 @@
       if (!document.hidden) {
         wake();
         window.YingWeather.refreshIfStale();
+        window.YingAlerts.refreshIfStale();
         L.rescan();
         updateSky();
       }

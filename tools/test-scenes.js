@@ -2086,6 +2086,60 @@ check('forecast screen without hourly data: no strip, the five days still show',
   if (r.strip || r.days < 1) throw new Error(JSON.stringify(r));
 });
 
+/* ---------- Weather alerts: setting and requests ---------- */
+
+// Loads the page with these saved settings and an NWS stand-in that records every request.
+async function loadAlerts(page, settings, answer) {
+  const seen = [];
+  await page.route(/api\.weather\.gov/, (r) => {
+    seen.push({ url: r.request().url(), accept: r.request().headers()['accept'] });
+    r.fulfill({ contentType: 'application/geo+json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(answer || { features: [] }) });
+  });
+  if (settings) await page.addInitScript(([k, v]) => { localStorage.setItem(k, v); }, [IDLE_KEY, JSON.stringify(settings)]);
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.waitForTimeout(300);
+  return seen;
+}
+
+check('alerts off: nothing is sent to api.weather.gov', async (page) => {
+  const seen = await loadAlerts(page, { alerts: false });
+  if (seen.length) throw new Error(seen.length + ' requests: ' + seen[0].url);
+});
+
+check('alerts on: one request per city, 4-decimal coordinates, geo+json Accept', async (page) => {
+  const seen = await loadAlerts(page, { cities: [{ name: 'Austin, TX', lat: 30.26716, lon: -97.74306 }, { name: 'Denver, CO', lat: 39.7392, lon: -104.9903 }] });
+  const urls = seen.map((x) => x.url).sort();
+  if (urls.join() !== 'https://api.weather.gov/alerts/active?point=30.2672,-97.7431,https://api.weather.gov/alerts/active?point=39.7392,-104.9903') throw new Error('urls: ' + urls);
+  if (seen.some((x) => x.accept !== 'application/geo+json')) throw new Error('accept: ' + seen.map((x) => x.accept));
+});
+
+check('alerts: settings saved before this existed load as on', async (page) => {
+  await loadAlerts(page, { idleMinutes: 2 });
+  const v = await page.evaluate(() => YingSettings.get().alerts);
+  if (v !== true) throw new Error('alerts is ' + v);
+});
+
+check('alerts: Reset defaults turns them back on', async (page) => {
+  await loadAlerts(page, { alerts: false });
+  await page.evaluate(() => YingSettings.reset());
+  const v = await page.evaluate(() => YingSettings.get().alerts);
+  if (v !== true) throw new Error('alerts is ' + v);
+});
+
+check('alerts: the Settings switch turns them off and stops requests', async (page) => {
+  const seen = await loadAlerts(page, null);
+  const n = seen.length;
+  if (!n) throw new Error('no request with alerts on');
+  await page.evaluate(() => { YingSettingsUI.open(); });
+  await page.waitForSelector('[data-nav-id="alerts:false"]');
+  await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="alerts:false"]')));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => YingSettings.get().alerts === false);
+  await page.waitForTimeout(200);
+  if (seen.length !== n) throw new Error('requests after switching off: ' + (seen.length - n));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

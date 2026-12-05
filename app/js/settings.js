@@ -10,6 +10,7 @@
     ambientShows: 'clock', // what ambient mode shows: 'clock' or a scene id (scenes.js)
     sky: 'auto',       // 'auto' follows sunrise and sunset; 'night' keeps the starry night sky
     seasonal: true,    // winter snowcaps, holiday fireworks, the countdown to the next holiday
+    alerts: true,      // US National Weather Service alerts for the cities (alerts.js); off = never contacted
     // Up to six, three on screen at a time. The first city also sets sunrise and sunset for the sky.
     cities: [
       { name: 'Golden, CO', lat: 39.7555, lon: -105.2211 },
@@ -102,6 +103,7 @@
       idleMinutes: pick(s.idleMinutes, IDLE_CHOICES, d.idleMinutes),
       sky: pick(s.sky, ['auto', 'night'], d.sky),
       seasonal: pick(s.seasonal, [true, false], d.seasonal),
+      alerts: pick(s.alerts, [true, false], d.alerts),
       tilesFilled: s.tilesFilled !== false
     };
 
