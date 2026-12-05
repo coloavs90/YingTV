@@ -174,14 +174,13 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
   transition: transform 180ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
   will-change: transform;
 }
-/* Glow layer: only opacity animates, which is cheap on TV hardware. */
+/* Focus outline: a plain white border. Only opacity animates, which is cheap on TV hardware. */
 .tile:after, .wx:after, .pick:after {
   content: "";
   position: absolute;
   left: -3px; top: -3px; right: -3px; bottom: -3px;
   border-radius: 28px;
-  border: 3px solid #d8ecff;
-  box-shadow: 0 0 36px 6px rgba(140, 200, 255, 0.55), 0 18px 50px rgba(0, 0, 0, 0.55);
+  border: 3px solid #ffffff;
   opacity: 0;
   -webkit-transition: opacity 180ms ease;
   transition: opacity 180ms ease;
@@ -267,6 +266,8 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 /* A button centers its contents up and down; the days start at the top instead. */
 .agenda-card .evs { position: absolute; left: 12px; right: 20px; top: 18px; }
 .agenda-card.focused { -webkit-transform: scale(1.03); transform: scale(1.03); }
+/* The card clips its overflow, so its outline sits just inside the edge rather than outside. */
+.agenda-card:after { left: 0; top: 0; right: 0; bottom: 0; border-radius: 26px; }
 .agenda .none { margin: 16px 0 0 20px; font-size: 28px; color: #95a3b6; }
 
 /* A day of events, like a phone calendar's schedule: the date on the left (today circled),
