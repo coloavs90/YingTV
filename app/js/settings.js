@@ -148,6 +148,7 @@
     current = clean(DEFAULTS);
     // Settings are only saved once something changes, so a TV that has run YingTV before may
     // have none. The weather cache it saves on every run marks it: keep its tiles as they are.
+    // Keep in step with CACHE_KEY in weather.js: a new key would make every old TV look new.
     try { if (localStorage.getItem('yingtv.weather.v2')) current.tilesFilled = true; } catch (e) { /* ignore */ }
   }
 

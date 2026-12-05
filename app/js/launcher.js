@@ -180,7 +180,10 @@
     var S = window.YingSettings;
     if (!IS_TV || S.get().tilesFilled) return;
     listApps(function (list, failed) {
-      if (failed || S.get().tilesFilled) return;
+      if (S.get().tilesFilled) return;
+      // Save the unfilled flag, so the next launch tries again even once the weather cache
+      // exists (settings.js load() takes a weather cache without saved settings as an old TV).
+      if (failed) { S.change(function (s) { s.tilesFilled = false; }); return; }
       S.change(function (s) { s.tiles = defaultTiles(list); s.tilesFilled = true; });
     });
   }
@@ -210,6 +213,11 @@
     }
     return wrap;
   }
+
+  // Reset all settings clears the flag: fill the tiles again from this TV's apps right away.
+  window.YingSettings.onChange(function (now, prev) {
+    if (prev.tilesFilled && !now.tilesFilled) fillDefaults();
+  });
 
   /* ---------- Launching ---------- */
 

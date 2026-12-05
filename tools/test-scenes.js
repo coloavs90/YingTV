@@ -1742,6 +1742,67 @@ check('remote: a page that empties while showing falls back to page 1 with focus
   if (w.pg !== 0 || !w.vis) throw new Error(JSON.stringify(w));
 });
 
+// ---------- Three-column home: review fixes ----------
+// A TV whose app list fails on the first launch (apps0), then works (apps1).
+async function twoLaunches(page) {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('launched')) { localStorage.clear(); sessionStorage.setItem('launched', '1'); window.__fail = true; }
+    const list = [['a.netflix', 'Netflix']].map(([id, name]) => ({ id, name, iconPath: '', show: true }));
+    window.tizen = { application: {
+      getAppsInfo: (ok, fail) => setTimeout(() => (window.__fail ? fail(new Error('no')) : ok(list)), 0),
+      getCurrentApplication: () => ({ appInfo: { id: 'yingtv.self', version: '' } }),
+      launch: () => {}
+    } };
+  });
+  await page.goto(URL);
+  await page.waitForSelector('.tile');
+  await page.waitForTimeout(200);
+}
+const tileNames = (page) => page.evaluate(() => YingSettings.get().tiles.map((t) => t.key || t.name).join());
+
+check('defaults: a first launch that cannot read the apps tries again next launch, even after the weather loaded', async (page) => {
+  await twoLaunches(page);
+  if (await tileNames(page) !== 'youtube,youtubetv,jellyfin') throw new Error('launch 1: ' + await tileNames(page));
+  await page.evaluate(() => localStorage.setItem('yingtv.weather.v2', '{"t":1}'));   // the weather loaded
+  await page.reload(); await page.waitForSelector('.tile'); await page.waitForTimeout(200);
+  if (await tileNames(page) !== 'Netflix') throw new Error('launch 2: ' + await tileNames(page));
+});
+
+check('defaults: Reset all settings on a TV fills the tiles again from what is installed', async (page) => {
+  await twoLaunches(page);
+  await page.evaluate(() => { window.__fail = false; });
+  await page.reload(); await page.waitForSelector('.tile'); await page.waitForTimeout(200);
+  await page.evaluate(() => YingSettings.change((s) => { s.tiles = [{ key: 'jellyfin' }]; }));
+  await page.evaluate(() => YingSettings.reset());
+  await page.waitForTimeout(200);
+  const r = await page.evaluate(() => ({ t: YingSettings.get().tiles.map((t) => t.key || t.name).join(), shown: [].map.call(document.querySelectorAll('#apps-row .label'), (l) => l.textContent).join() }));
+  if (r.t !== 'Netflix' || r.shown !== 'Netflix') throw new Error(JSON.stringify(r));
+});
+
+check('weather: the status line fits the left column, offline, with the page dots', async (page) => {
+  await home3(page, { c: 6 });
+  const fits = () => page.evaluate(() => { const e = document.querySelector('.weather-foot'); return [e.scrollWidth, e.clientWidth, document.getElementById('weather-status').textContent]; });
+  await page.waitForFunction(() => /\S/.test(document.getElementById('weather-status').textContent));
+  await page.waitForTimeout(300);
+  let f = await fits();
+  if (f[0] > f[1] + 1) throw new Error('cut: ' + f);
+  // Offline with weather from before: the longest status.
+  await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn')));
+  f = await page.evaluate(() => { const st = document.getElementById('weather-status'); st.textContent = 'Offline · weather from 12:43 PM'; const e = st.parentNode; return [e.scrollWidth, e.clientWidth]; });
+  if (f[0] > f[1] + 1) throw new Error('offline cut: ' + f);
+});
+
+check('ambient: the next-event line is not cut by the left column', async (page) => {
+  await home3(page, {});
+  const r = await page.evaluate(() => {
+    document.documentElement.classList.add('ambient');
+    const l = document.getElementById('next-line');
+    l.textContent = 'Next: Nuggets at Lakers · Sun 7:30 PM';
+    return [l.scrollWidth, l.clientWidth];
+  });
+  if (r[0] > r[1] + 1) throw new Error('cut: ' + r);
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

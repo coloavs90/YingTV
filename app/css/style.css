@@ -55,6 +55,8 @@ html, body {
 
 .clock {
   -webkit-flex: none; flex: none;
+  /* As wide as its text, not the column: ambient mode's next-event line runs past 470px. */
+  -webkit-align-self: flex-start; align-self: flex-start;
   padding-top: 4px;
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.5);
   -webkit-transform-origin: 0 0;

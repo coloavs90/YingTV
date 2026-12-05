@@ -7,7 +7,7 @@
 
   var REFRESH_MS = 30 * 60 * 1000;
   var RETRY_MS = 5 * 60 * 1000;     // after a failed fetch, try again sooner
-  var CACHE_KEY = 'yingtv.weather.v2';
+  var CACHE_KEY = 'yingtv.weather.v2';   // settings.js load() checks it too: change both together
   var DAY_MS = 24 * 60 * 60 * 1000;
   var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -200,10 +200,10 @@
       statusEl.className = 'weather-status';
     } else if (!lastOk) {
       // Nothing to show yet: the cards are blank, and this says why.
-      statusEl.textContent = lastFailed ? 'No connection · trying again in a few minutes' : 'Loading weather…';
+      statusEl.textContent = lastFailed ? 'No connection · retrying soon' : 'Loading weather…';
       statusEl.className = 'weather-status' + (lastFailed ? ' offline' : '');
     } else if (lastFailed) {
-      statusEl.textContent = 'Offline — showing weather from ' + when;
+      statusEl.textContent = 'Offline · weather from ' + when;   // short: the column is 470px
       statusEl.className = 'weather-status offline';
     } else {
       statusEl.textContent = 'Updated ' + when;
