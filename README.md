@@ -51,6 +51,8 @@ Download this repository (green **Code** button → **Download ZIP**), open the 
 
 It shows **your computer's address** (like `192.168.1.20`). Leave it open.
 
+**Chromebook?** It works through ChromeOS's Linux environment, with a few extra steps: see [On a Chromebook](INSTALL.md#part-1--start-the-installer). (New, and still being tested.)
+
 ### 2️⃣ Turn on Developer Mode on the TV
 Open **Apps** and type **1 2 3 4 5** — **fast**, all within 1–2 seconds. No number buttons? Press **123** first for the on-screen pad (or use the SmartThings app on your phone). Turn **Developer Mode** on, enter the address from step 1, then **hard-reboot the TV**: hold the power button for a few seconds until it restarts (a quick press just puts it to sleep).
 
