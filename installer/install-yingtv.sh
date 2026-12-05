@@ -1,0 +1,278 @@
+#!/bin/bash
+# YingTV installer for macOS and Linux.
+#
+# Puts YingTV on a Samsung TV in Developer Mode. The signing and installing is done by
+# Apps2Samsung's command-line tool (https://github.com/Apps2Samsung/Apps2Samsung, GPL-3.0),
+# which this script downloads from its GitHub release and checks against a pinned SHA-256.
+# On the first install, Apps2Samsung opens a Samsung account sign-in in your browser to make
+# a signing certificate for your TV; later installs reuse it.
+#
+#   Usage: install-yingtv.sh [--tv <ip>] [--source | --wgt <file>] [--tizen-cert] [--help]
+#
+#   (no option)   install the latest YingTV release from GitHub
+#   --source      install the app/ folder next to this script (a checkout of the repository)
+#   --wgt <file>  install this unsigned YingTV .wgt
+#   --tv <ip>     the TV's IP address (otherwise the network is scanned)
+#   --tizen-cert  sign with a generic Tizen certificate instead (no Samsung account; older TVs only)
+#
+# Run it from GitHub without downloading anything first:
+#   bash -c "$(curl -fsSL https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.sh)"
+
+set -u
+
+# ---------- Pinned Apps2Samsung release ----------
+A2S_TAG="v3.3.1"
+A2S_URL="https://github.com/Apps2Samsung/Apps2Samsung/releases/download/$A2S_TAG"
+a2s_sha256() {
+  case "$1" in
+    osx-arm64)   echo f3a63efb340a66791108ca7ff5f968cbd28c24608c0b891f73fa853ab34d3a81 ;;
+    osx-x64)     echo 80fb2a81a7ea8b6e577582aaf2cbaee82e8719dc8dd2ffa88cb679ddf45b5c8d ;;
+    linux-x64)   echo 385cffe090e76ae956160fc20bef339608e7564dd404e793b4f95616ae448375 ;;
+    linux-arm64) echo 377de9d64156d1fed7ed71327983db5d2932710f3d28121d01360eef0474702b ;;
+  esac
+}
+
+YINGTV_RELEASE="https://github.com/coloavs90/YingTV/releases/latest/download"
+APP_NAME_ON_TV="YingTV"
+
+# ---------- Small helpers ----------
+if [ -t 1 ]; then B=$'\033[1m'; DIM=$'\033[2m'; RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; R=$'\033[0m'
+else B=; DIM=; RED=; GRN=; YEL=; R=; fi
+say()  { printf '%s\n' "$*"; }
+step() { printf '\n%s%s%s\n' "$B" "$*" "$R"; }
+warn() { printf '%s%s%s\n' "$YEL" "$*" "$R"; }
+die()  { printf '\n%s%s%s\n' "$RED" "$*" "$R" >&2; finish 1; }
+# Prompts read from the terminal, so this also works when the script itself arrives on stdin.
+ask()  { local a=''; printf '%s' "$1" >/dev/tty; IFS= read -r a </dev/tty || a=''; printf '%s' "$a"; }
+yes_no() { case "$(ask "$1 [y/N] ")" in [yY]*) return 0 ;; *) return 1 ;; esac; }
+
+PAUSE_AT_END=0
+finish() {
+  if [ "$PAUSE_AT_END" = 1 ]; then printf '\n'; ask "Press Return to close. " >/dev/null; fi
+  exit "${1:-0}"
+}
+
+sha256_of() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}'
+  else sha256sum "$1" | awk '{print $1}'; fi
+}
+
+download() { # url file
+  curl -fL --retry 3 --progress-bar -o "$2" "$1"
+}
+
+# ---------- Options ----------
+TV=''; WGT=''; SOURCE=0; CERT_FLAG='--samsung-cert'
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tv) TV="${2:-}"; shift 2 ;;
+    --wgt) WGT="${2:-}"; shift 2 ;;
+    --source) SOURCE=1; shift ;;
+    --tizen-cert) CERT_FLAG='--tizen-cert'; shift ;;
+    --pause) PAUSE_AT_END=1; shift ;;
+    -h|--help) sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "Unknown option: $1 (try --help)" ;;
+  esac
+done
+
+printf '%s\n' "${B}YingTV installer${R}"
+say "${DIM}Signing and installing by Apps2Samsung (github.com/Apps2Samsung/Apps2Samsung)${R}"
+
+# ---------- Where we are ----------
+case "$(uname -s)" in
+  Darwin) OS=osx; CACHE="$HOME/Library/Caches/YingTV-installer" ;;
+  Linux)  OS=linux; CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/yingtv-installer" ;;
+  *) die "This installer runs on macOS and Linux. On Windows, use install-yingtv.ps1." ;;
+esac
+case "$(uname -m)" in
+  arm64|aarch64) ARCH=arm64 ;;
+  x86_64|amd64)  ARCH=x64 ;;
+  *) die "This computer's processor ($(uname -m)) isn't supported by Apps2Samsung." ;;
+esac
+RID="$OS-$ARCH"
+mkdir -p "$CACHE" || die "Couldn't create $CACHE"
+command -v curl >/dev/null 2>&1 || die "curl is needed. Install it and run this again."
+
+# ---------- 1. Apps2Samsung ----------
+step "1. Getting the installer tool (Apps2Samsung $A2S_TAG for $RID)"
+CLI_DIR="$CACHE/apps2samsung-$A2S_TAG-$RID"
+CLI="$CLI_DIR/apps2samsung-cli"
+if [ -x "$CLI" ] && [ -f "$CLI_DIR/.verified" ]; then
+  say "Already downloaded."
+else
+  ARCHIVE="Apps2Samsung.Cli-$A2S_TAG-$RID.tar.gz"
+  TMP="$CACHE/$ARCHIVE.part"
+  download "$A2S_URL/$ARCHIVE" "$TMP" || die "Couldn't download Apps2Samsung. Check the internet connection and try again."
+  GOT="$(sha256_of "$TMP")"
+  if [ "$GOT" != "$(a2s_sha256 "$RID")" ]; then
+    rm -f "$TMP"
+    die "The Apps2Samsung download didn't match its expected checksum, so it wasn't used."
+  fi
+  rm -rf "$CLI_DIR" && mkdir -p "$CLI_DIR" && tar -xzf "$TMP" -C "$CLI_DIR" && rm -f "$TMP" \
+    || die "Couldn't unpack Apps2Samsung."
+  [ -x "$CLI" ] || die "Apps2Samsung unpacked, but apps2samsung-cli wasn't in it."
+  # macOS blocks downloaded programs until this attribute is removed (it's usually absent for curl).
+  [ "$OS" = osx ] && xattr -d com.apple.quarantine "$CLI" 2>/dev/null
+  touch "$CLI_DIR/.verified"
+  say "${GRN}Downloaded and verified.${R}"
+fi
+
+# ---------- 2. The YingTV package ----------
+step "2. Getting YingTV"
+if [ -n "$WGT" ]; then
+  [ -f "$WGT" ] || die "No such file: $WGT"
+  PKG="$WGT"
+  say "Using $PKG"
+elif [ "$SOURCE" = 1 ]; then
+  APP="$SCRIPT_DIR/../app"
+  [ -f "$APP/config.xml" ] || die "--source needs the app/ folder next to installer/ (a copy of the YingTV repository)."
+  command -v zip >/dev/null 2>&1 || die "--source needs the 'zip' command. Install it and run this again."
+  PKG="$CACHE/YingTV-from-source.wgt"
+  rm -f "$PKG"
+  (cd "$APP" && zip -qrX "$PKG" . -x '.DS_Store' '*/.DS_Store') || die "Couldn't package the app/ folder."
+  say "Packaged $(cd "$APP" && pwd)"
+else
+  PKG="$CACHE/YingTV-unsigned.wgt"
+  download "$YINGTV_RELEASE/YingTV-unsigned.wgt" "$PKG.part" \
+    && download "$YINGTV_RELEASE/YingTV-unsigned.wgt.sha256" "$PKG.sha256" \
+    || die "Couldn't download the latest YingTV release. Check the internet connection and try again."
+  [ "$(sha256_of "$PKG.part")" = "$(awk '{print $1; exit}' "$PKG.sha256")" ] \
+    || { rm -f "$PKG.part"; die "The YingTV download didn't match its checksum, so it wasn't used."; }
+  mv -f "$PKG.part" "$PKG"
+  say "${GRN}Downloaded the latest release and verified it.${R}"
+fi
+
+# ---------- 3. Find the TV ----------
+devmode_help() {
+  say ""
+  say "On the TV:"
+  say "  1. Open ${B}Apps${R}, then type ${B}1 2 3 4 5${R} on the remote (or the on-screen number pad)."
+  say "  2. Turn ${B}Developer mode${R} on. For ${B}Host PC IP${R}, enter this computer's address: ${B}${LOCAL_IP:-see your network settings}${R}"
+  say "  3. Restart the TV (hold the power button until it turns off and back on)."
+  say "The TV and this computer must be on the same network."
+}
+
+# Reads `scan --json` into lines of: ip<TAB>ready<TAB>label<TAB>reason
+parse_scan() {
+  awk '
+    function val(s) { sub(/^[^:]*:[ \t]*/, "", s); sub(/,[ \t]*$/, "", s); gsub(/^"|"$/, "", s); gsub(/\\"/, "\"", s); return s }
+    /^[ \t]*"localIp":/ { print "LOCAL\t" val($0); next }
+    /^[ \t]*"ip":/      { if (ip != "") print ip "\t" ready "\t" label "\t" reason; ip = val($0); ready = "false"; label = ""; reason = ""; next }
+    /^[ \t]*"name":/    { label = (label == "" ? val($0) : val($0) " " label); next }
+    /^[ \t]*"model":/   { label = (label == "" ? val($0) : label " " val($0)); next }
+    /^[ \t]*"ready":/   { ready = val($0); next }
+    /^[ \t]*"notReadyReason":/ { reason = val($0); next }
+    END { if (ip != "") print ip "\t" ready "\t" label "\t" reason }
+  '
+}
+
+LAST_TV_FILE="$CACHE/last-tv"
+LOCAL_IP=''
+if [ -z "$TV" ]; then
+  step "3. Looking for your TV"
+  while [ -z "$TV" ]; do
+    SCAN="$("$CLI" scan --json 2>/dev/null | parse_scan)"
+    LOCAL_IP="$(printf '%s\n' "$SCAN" | awk -F'\t' '$1=="LOCAL"{print $2}')"
+    LIST="$(printf '%s\n' "$SCAN" | awk -F'\t' '$1!="LOCAL" && $1!=""')"
+    LAST="$(cat "$LAST_TV_FILE" 2>/dev/null)"
+    if [ -z "$LIST" ]; then
+      warn "No Samsung TV answered on this network."
+      devmode_help
+      A="$(ask $'\nPress Return to look again, or type the TV'"'"'s IP address: ')"
+      [ -n "$A" ] && TV="$A"
+      continue
+    fi
+    say "Found:"
+    N=0
+    while IFS=$'\t' read -r ip ready label reason; do
+      N=$((N + 1))
+      if [ "$ready" = true ]; then st="${GRN}ready${R}"; else st="${YEL}not ready${R}"; fi
+      printf '  %s) %-15s %s  %s\n' "$N" "$ip" "${label:-Samsung TV}" "$st"
+      [ "$ready" != true ] && [ -n "$reason" ] && say "     ${DIM}$reason${R}"
+    done <<EOF
+$LIST
+EOF
+    DEF=1
+    if [ -n "$LAST" ]; then
+      I="$(printf '%s\n' "$LIST" | awk -F'\t' -v l="$LAST" '$1==l{print NR; exit}')"
+      [ -n "$I" ] && DEF="$I"
+    fi
+    A="$(ask $'\nWhich TV? Type its number, or an IP address ['"$DEF"']: ')"
+    [ -z "$A" ] && A="$DEF"
+    case "$A" in
+      *.*) TV="$A" ;;
+      *[!0-9]*) warn "Please type a number from the list or an IP address." ; continue ;;
+      *) TV="$(printf '%s\n' "$LIST" | awk -F'\t' -v n="$A" 'NR==n{print $1}')"
+         [ -z "$TV" ] && { warn "There's no TV number $A."; continue; } ;;
+    esac
+    R_READY="$(printf '%s\n' "$LIST" | awk -F'\t' -v t="$TV" '$1==t{print $2}')"
+    if [ "$R_READY" = false ]; then
+      warn "That TV isn't ready to install to yet."
+      devmode_help
+      if ! yes_no $'\nTry installing anyway?'; then TV=''; ask $'\nPress Return to look again. ' >/dev/null; fi
+    fi
+  done
+else
+  step "3. Using the TV at $TV"
+fi
+printf '%s\n' "$TV" > "$LAST_TV_FILE"
+
+# ---------- 4. Install ----------
+step "4. Installing YingTV on $TV"
+if [ "$CERT_FLAG" = --samsung-cert ]; then
+  say "The first time, your browser opens a Samsung account sign-in. Signing in lets"
+  say "Apps2Samsung make a free certificate that lets this TV install YingTV."
+  say "Later installs and updates reuse it."
+fi
+
+LOG="$CACHE/last-install.log"
+EXTRA=''
+for ATTEMPT in 1 2 3 4; do
+  # shellcheck disable=SC2086
+  "$CLI" install "$PKG" --tv "$TV" "$CERT_FLAG" --launch $EXTRA 2>&1 | tee "$LOG"
+  CODE=${PIPESTATUS[0]}
+  [ "$CODE" = 0 ] && break
+
+  OUT="$(cat "$LOG")"
+  if printf '%s' "$OUT" | grep -q -- '--allow-remove'; then
+    say ""
+    warn "YingTV is already on this TV, installed with a different certificate (for example, from Tizen Studio)."
+    say "To replace it, the old copy has to be removed first. That resets YingTV's settings"
+    say "(cities, units, tiles), which you'd set again in its Settings screen."
+    yes_no "Remove the old copy and install this one?" || finish 1
+    EXTRA="$EXTRA --allow-remove"
+  elif printf '%s' "$OUT" | grep -q -- '--samsung-cert'; then
+    say ""
+    warn "This TV doesn't accept a generic Tizen certificate."
+    yes_no "Sign with a Samsung certificate instead (needs a Samsung account sign-in)?" || finish 1
+    CERT_FLAG='--samsung-cert'
+  elif printf '%s' "$OUT" | grep -q -- '--new-id'; then
+    say ""
+    warn "The TV refused YingTV's usual app ID."
+    yes_no "Install it under a new ID? (It shows up as a separate YingTV tile.)" || finish 1
+    EXTRA="$EXTRA --new-id"
+  elif [ "$CODE" = 3 ]; then
+    say ""
+    warn "Apps2Samsung stopped at a check (see the message above). Usually Developer Mode is off,"
+    warn "or its Host PC IP isn't this computer."
+    devmode_help
+    yes_no $'\nThe TV can misreport this. Try anyway?' || finish 1
+    EXTRA="$EXTRA --yes"
+  else
+    say ""
+    say "${RED}The install didn't finish.${R} The messages above say why."
+    say "A full log is in: $LOG"
+    say "If you're stuck, open an issue: https://github.com/coloavs90/YingTV/issues/new?template=bug-report.yml"
+    finish 1
+  fi
+done
+
+if [ "$CODE" = 0 ]; then
+  say ""
+  say "${GRN}${B}Done! $APP_NAME_ON_TV is on your TV.${R}"
+  say "To keep it handy: on the TV, open Apps, highlight YingTV, choose Add to Home, then move it to the front."
+  say "Run this installer again any time to update YingTV."
+  finish 0
+fi
+finish 1

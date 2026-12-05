@@ -1,4 +1,4 @@
-# When a release is published, attach an unsigned YingTV package to it.
+# When a release is published, attach an unsigned YingTV package and the installers to it.
 # Samsung TVs only install signed apps, so people sign it with their own certificate
 # (see "Install from a release download" in INSTALL.md).
 name: Release package
@@ -25,8 +25,11 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
 
-      - name: Check that the JavaScript parses
-        run: for f in app/js/*.js; do node --check "$f"; done
+      - name: Check that the JavaScript and the installer parse
+        run: |
+          for f in app/js/*.js; do node --check "$f"; done
+          bash -n installer/install-yingtv.sh
+          pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("installer/install-yingtv.ps1", [ref]$null, [ref]$e); if ($e) { $e | Out-String | Write-Error; exit 1 }'
 
       - name: Build the unsigned package
         run: |
@@ -49,10 +52,19 @@ jobs:
           PY
           NAME="YingTV-$VERSION-unsigned.wgt"
           (cd dist/pkg && zip -qrX "../$NAME" . -x '.DS_Store' '*/.DS_Store')
-          (cd dist && sha256sum "$NAME" > "$NAME.sha256")
+          # A copy under a fixed name, so the installers can always fetch
+          # releases/latest/download/YingTV-unsigned.wgt.
+          cp "dist/$NAME" dist/YingTV-unsigned.wgt
+          (cd dist && sha256sum "$NAME" > "$NAME.sha256" && sha256sum YingTV-unsigned.wgt > YingTV-unsigned.wgt.sha256)
+          # The installers, so they can be run straight from the latest release.
+          cp installer/install-yingtv.sh installer/install-yingtv.ps1 dist/
           echo "NAME=$NAME" >> "$GITHUB_ENV"
 
       - name: Attach it to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "dist/$NAME" "dist/$NAME.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          gh release upload "$TAG" --clobber --repo "$GITHUB_REPOSITORY" \
+            "dist/$NAME" "dist/$NAME.sha256" \
+            dist/YingTV-unsigned.wgt dist/YingTV-unsigned.wgt.sha256 \
+            dist/install-yingtv.sh dist/install-yingtv.ps1
