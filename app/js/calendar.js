@@ -16,8 +16,8 @@
   var GAME_MS = 3 * HOUR;          // how long a game is shown as on (longer while ESPN says it's still going)
   var LIVE_MS = 8 * HOUR;          // stop asking for a game's score this long after its start
   var CACHE_KEY = 'yingtv.calendar.cache.v1';
-  // Card fills behind white text (each at least 4:1 against white).
-  var COLORS = ['#3d7bd1', '#a87219', '#2e8656', '#b8466c', '#7450c0', '#bd5530', '#22808a', '#7a8424'];
+  // Card fills behind white text (each at least 4.5:1 against white).
+  var COLORS = ['#3a75c7', '#9c6a17', '#2d8354', '#b8466c', '#7450c0', '#bd5530', '#22808a', '#717b21'];
   var ESPN = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var cache = {};       // calendarKey -> { at, ok, name, items: [...], error }

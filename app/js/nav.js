@@ -79,14 +79,26 @@
     return null;
   }
 
+  var FADE = 0.16;   // the share of a scroller's height that .more fades (style.css: 84% to 100%)
+
   // Keeps the focused item inside a scrolling container (offsets ignore the stage's scale).
   function ensureVisible(scroller, el) {
     var y = 0, n = el;
     while (n && n !== scroller) { y += n.offsetTop; n = n.offsetParent; }
     if (n !== scroller) return;
     var pad = 70, view = scroller.clientHeight;
+    // Below, stay clear of the fade over the last 16% of a list with more to come (.more).
+    var padBelow = Math.max(pad, Math.round(view * FADE) + 16);
     if (y - pad < scroller.scrollTop) scroller.scrollTop = Math.max(0, y - pad);
-    else if (y + el.offsetHeight + pad > scroller.scrollTop + view) scroller.scrollTop = y + el.offsetHeight + pad - view;
+    else if (y + el.offsetHeight + padBelow > scroller.scrollTop + view) scroller.scrollTop = y + el.offsetHeight + padBelow - view;
+  }
+
+  // Marks a scrolling list that has more below its bottom edge (.more fades the last rows).
+  function markMore(scroller) {
+    scroller.classList.toggle('more', scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 4);
+  }
+  function markAll(root) {
+    if (root) [].forEach.call(root.querySelectorAll('.scroller'), markMore);
   }
 
   function setCur(scope, el) {
@@ -121,6 +133,7 @@
     }
     if (!target && scope.cur) { scope.cur.classList.remove('focused'); scope.cur = null; }
     setCur(scope, target);
+    markAll(scope.el);
   }
 
   /* push({ el, initial, scroller, onBack, onKey(code, e), onEdge(dir), onFocus(el), onSelect(el), onClose }) */
@@ -235,6 +248,11 @@
 
   function init() {
     document.addEventListener('keydown', onKey);
+    // Scroll events don't bubble; caught on the way down, they cover every list.
+    document.addEventListener('scroll', function (e) {
+      var t = e.target;
+      if (t && t.classList && t.classList.contains('scroller')) markMore(t);
+    }, true);
     // Mouse support for the browser preview.
     document.addEventListener('mousemove', function (e) {
       var s = top(), it = s && itemFrom(e.target, s);
