@@ -37,7 +37,7 @@
 
   function tick() {
     var d = renderClock();
-    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); updateSky(); window.YingAgenda.renderPanel(); if (ambient) document.getElementById('next-line').textContent = window.YingAgenda.nextLine(); }
+    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); window.YingWeather.tick(); updateSky(); window.YingAgenda.renderPanel(); if (ambient) document.getElementById('next-line').textContent = window.YingAgenda.nextLine(); }
     setTimeout(tick, 1000 - d.getMilliseconds() + 20);
   }
 
@@ -112,11 +112,16 @@
   /* ---------- Moving between the tiles and the calendar panel ---------- */
   var lastTile = null;
 
-  // Left from a tile at the start of its row reaches the panel; Right from the panel goes back
-  // to that tile; Up from the panel goes to the weather, Down to Settings.
+  // Left from a tile at the start of its row reaches the panel, and so does Left from Scenes
+  // (the buttons sit beside the panel, Scenes on the left); Right from the panel goes back to that tile; Up from
+  // the panel goes to the weather, Down to Settings.
   function panelKey(cur, code) {
     var panel = document.querySelector('.agenda-card');
     if (!panel || !cur) return false;
+    if (code === N.KEY.LEFT && cur.id === 'scenes-btn') {
+      N.focus(panel);
+      return true;
+    }
     if (code === N.KEY.LEFT && cur.classList.contains('app') && !cur.previousElementSibling) {
       lastTile = cur;
       N.focus(panel);

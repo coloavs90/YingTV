@@ -664,16 +664,18 @@ const boxes = (page, sel) => page.evaluate((s) => [].map.call(document.querySele
 const unfocusedBoxes = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(250); return boxes(page, '.tile.app'); };
 
 // Tile and Scenes-button boxes measured on the home screen before the calendar panel existed.
+// The home screen without calendars: tiles and buttons sit at the bottom, the buttons 80px
+// above the screen's edge, the tiles' bottoms on one line whatever their number.
 const OLD_LAYOUT = {
-  1: [[120, 472, 660, 812], [354, 856, 550, 920]],
-  3: [[120, 472, 653, 812], [693, 472, 1227, 812], [1267, 472, 1800, 812], [354, 856, 550, 920]],
-  6: [[120, 472, 377, 772], [405, 472, 661, 772], [689, 472, 946, 772], [974, 472, 1231, 772], [1259, 472, 1515, 772], [1543, 472, 1800, 772], [354, 816, 550, 880]],
-  9: [[120, 472, 433, 662], [461, 472, 774, 662], [802, 472, 1115, 662], [1143, 472, 1456, 662], [1484, 472, 1797, 662], [120, 686, 433, 876], [461, 686, 774, 876], [802, 686, 1115, 876], [1143, 686, 1456, 876], [354, 920, 550, 984]]
+  1: [[120, 612, 660, 892], [354, 936, 550, 1000]],
+  3: [[120, 612, 653, 892], [693, 612, 1227, 892], [1267, 612, 1800, 892], [354, 936, 550, 1000]],
+  6: [[120, 632, 377, 892], [405, 632, 661, 892], [689, 632, 946, 892], [974, 632, 1231, 892], [1259, 632, 1515, 892], [1543, 632, 1800, 892], [354, 936, 550, 1000]],
+  9: [[120, 488, 433, 678], [461, 488, 774, 678], [802, 488, 1115, 678], [1143, 488, 1456, 678], [1484, 488, 1797, 678], [120, 702, 433, 892], [461, 702, 774, 892], [802, 702, 1115, 892], [1143, 702, 1456, 892], [354, 936, 550, 1000]]
 };
 const layout = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(300);
   return page.evaluate(() => [].map.call(document.querySelectorAll('.tile.app, #scenes-btn'), (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })); };
 
-check('home: with no calendars the layout is exactly as before', async (page) => {
+check('home: with no calendars the layout is the expected one', async (page) => {
   for (const n of [1, 3, 6, 9]) {
     await homeWith(page, [], n);
     if (await page.evaluate(() => document.getElementById('ui').classList.contains('with-cal'))) throw new Error('with-cal set');
@@ -688,18 +690,21 @@ check('home: with a calendar, the panel is on the left and every tile fits on th
   for (const n of [1, 3, 5, 8, 12]) {
     await homeWith(page, [FAMILY], n);
     const p = (await boxes(page, '#agenda .agenda-card'))[0];
-    if (!p || p.l !== 120 || p.r !== 600 || p.t < 320 || p.t > 345 || p.b < 815 || p.b > 832) throw new Error('panel at ' + JSON.stringify(p));
+    if (!p || p.l !== 120 || p.r !== 600 || p.t < 320 || p.t > 345 || p.b < 990 || p.b > 1005) throw new Error('panel at ' + JSON.stringify(p));
     const t = await unfocusedBoxes(page);
     if (t.length !== n) throw new Error(n + ' tiles shown: ' + t.length);
     t.forEach((b, i) => {
-      if (b.l < 640 || b.r > 1800 || b.t < 320 || b.b > 832) throw new Error(n + ' tiles: tile ' + i + ' at ' + JSON.stringify(b));
+      if (b.l < 640 || b.r > 1800 || b.t < 320 || b.b > 915) throw new Error(n + ' tiles: tile ' + i + ' at ' + JSON.stringify(b));
       t.forEach((o, j) => { if (j > i && b.l < o.r && o.l < b.r && b.t < o.b && o.t < b.b) throw new Error(n + ' tiles: ' + i + ' overlaps ' + j); });
     });
     const rows = new Set(t.map((b) => b.t)).size;
     const wantRows = n <= 3 ? 1 : n <= 8 ? 2 : 3;
     if (rows !== wantRows) throw new Error(n + ' tiles in ' + rows + ' rows');
     const s = (await boxes(page, '#settings-btn'))[0];
-    if (s.t < 840) throw new Error('settings at ' + s.t);
+    const c = (await boxes(page, '#scenes-btn'))[0];
+    // Under the tiles beside the panel: Scenes at their left edge, Settings at the right
+    // (Settings is focused, so 6% larger).
+    if (s.t < 920 || s.b > 1005 || Math.abs(c.l - 640) > 2 || s.r < 1795 || s.r > 1810) throw new Error('buttons at ' + JSON.stringify([s, c]));
   }
 });
 
@@ -733,7 +738,7 @@ check('home: the panel fills its space without running past it; today is circled
   await homeWith(page, [FAMILY], 3, { ics: ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n') });
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
   const n = await page.evaluate(() => document.querySelectorAll('#agenda .ev').length);
-  if (n < 5 || n > 6) throw new Error(n + ' shown');
+  if (n < 7 || n > 8) throw new Error(n + ' shown');   // 9 events; the rest don't fit
   const first = await page.evaluate(() => { const g = document.querySelector('#agenda .daygrp'); return g.classList.contains('today') + ' ' + g.querySelector('.wd').textContent + ' ' + g.querySelector('.dn').textContent; });
   if (first !== 'true Sat 5') throw new Error(first);
   const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#agenda *'), (e) => e.children.length === 0 && e.textContent && parseFloat(getComputedStyle(e).fontSize) < 24).length);
@@ -747,7 +752,7 @@ check('home: empty panel says so', async (page) => {
   await page.waitForFunction(() => /Nothing in the next 2 weeks/.test(document.getElementById('agenda').textContent));
 });
 
-check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings', async (page) => {
+check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings, Left from Settings to Scenes to the panel', async (page) => {
   await homeWith(page, [FAMILY], 5);
   await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[3]));   // first tile of the 2nd row
   await page.keyboard.press('ArrowLeft');
@@ -760,6 +765,15 @@ check('home: Left from the first tile reaches the panel, Right returns, Down rea
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('ArrowDown');
   if (await focusedId(page) !== 'settings') throw new Error('down: ' + await focusedId(page));
+  await page.keyboard.press('ArrowLeft');
+  if (await focusedId(page) !== 'scenes') throw new Error('left from settings: ' + await focusedId(page));
+  await page.keyboard.press('ArrowLeft');
+  if (await focusedId(page) !== 'agenda') throw new Error('left from scenes: ' + await focusedId(page));
+  await page.keyboard.press('ArrowDown');
+  if (await focusedId(page) !== 'settings') throw new Error('down again: ' + await focusedId(page));
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  if (await focusedId(page) !== 'settings') throw new Error('right from scenes: ' + await focusedId(page));
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('ArrowUp');
   if (await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from panel: ' + await focusedId(page));
@@ -1392,6 +1406,34 @@ check('albums: albums are scenes in the picker and in ambient mode, which scroll
   await page.clock.fastForward(2 * 60 * 1000 + 1000);
   const cur = await page.evaluate(() => YingScenes.current());
   if (!/^album:/.test(cur || '')) throw new Error('ambient shows ' + cur);
+});
+
+check('weather: each card shows its city\'s local time, which moves on with the clock', async (page) => {
+  await page.unroute(/open-meteo\.com/);
+  const one = (off) => ({ utc_offset_seconds: off, current: { temperature_2m: 5, weather_code: 0, is_day: 1 },
+    daily: { time: ['2026-12-05'], weather_code: [0], temperature_2m_max: [8], temperature_2m_min: [-2], precipitation_probability_max: [0], sunrise: ['2026-12-05T07:06'], sunset: ['2026-12-05T16:37'] } });
+  await page.clock.install({ time: new Date('2026-12-06T05:42:10Z') });   // 10:42 PM in Denver
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([one(-25200), one(-18000), one(3600)]) }));
+  await page.reload();
+  await page.waitForFunction(() => /Updated/.test(document.getElementById('weather-status').textContent));
+  const times = () => page.evaluate(() => [].map.call(document.querySelectorAll('.wx .local'), (e) => e.textContent));
+  const a = await times();
+  if (a.join('|') !== '10:42 PM|12:42 AM|6:42 AM') throw new Error('local times: ' + a.join(' | '));
+  await page.clock.runFor(60 * 1000);
+  const b = await times();
+  if (b.join('|') !== '10:43 PM|12:43 AM|6:43 AM') throw new Error('after a minute: ' + b.join(' | '));
+  const cut = await page.evaluate(() => [].filter.call(document.querySelectorAll('.wx .city'), (e) => e.scrollWidth > e.clientWidth).length);
+  if (cut) throw new Error(cut + ' city names cut short beside the time');
+});
+
+check('home: the calendar panel starts at the top, even with only a few events', async (page) => {
+  await homeWith(page, [FAMILY], 3);
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
+  const r = await page.evaluate(() => {
+    const p = document.querySelector('.agenda-card').getBoundingClientRect(), g = document.querySelector('.agenda-card .daygrp').getBoundingClientRect();
+    return { gap: Math.round(g.top - p.top), evs: document.querySelectorAll('#agenda .ev').length };
+  });
+  if (r.gap > 30) throw new Error('first day ' + r.gap + 'px below the top with ' + r.evs + ' events');
 });
 
 (async () => {

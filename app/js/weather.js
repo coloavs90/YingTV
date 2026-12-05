@@ -117,6 +117,20 @@
 
   /* ---------- Cards ---------- */
 
+  // The time right now in a city with the given UTC offset, as the clock setting writes it.
+  function localNow(offSec) {
+    var d = new Date(Date.now() + offSec * 1000);
+    return S.timeText(d.getUTCHours(), d.getUTCMinutes());
+  }
+
+  // Called each minute by the clock: moves every card's local time on.
+  function tickLocal() {
+    if (!cardsEl) return;
+    [].forEach.call(cardsEl.querySelectorAll('.local'), function (el) {
+      if (typeof el.yingOffset === 'number') el.textContent = localNow(el.yingOffset);
+    });
+  }
+
   function tempEl(c, cls) {
     return h('div', { class: cls || 'temp' }, [String(S.temp(c)), h('sup', { text: S.unit() })]);
   }
@@ -140,7 +154,10 @@
         'data-nav-id': 'wx' + i,
         onselect: function () { openForecast(i); }
       });
-      card.appendChild(h('div', { class: 'city', text: city.name }));
+      // The city's own time beside its name, once the weather has told us its UTC offset.
+      var local = h('span', { class: 'local' });
+      if (r && typeof r.utc_offset_seconds === 'number') { local.yingOffset = r.utc_offset_seconds; local.textContent = localNow(r.utc_offset_seconds); }
+      card.appendChild(h('div', { class: 'top' }, [h('span', { class: 'city', text: city.name }), local]));
       if (!r || !r.current) {
         // No icon without data: a cloud here would read as a real forecast. The status line
         // under the cards says why, once, rather than every card repeating it.
@@ -343,6 +360,7 @@
     refreshIfStale: function () {
       if (Date.now() - lastOk > REFRESH_MS) refresh();
     },
-    sun: sun
+    sun: sun,
+    tick: tickLocal
   };
 })();
