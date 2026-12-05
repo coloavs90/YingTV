@@ -135,12 +135,23 @@
     return [l + ',' + b + ' ' + x + ',' + y + ' ' + x + ',' + b, x + ',' + y + ' ' + r + ',' + b + ' ' + x + ',' + b];
   }
 
+  /* Snow from the summit down to depth d. Its outer corners lie exactly on the peak's two
+     slopes (so it is as wide as the peak at that height), its lower edge zigzags, and it has a
+     lit half and a shaded half like the peak. */
+  function capPts(x, y, w, h, d) {
+    var k = (w / 2) / h;
+    function p(px, py) { return px.toFixed(1) + ',' + py.toFixed(1); }
+    var top = p(x, y), mid = p(x, y + d * 1.08);
+    return [top + ' ' + p(x - k * d, y + d) + ' ' + p(x - 0.5 * k * d, y + d * 0.8) + ' ' + mid,
+            top + ' ' + mid + ' ' + p(x + 0.45 * k * d, y + d * 0.84) + ' ' + p(x + 0.96 * k * d, y + d * 0.96)];
+  }
+
   var parts = null;   // the SVG pieces whose colors change during the day
   var skyMode = 'auto', lastKey = '';
 
   function draw(svg) {
     var rand = rng(1994), n = 0;
-    parts = { peaks: [] };
+    parts = { peaks: [], caps: [], winter: [] };
 
     parts.sky = el('rect', { class: 'sky', x: 0, y: 0, width: W, height: H }, svg);
 
@@ -163,6 +174,7 @@
         el('polygon', { points: f[0] }, shadow);
         el('polygon', { points: f[1] }, shadow);
       });
+      var first = n;
       row.peaks.forEach(function (g) {
         var f = facePts(g[0], g[1], g[2], g[3]);
         parts.peaks.push({
@@ -171,6 +183,24 @@
           dark: el('polygon', { class: 'dark', 'data-peak': n, points: f[1] }, svg)
         });
         n++;
+      });
+      // Snow: small caps all year, then (shown only in winter) deeper caps and caps on more peaks.
+      [[4, 'snow-year'], [5, 'snowcap']].forEach(function (kind) {
+        var group = null;
+        row.peaks.forEach(function (g, j) {
+          var d = g[kind[0]];
+          if (!d) return;
+          if (!group) {
+            group = el('g', { class: kind[1] }, svg);
+            if (kind[1] === 'snowcap') { group.setAttribute('display', 'none'); parts.winter.push(group); }
+          }
+          var c = capPts(g[0], g[1], g[2], g[3], d), pk = parts.peaks[first + j];
+          parts.caps.push({
+            peak: pk,
+            lit: el('polygon', { class: 'cap-lit', 'data-peak': first + j, points: c[0] }, group),
+            dark: el('polygon', { class: 'cap-dark', 'data-peak': first + j, points: c[1] }, group)
+          });
+        });
       });
     });
 
@@ -196,7 +226,14 @@
     parts.peaks.forEach(function (pk) {
       var lit = mixColor(p.far, p.near, pk.t);
       pk.lit.setAttribute('fill', lit);
+      pk.lit_ = lit;
       pk.dark.setAttribute('fill', mixColor(lit, p.shade, 0.16));
+    });
+    // Every cap, hidden ones too, so winter caps shown later are already in today's colors.
+    parts.caps.forEach(function (c) {
+      var lit = mixColor(c.peak.lit_, p.snow, 0.85);
+      c.lit.setAttribute('fill', lit);
+      c.dark.setAttribute('fill', mixColor(lit, p.shade, 0.14));
     });
   }
 
@@ -215,6 +252,9 @@
     update: update,
     estimate: estimate,
     setMode: function (mode) { skyMode = mode; },
-    setSnowcaps: function (on) {}
+    // Winter's extra snow; the small caps on the two tall peaks stay all year.
+    setSnowcaps: function (on) {
+      if (parts) parts.winter.forEach(function (g) { g.setAttribute('display', on ? 'inline' : 'none'); });
+    }
   };
 })();

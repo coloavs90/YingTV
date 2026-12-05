@@ -990,7 +990,13 @@ async function seasonPage(page, when, settings) {
   await page.goto(URL);
   await page.waitForSelector('.tile.app');
 }
-const capShown = (page) => page.evaluate(() => { const c = document.querySelector('#scenery .snowcap'); return !!c && c.getAttribute('display') !== 'none'; });
+// Which peaks have snow showing, and how far down peak 1's snow reaches.
+const capShown = (page) => page.evaluate(() => { const vis = [].filter.call(document.querySelectorAll('#scenery polygon.cap-lit'), (p) => p.parentNode.getAttribute('display') !== 'none');
+  const peaks = vis.map((p) => +p.getAttribute('data-peak')).filter((v, i, a) => a.indexOf(v) === i).sort();
+  const deep = Math.max.apply(null, vis.filter((p) => p.getAttribute('data-peak') === '1').map((p) => Math.max.apply(null, p.getAttribute('points').trim().split(/\s+/).map((q) => +q.split(',')[1]))));
+  return peaks.join(',') + '/' + Math.round(deep); });
+// All year: peaks 0 and 1, peak 1's snow down to 330 + 120*1.08 ≈ 460. Winter: peaks 0-4, down to 330 + 185*1.08 ≈ 530.
+const YEAR = '0,1/460', WINTER = '0,1,2,3,4/530';
 const bursts = (page) => page.evaluate(() => document.querySelectorAll('#fireworks .burst').length);
 
 const mix = (a, b, t) => { const c = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const x = c(a), y = c(b);
@@ -1034,27 +1040,44 @@ check('scenery: the Settings thumbnails show the new peaks in today\'s colors', 
   if (!r || r.n !== 7 || !r.sky || r.sky !== r.live) throw new Error(JSON.stringify(r));
 });
 
-check('seasons: in December, snow on the peaks and a countdown under the date', async (page) => {
+check('scenery: every snowcap\'s outer corners lie on its peak\'s slopes', async (page) => {
+  const bad = await page.evaluate(() => { YingScenery.setSnowcaps(true); const out = [], caps = document.querySelectorAll('#scenery polygon.cap-lit, #scenery polygon.cap-dark');
+    if (caps.length !== 14) out.push(caps.length + ' cap faces');
+    [].forEach.call(caps, (c) => {
+      const i = c.getAttribute('data-peak'), pk = document.querySelector('#scenery polygon.lit[data-peak="' + i + '"]').getAttribute('points').trim().split(/\s+/).map((q) => q.split(',').map(Number));
+      const l = pk[0], top = pk[1], k = (top[0] - l[0]) / (l[1] - top[1]), pts = c.getAttribute('points').trim().split(/\s+/).map((q) => q.split(',').map(Number));
+      const lit = c.classList.contains('cap-lit'), corner = lit ? pts[1] : pts[3], want = top[0] + (lit ? -1 : 1) * k * (corner[1] - top[1]);
+      if (Math.abs(corner[0] - want) > 0.6 || pts[0][0] !== top[0] || pts[0][1] !== top[1]) out.push(i + ':' + corner + ' want x ' + want.toFixed(1));
+    }); return out; });
+  if (bad.length) throw new Error(bad.join(' | '));
+});
+
+check('seasons: in December, more snow on the peaks and a countdown under the date', async (page) => {
   await seasonPage(page, NOW);
   const t = await page.evaluate(() => { const e = document.getElementById('countdown'); return { text: e.textContent, shown: e.offsetHeight > 0, size: parseFloat(getComputedStyle(e).fontSize) }; });
   if (t.text !== 'Christmas in 20 days' || !t.shown || t.size < 24) throw new Error(JSON.stringify(t));
-  if (!await capShown(page)) throw new Error('no snowcaps');
-  const fill = await page.evaluate(() => document.querySelector('#scenery .snowcap').getAttribute('fill'));
-  if (!/^#[0-9a-f]{6}$/.test(fill || '')) throw new Error('snowcap fill ' + fill);
+  if (await capShown(page) !== WINTER) throw new Error('caps ' + await capShown(page));
+  const fills = await page.evaluate(() => [].map.call(document.querySelectorAll('#scenery .snowcap polygon'), (p) => p.getAttribute('fill')));
+  if (!fills.length || fills.some((f) => !/^#[0-9a-f]{6}$/.test(f || ''))) throw new Error('snowcap fills ' + fills);
 });
 
-check('seasons: in summer, no snowcaps; turning seasonal touches off removes it all', async (page) => {
+check('seasons: in summer, small caps only; seasonal touches off keeps just the small caps', async (page) => {
   await seasonPage(page, new Date('2026-07-10T18:00:00Z'));
-  if (await capShown(page)) throw new Error('snowcaps in July');
+  if (await capShown(page) !== YEAR) throw new Error('July caps ' + await capShown(page));
   await seasonPage(page, NOW, { seasonal: false });
   const st = await page.evaluate(() => ({ text: document.getElementById('countdown').textContent, shown: document.getElementById('countdown').offsetHeight }));
-  if (st.text || st.shown || await capShown(page)) throw new Error('still seasonal: ' + JSON.stringify(st));
+  if (st.text || st.shown || await capShown(page) !== YEAR) throw new Error('still seasonal: ' + JSON.stringify(st) + ' ' + await capShown(page));
+  // At night, turn them on again from Settings: the winter caps come back in tonight's colors.
+  await page.evaluate(() => YingSettings.change((s) => { s.sky = 'night'; }));   // Always night
   await page.evaluate(() => { YingSettingsUI.open(); });
   await page.waitForSelector('[data-nav-id="seasonal:true"]');
   await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="seasonal:true"]')));
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.getElementById('countdown').textContent === 'Christmas in 20 days');
-  if (!await capShown(page)) throw new Error('snowcaps did not come back');
+  if (await capShown(page) !== WINTER) throw new Error('snowcaps did not come back: ' + await capShown(page));
+  const c = await page.evaluate(() => [].map.call(document.querySelectorAll('#scenery .snowcap polygon.cap-lit'), (p) => [document.querySelector('#scenery polygon.lit[data-peak="' + p.getAttribute('data-peak') + '"]').getAttribute('fill'), p.getAttribute('fill')]));
+  const wrong = c.filter(([lit, cap]) => cap !== mix(lit, '#aebdd6', 0.85));
+  if (!c.length || wrong.length) throw new Error('cap colors ' + JSON.stringify(wrong));
 });
 
 check('seasons: fireworks on the night of July 4th, bounded, and never under a scene', async (page) => {
