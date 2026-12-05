@@ -89,6 +89,14 @@
     else if (y + el.offsetHeight + pad > scroller.scrollTop + view) scroller.scrollTop = y + el.offsetHeight + pad - view;
   }
 
+  // Marks a scrolling list that has more below its bottom edge (.more fades the last rows).
+  function markMore(scroller) {
+    scroller.classList.toggle('more', scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 4);
+  }
+  function markAll(root) {
+    if (root) [].forEach.call(root.querySelectorAll('.scroller'), markMore);
+  }
+
   function setCur(scope, el) {
     if (scope.cur && scope.cur !== el) scope.cur.classList.remove('focused');
     scope.cur = el;
@@ -121,6 +129,7 @@
     }
     if (!target && scope.cur) { scope.cur.classList.remove('focused'); scope.cur = null; }
     setCur(scope, target);
+    markAll(scope.el);
   }
 
   /* push({ el, initial, scroller, onBack, onKey(code, e), onEdge(dir), onFocus(el), onSelect(el), onClose }) */
@@ -235,6 +244,11 @@
 
   function init() {
     document.addEventListener('keydown', onKey);
+    // Scroll events don't bubble; caught on the way down, they cover every list.
+    document.addEventListener('scroll', function (e) {
+      var t = e.target;
+      if (t && t.classList && t.classList.contains('scroller')) markMore(t);
+    }, true);
     // Mouse support for the browser preview.
     document.addEventListener('mousemove', function (e) {
       var s = top(), it = s && itemFrom(e.target, s);

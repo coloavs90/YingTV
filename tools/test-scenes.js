@@ -343,14 +343,14 @@ check('move reorders with up/down, OK puts it down', async (page) => {
   if ((await names()).join() !== moved.join()) throw new Error('kept moving after OK');
 });
 
-check('no weather: cards say so, with no icon', async (page) => {
-  await page.waitForFunction(() => /No connection/.test(document.getElementById('weather-cards').textContent));
+check('no weather: one status line says so, cards stay blank with no icon', async (page) => {
+  await page.waitForFunction(() => /No connection/.test(document.getElementById('weather-status').textContent));
   const r = await page.evaluate(() => ({
     icons: document.querySelectorAll('#weather-cards .ico').length,
-    status: document.getElementById('weather-status').textContent
+    cards: document.getElementById('weather-cards').textContent
   }));
   if (r.icons) throw new Error(r.icons + ' weather icons without data');
-  if (r.status) throw new Error('status line also shown: ' + r.status);
+  if (/No connection|Loading/.test(r.cards)) throw new Error('cards repeat the status: ' + r.cards);
 });
 
 check('new scenes start, flat, one animation per element', async (page) => {
@@ -610,10 +610,10 @@ check('calendar: private, holiday and team events merge in time order, colored b
   const u = await upcoming(page);
   const got = u.map((i) => i.when + ' ' + i.title + ' ' + i.color + (i.tbd ? ' TBD' : '') + (i.tv ? ' tv:' + i.tv : ''));
   const want = [
-    'Sun Dec 06 2026 19:00 Kings at Nuggets #a87219 tv:ALT, NBA TV',
-    'Mon Dec 07 2026 14:30 Dentist #3d7bd1',
-    'Thu Dec 10 2026 00:00 Nuggets at Warriors #a87219 TBD',
-    'Thu Dec 24 2026 00:00 Christmas Eve #2e8656'
+    'Sun Dec 06 2026 19:00 Kings at Nuggets #9c6a17 tv:ALT, NBA TV',
+    'Mon Dec 07 2026 14:30 Dentist #3a75c7',
+    'Thu Dec 10 2026 00:00 Nuggets at Warriors #9c6a17 TBD',
+    'Thu Dec 24 2026 00:00 Christmas Eve #2d8354'
   ];
   if (got.join('\n') !== want.join('\n')) throw new Error('\n' + got.join('\n'));
 });
@@ -710,9 +710,9 @@ check('home: the panel lists what is next as colored cards under their days', as
   const rows = await page.evaluate((f) => [].map.call(document.querySelectorAll('#agenda .ev'), (e) =>
     new Function('return ' + f)()(e) + ' | ' + e.querySelector('.what').textContent + ' | ' + e.querySelector('.sub').textContent + ' | ' + e.style.backgroundColor), grpDate.toString());
   const want = [
-    'Sun 6 | Kings at Nuggets | 7 PM · ALT, NBA TV | rgb(168, 114, 25)',
-    'Mon 7 | Dentist | 2:30 – 3:30 PM | rgb(61, 123, 209)',
-    'Thu 10 | Nuggets at Warriors | Time TBD | rgb(168, 114, 25)'
+    'Sun 6 | Kings at Nuggets | 7 PM · ALT, NBA TV | rgb(156, 106, 23)',
+    'Mon 7 | Dentist | 2:30 – 3:30 PM | rgb(58, 117, 199)',
+    'Thu 10 | Nuggets at Warriors | Time TBD | rgb(156, 106, 23)'
   ];   // Christmas Eve is 19 days out: past the panel's 2 weeks
   if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
   const days = await page.evaluate(() => [[2026, 11, 5, 23], [2026, 11, 6, 0], [2026, 11, 11, 9], [2026, 11, 12, 9], [2027, 0, 1, 9], [2026, 11, 3, 9]]
@@ -875,9 +875,9 @@ check('settings: each calendar shows its color, name and what was read', async (
   await page.waitForFunction(() => [].every.call(document.querySelectorAll('.cal-item .cal-status'), (e) => /✓/.test(e.textContent)) && document.querySelectorAll('.cal-item').length === 3);
   const rows = await calRows(page);
   const want = [
-    'rgb(61, 123, 209) Family | ✓ Read “Family”, 1 event in the next month',
-    'rgb(168, 114, 25) Denver Nuggets | ✓ 2 games in the next month',
-    'rgb(46, 134, 86) US holidays | ✓ Read “Holidays in United States”, 1 event in the next month'
+    'rgb(58, 117, 199) Family | ✓ Read “Family”, 1 event in the next month',
+    'rgb(156, 106, 23) Denver Nuggets | ✓ 2 games in the next month',
+    'rgb(45, 131, 84) US holidays | ✓ Read “Holidays in United States”, 1 event in the next month'
   ];
   if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
   await press(page, 'cal1:remove');
@@ -1134,6 +1134,42 @@ check('seasons: no fireworks on an ordinary night or after 1 AM on New Year\'s D
   await seasonPage(page, new Date('2027-01-01T07:30:00Z'));   // 12:30 AM on New Year's Day
   await page.clock.fastForward(10 * 1000);
   if (!(await bursts(page) > 0)) throw new Error('no New Year fireworks');
+});
+
+check('sky: before any weather, sunrise and sunset are worked out from the first city', async (page) => {
+  // Golden, CO on December 5: sunrise 7:06 AM, sunset 4:37 PM (MST, UTC-7).
+  const r = await page.evaluate(() => YingScenery.estimate(Date.parse('2026-12-05T20:00:00Z')));
+  const off = (got, want) => Math.abs(got - Date.parse(want)) / 60000;
+  if (!r || off(r.sunrise, '2026-12-05T14:06:00Z') > 5 || off(r.sunset, '2026-12-05T23:37:00Z') > 5) {
+    throw new Error('estimate: ' + (r ? new Date(r.sunrise).toISOString() + ' / ' + new Date(r.sunset).toISOString() : 'null'));
+  }
+});
+
+check('lists: a long list fades at the bottom until it reaches the end', async (page) => {
+  await page.evaluate(() => YingSettingsUI.open());
+  const more = () => page.evaluate(() => document.querySelector('.overlay .scroller').classList.contains('more'));
+  if (!(await more())) throw new Error('no fade with more below');
+  await page.evaluate(() => { const s = document.querySelector('.overlay .scroller'); s.scrollTop = s.scrollHeight; });
+  await page.waitForFunction(() => !document.querySelector('.overlay .scroller').classList.contains('more'));
+});
+
+check('night sky: tiles and weather cards step lighter, focus unchanged', async (page) => {
+  await page.evaluate(() => { YingScenery.setMode('night'); YingScenery.update(null); });
+  await page.waitForTimeout(400);   // let the 180ms focus and color transitions finish
+  const r = await page.evaluate(() => {
+    const bg = (sel) => getComputedStyle(document.querySelector(sel)).backgroundColor;
+    return { dark: document.documentElement.classList.contains('sky-dark'), tile: bg('.tile.app:not(.focused)'), wx: bg('.wx'), focused: bg('.tile.app.focused') };
+  });
+  if (!r.dark) throw new Error('no sky-dark class at night');
+  if (r.tile !== 'rgb(30, 43, 64)' || r.wx !== 'rgb(30, 43, 64)') throw new Error('surfaces: ' + r.tile + ' ' + r.wx);
+  if (r.focused !== 'rgb(34, 50, 74)') throw new Error('focused tile changed: ' + r.focused);
+});
+
+check('scenes: the corner clock has a dark backing so it reads on sand and snow', async (page) => {
+  await page.evaluate(() => YingScenes.start('aquarium'));
+  const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#scene .scene-clock')).backgroundColor);
+  const a = /rgba\(\d+, \d+, \d+, ([\d.]+)\)/.exec(bg);
+  if (!a || +a[1] < 0.4) throw new Error('backing: ' + bg);
 });
 
 (async () => {

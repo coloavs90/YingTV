@@ -55,6 +55,7 @@
   function smooth(t) { return t * t * (3 - 2 * t); }
 
   function paletteAt(now, sun) {
+    sun = sun || estimate(now);
     var rise = sun ? sun.sunrise : todayAt(6, 45, now), set = sun ? sun.sunset : todayAt(17, 45, now);
     var k = keyframes(rise, set);
     if (now <= k[0].t || now >= k[k.length - 1].t) return PHASES.night;
@@ -67,7 +68,29 @@
     return PHASES.night;
   }
 
-  // Used only before any weather has loaded: a typical sunrise and sunset on the TV's clock.
+  // Before any weather has loaded: sunrise and sunset worked out from the first city's place
+  // on the globe (the standard sunrise equation, within a few minutes), so a new install
+  // shows the right sky offline too. null in polar day or night, or with no city.
+  function estimate(now) {
+    var S = window.YingSettings, c = S && S.get().cities[0];
+    if (!c) return null;
+    var rad = Math.PI / 180, DAY = 24 * 60 * MIN;
+    var n = Math.round(now / DAY + 2440587.5 - 2451545 + 0.0008);
+    var j = n - c.lon / 360;                                   // mean solar noon
+    var m = (357.5291 + 0.98560028 * j) % 360;                 // solar mean anomaly
+    var eq = 1.9148 * Math.sin(m * rad) + 0.02 * Math.sin(2 * m * rad) + 0.0003 * Math.sin(3 * m * rad);
+    var lam = (m + eq + 282.9372) % 360;                       // ecliptic longitude
+    var transit = 2451545 + j + 0.0053 * Math.sin(m * rad) - 0.0069 * Math.sin(2 * lam * rad);
+    var dec = Math.asin(Math.sin(lam * rad) * Math.sin(23.4397 * rad));
+    var cosW = (Math.sin(-0.833 * rad) - Math.sin(c.lat * rad) * Math.sin(dec)) / (Math.cos(c.lat * rad) * Math.cos(dec));
+    if (cosW < -1 || cosW > 1) return null;
+    var w = Math.acos(cosW) / rad / 360;
+    var noon = (transit - 2440587.5) * DAY;
+    noon += Math.round((now - noon) / DAY) * DAY;              // today's noon, the one nearest now
+    return { sunrise: noon - w * DAY, sunset: noon + w * DAY };
+  }
+
+  // Only when there is no estimate either: a typical sunrise and sunset on the TV's clock.
   function todayAt(hh, mm, now) {
     var d = new Date(now);
     d.setHours(hh, mm, 0, 0);
@@ -201,6 +224,9 @@
     lastKey = key;
 
     parts.sky.setAttribute('fill', p.sky);
+    // Night (or nearly): tiles and cards step lighter so they don't sink into the sky.
+    var k = rgb(p.sky);
+    document.documentElement.classList.toggle('sky-dark', k[0] * 0.3 + k[1] * 0.59 + k[2] * 0.11 < 26);
     parts.stars.setAttribute('opacity', p.stars.toFixed(3));
     if (parts.snow) {
       parts.snow.setAttribute('stroke', p.snow[0]);
@@ -231,6 +257,7 @@
   window.YingScenery = {
     draw: draw,
     update: update,
+    estimate: estimate,
     setMode: function (mode) { skyMode = mode; },
     setSnowcaps: function (on) { if (parts && parts.cap) parts.cap.setAttribute('display', on ? 'inline' : 'none'); }
   };

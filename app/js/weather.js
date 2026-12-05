@@ -35,7 +35,7 @@
   // WMO weather code -> [label, icon]
   function describe(code) {
     if (code === 0) return ['Clear', 'clear'];
-    if (code === 1) return ['Mostly clear', 'clear'];
+    if (code === 1) return ['Mostly clear', 'mostly'];
     if (code === 2) return ['Partly cloudy', 'partly'];
     if (code === 3) return ['Overcast', 'cloud'];
     if (code === 45 || code === 48) return ['Fog', 'fog'];
@@ -61,6 +61,10 @@
     var body;
     switch (kind) {
       case 'clear': body = isDay ? SUN : MOON; break;
+      case 'mostly':   // the full sun or moon, a small cloud in front at the lower right
+        body = '<g transform="translate(-6 -6)">' + (isDay ? SUN : MOON) + '</g>' +
+          '<g transform="translate(32 34) scale(.6)">' + CLOUD(0) + '</g>';
+        break;
       case 'partly':
         body = '<g transform="translate(14 -10) scale(.7)">' + (isDay ? SUN : MOON) + '</g>' + CLOUD(4);
         break;
@@ -138,9 +142,10 @@
       });
       card.appendChild(h('div', { class: 'city', text: city.name }));
       if (!r || !r.current) {
-        // No icon without data: a cloud here would read as a real forecast.
+        // No icon without data: a cloud here would read as a real forecast. The status line
+        // under the cards says why, once, rather than every card repeating it.
         card.appendChild(h('div', { class: 'mid' }, h('div', { class: 'temp', text: '--' })));
-        card.appendChild(h('div', { class: 'meta' }, h('span', { class: 'cond', text: lastFailed ? 'No connection' : 'Loading…' })));
+        card.appendChild(h('div', { class: 'meta' }));
       } else {
         var d = describe(r.current.weather_code);
         card.appendChild(h('div', { class: 'mid' }, [tempEl(r.current.temperature_2m), h('span', { html: icon(d[1], r.current.is_day) })]));
@@ -159,9 +164,9 @@
       statusEl.textContent = '';
       statusEl.className = 'weather-status';
     } else if (!lastOk) {
-      // Nothing to show yet: the cards themselves say "Loading…" or "No connection".
-      statusEl.textContent = '';
-      statusEl.className = 'weather-status';
+      // Nothing to show yet: the cards are blank, and this says why.
+      statusEl.textContent = lastFailed ? 'No connection · trying again in a few minutes' : 'Loading weather…';
+      statusEl.className = 'weather-status' + (lastFailed ? ' offline' : '');
     } else if (lastFailed) {
       statusEl.textContent = 'Offline — showing weather from ' + when;
       statusEl.className = 'weather-status offline';
@@ -313,7 +318,7 @@
 
   function fail() {
     lastFailed = true;
-    if (lastOk) renderStatus(); else render();   // with no data yet, the cards say "No connection"
+    if (lastOk) renderStatus(); else render();   // with no data yet, the status line says "No connection"
     schedule(RETRY_MS);
   }
 

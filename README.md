@@ -181,7 +181,7 @@ docs/screenshots/        images for this page
 <details>
 <summary><b>How the sky works</b></summary>
 
-The weather request also returns today's sunrise and sunset for each city. The sky uses the first city's times: it blends from night to dawn starting about 80 minutes before sunrise, reaches full daylight about an hour after, and passes through a dusk glow into night in the hour or so after sunset. Colors update once a minute. Before any weather has loaded, it assumes sunrise at 6:45 and sunset at 5:45 on the TV's clock.
+The weather request also returns today's sunrise and sunset for each city. The sky uses the first city's times: it blends from night to dawn starting about 80 minutes before sunrise, reaches full daylight about an hour after, and passes through a dusk glow into night in the hour or so after sunset. Colors update once a minute. Before any weather has loaded (a new install with no internet, say), it works out sunrise and sunset from the first city's location, so the sky is right offline too.
 
 To see each look in the browser preview, add `?sky=dawn`, `?sky=day`, `?sky=dusk` or `?sky=night` to the address.
 </details>

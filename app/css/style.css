@@ -70,7 +70,7 @@ header {
 }
 #ampm { font-size: 44px; font-weight: 300; color: #ffffff; margin-left: 16px; }
 .date { margin-top: 14px; font-size: 34px; font-weight: 300; color: #ffffff; }
-.countdown { margin-top: 6px; font-size: 30px; font-weight: 300; color: #ffe3a3; white-space: nowrap; }
+.countdown { margin-top: 6px; font-size: 30px; font-weight: 400; color: #ffe3a3; white-space: nowrap; }
 .countdown:empty { display: none; }
 
 /* ---------- Fireworks (seasons.js): each spark rides an arm turned to its angle ---------- */
@@ -178,6 +178,9 @@ main { margin-top: 150px; }
   transition: opacity 180ms ease;
   pointer-events: none;
 }
+/* On the night sky the usual surface nearly matches the sky: one step lighter, a firmer edge
+   (scenery.js sets .sky-dark on <html>). */
+.sky-dark .tile:not(.focused), .sky-dark .wx:not(.focused) { background-color: #1e2b40; border-color: rgba(255, 255, 255, 0.16); }
 .tile.focused { -webkit-transform: scale(1.06); transform: scale(1.06); background-color: #22324a; z-index: 2; }
 .tile.focused:after, .wx.focused:after, .pick.focused:after { opacity: 1; }
 .wx:after { border-radius: 24px; }
@@ -373,6 +376,13 @@ main { margin-top: 150px; }
   overflow: hidden;
   margin: 0 -30px;
   padding: 10px 30px;
+}
+/* More below: the last rows fade out, so a row cut by the edge reads as "keep going"
+   (nav.js sets .more). A mask, so it stays put while the list scrolls under it. */
+.scroller.more {
+  -webkit-mask-image: -webkit-linear-gradient(top, #000 0, #000 84%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 84%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 84%, rgba(0, 0, 0, 0) 100%);
 }
 
 /* ---------- Settings ---------- */
@@ -831,9 +841,12 @@ main { margin-top: 150px; }
 .scene-clock {
   position: absolute;
   right: 72px; bottom: 48px;
+  padding: 4px 26px 8px;
+  border-radius: 24px;
+  background: rgba(6, 10, 16, 0.5);   /* a dark backing, so it reads on sand and snow too */
   font-size: 56px;
   color: #eef2f7;
-  opacity: 0.8;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5);
 }
 
 /* ---------- Calendar address (a real text box for the TV's keyboard) ---------- */
