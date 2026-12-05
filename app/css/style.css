@@ -911,8 +911,8 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 .scene-card.focused {
   -webkit-transform: scale(1.04); transform: scale(1.04);
   background-color: #22324a;
-  border-color: #d8ecff;
-  box-shadow: 0 0 0 4px #0b111b, 0 0 0 8px #d8ecff, 0 0 30px 8px rgba(140, 200, 255, 0.45);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #ffffff;   /* with the border: one plain 3px white outline, like the tiles */
   z-index: 2;
 }
 .scene-prev { position: relative; width: 376px; height: 212px; border-radius: 14px; overflow: hidden; background: #0a0f17; }
@@ -927,7 +927,7 @@ main { margin-top: auto; -webkit-flex: none; flex: none; }
 .scene-mini .fire-glow { opacity: 0.16; }
 .scene-mini .stars { opacity: 0.6; }
 .mini-clock { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 260px; font-weight: 200; color: #ffffff; }
-.scene-card .pname { margin-top: 16px; font-size: 28px; }
+.scene-card .pname { margin-top: 16px; max-width: 376px; font-size: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scene-card.sel .pname { color: #f4c27a; }
 
 /* ---------- Settings: calendars ---------- */

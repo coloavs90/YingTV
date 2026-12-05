@@ -50,9 +50,15 @@
     });
   });
 
+  // Drops the " · dates 📸" (always ending in the camera) Google adds to an album's name for other sites. Names saved before
+  // YingTV read the plain title still have it.
+  function cleanName(name) {
+    return String(name || '').replace(/\s+·\s+[^·]*\ud83d\udcf8\s*$/, '').replace(/^\s+|\s+$/g, '');
+  }
+
   function nameOf(album) {
     var c = cached(album);
-    return (c && c.name) || 'Photo album';
+    return (c && cleanName(c.name)) || 'Photo album';
   }
 
   // One line for Settings: how many photos were found, or why the album couldn't be read.
@@ -100,8 +106,10 @@
       var loose = /https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_\-\/]+/g;
       while ((m = loose.exec(html))) add(m[0]);
     }
-    var t = /<meta[^>]+property="og:title"[^>]+content="([^"]*)"/i.exec(html) || /<title>([^<]*)<\/title>/i.exec(html);
-    var name = t ? decode(t[1]).replace(/\s+[–—-]\s+Google Photos\s*$/, '').replace(/^\s+|\s+$/g, '') : '';
+    // The page's <title> is the album's name and " - Google Photos"; og:title adds the dates
+    // and a camera ("Trip · Mar 5, 1989 – Dec 3, 2026 📸"), so it's only the fallback.
+    var t = /<title>([^<]*)<\/title>/i.exec(html) || /<meta[^>]+property="og:title"[^>]+content="([^"]*)"/i.exec(html);
+    var name = t ? cleanName(decode(t[1]).replace(/\s+[–—-]\s+Google Photos\s*$/, '')) : '';
     return { name: name.slice(0, 80), photos: photos, total: total > photos.length ? total : 0 };
   }
 
