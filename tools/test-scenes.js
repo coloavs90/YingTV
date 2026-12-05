@@ -522,7 +522,7 @@ check('add a calendar: type in a real text box, save, and it is checked', async 
   await page.keyboard.press('ArrowDown');
   if (await focusedNav(page) !== 'cal:save') throw new Error('down went to ' + await focusedNav(page));
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => /Read/.test((document.querySelector('.cal-status') || {}).textContent || ''));
+  await page.waitForFunction(() => /✓ Read/.test((document.querySelector('.cal-status') || {}).textContent || ''));
   const r = await page.evaluate(() => ({ cals: YingSettings.get().calendars, st: document.querySelector('.cal-status').textContent, row: document.querySelector('[data-nav-id="cal0:change"]').closest('.srow').textContent }));
   if (r.cals.length !== 1 || r.cals[0].url !== 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics') throw new Error(JSON.stringify(r.cals));
   if (r.st !== '✓ Read “Family”, 2 events in the next month') throw new Error('status: ' + r.st);
