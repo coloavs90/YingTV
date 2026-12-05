@@ -132,6 +132,11 @@ if ($Wgt) {
 
 # ---------- 3. Find the TV ----------
 $LocalIp = ''
+function RemoveHelp {
+  Say ''
+  Say 'To remove the old YingTV yourself: on the TV, open Apps, then the Settings gear at the top right.'
+  Say 'Highlight YingTV and choose Delete. Then run this installer again.'
+}
 function DevModeHelp {
   Say ''
   Say 'On the TV:'
@@ -225,13 +230,16 @@ for ($attempt = 1; $attempt -le 4; $attempt++) {
   $out = RunCli (@('install', $Pkg, '--tv', $Tv, $certFlag, '--launch') + $extra)
   if ($script:CliCode -eq 0) { break }
 
-  if ($out -match '--allow-remove') {
+  if ($out -match '--allow-remove' -or $out -match 'different certificate') {
+    if ($extra -contains '--allow-remove' -or $extra -contains '--remove-first') { RemoveHelp; Finish 1 }
     Say ''
     Warn 'YingTV is already on this TV, installed with a different certificate (for example, from Tizen Studio).'
     Say "To replace it, the old copy has to be removed first. That resets YingTV's settings"
     Say "(cities, units, tiles), which you'd set again in its Settings screen."
-    if (-not (YesNo 'Remove the old copy and install this one?')) { Finish 1 }
-    $extra += '--allow-remove'
+    if (-not (YesNo 'Remove the old copy and install this one?')) { RemoveHelp; Finish 1 }
+    # The tool names --allow-remove when it can remove the old copy itself as part of the
+    # install; for a plain certificate clash it only says so, and --remove-first does it.
+    if ($out -match '--allow-remove') { $extra += '--allow-remove' } else { $extra += '--remove-first' }
   } elseif ($out -match '--samsung-cert') {
     Say ''
     Warn "This TV doesn't accept a generic Tizen certificate."
