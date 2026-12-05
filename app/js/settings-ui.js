@@ -486,7 +486,7 @@
         if (err) { status.textContent = err; return; }
         N.pop();
         S.change(function (x) { x.albums.push({ url: url, shuffle: false }); });
-        N.toast('Added ' + (data.name || 'the album') + ': ' + data.photos.length + (data.photos.length === 1 ? ' photo' : ' photos'));
+        N.toast('Added ' + (data.name || 'the album') + ': ' + P.countText(data));
       });
     }
     var saveBtn = btn('Save', 'album:save', save);
@@ -496,7 +496,7 @@
         h('li', { text: 'Select the box below and press OK. In SmartThings on your phone, open this TV\u2019s remote, then its keyboard, paste, and press Done.' }),
         h('li', { text: 'Choose Save.' })
       ]),
-      h('p', { class: 'note', text: 'Anyone with the link can see the album. Google limits what the TV can read to about 300 photos an album.' }),
+      h('p', { class: 'note', text: 'Anyone with the link can see the album. The TV gets the first 300 photos of an album, in the album\u2019s sort order (in Google Photos: Edit album, then Sort photos).' }),
       h('div', { class: 'nav-row field-row' }, field),
       status,
       h('div', { class: 'nav-row cal-buttons' }, [saveBtn, btn('Cancel', 'album:cancel', function () { N.pop(); })])

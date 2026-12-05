@@ -123,7 +123,7 @@ On YingTV's home screen, press **Down** until **Settings** (under the app tiles)
 - **Photo albums** (up to 6): each album plays as a full-screen slideshow, a photo every 15 seconds, and shows up in **Scenes** and in **Ambient mode shows**.
   - **+ Add a Google Photos album**: in Google Photos on your phone, open the album, choose **Share**, then **Create link** (or **Copy link**). On the TV, select the box and press **OK**; in **SmartThings** on your phone, open this TV's remote, then its keyboard, paste, and press **Done**. Choose **Save**. YingTV reads the album first and tells you if it can't.
   - **In order** or **Shuffle**: shuffle plays every photo once, in a new random order each time round.
-  - Anyone with the link can see the album. Google lets the TV read about the first 300 photos of an album. Reading shared albums isn't an official Google service, so if Google changes the page, an album can stop playing until YingTV is updated.
+  - Anyone with the link can see the album. The TV gets the first 300 photos of an album, in the album's sort order: to show your newest photos, set the album to newest first in Google Photos (**Edit album → Sort photos**). Settings shows when an album has more, for example "300 of 15,618 photos". Reading shared albums isn't an official Google service, so if Google changes the page, an album can stop playing until YingTV is updated.
 - **App tiles**: **+ Add an app** shows the apps installed on the TV: popular ones such as Netflix and Disney+ first, then everything else A to Z. Pick one to add its tile.
 
 Changes save as soon as you make them. Press **Back** to return to the home screen.

@@ -1242,18 +1242,66 @@ const albumHtml = (n, title) => '<html><head><meta property="og:title" content="
   '<script>AF_initDataCallback({data:[null,[' + Array.from({ length: n }, (_, i) =>
     '["AF1Qip' + i + '",["https://lh3.googleusercontent.com/pw/AP1GczP' + i + '",4032,3024,null,null,null,null,null,[1]]]').join(',') +
   '],["https://lh3.googleusercontent.com/pw/AP1GczP0=w600-h400",600,400]]});</script></body></html>';
+// Shaped like Google's real share page: the album's data under 'ds:1', the first photos, a
+// 'more' token, and the album's info with its photo count at [21].
+const realAlbumHtml = (n, total, title) => {
+  const info = []; info[1] = title; info[21] = total;
+  const data = [null, Array.from({ length: n }, (_, i) => ['AF1Qip' + i, ['https://lh3.googleusercontent.com/pw/AP1GczP' + i, 4032, 3024], 1789594854000 - i]),
+    total > n ? 'more-token' : '', info.map((x) => (x === undefined ? null : x))];
+  info[4] = ['https://lh3.googleusercontent.com/pw/AP1GczCOVER', 600, 400];   // the cover: not a listed photo
+  data[3][4] = info[4];
+  return '<html><head><meta property="og:title" content="' + title + '"></head><body><script nonce="x">AF_initDataCallback({key: \'ds:0\', hash: \'1\', data:[], sideChannel: {}});</script>' +
+    '<script nonce="x">AF_initDataCallback({key: \'ds:1\', hash: \'2\', data:' + JSON.stringify(data) + ', sideChannel: {}});</script></body></html>';
+};
 const COLORS = ['#3b6ea8', '#a8573b', '#3ba866', '#8a3ba8', '#a89a3b', '#3ba8a0', '#a83b6e'];
 const photoSvg = (i) => '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="' + COLORS[i % COLORS.length] + '"/>' +
   '<text x="800" y="660" font-size="200" text-anchor="middle" fill="#fff" font-family="sans-serif">Photo ' + i + '</text></svg>';
+// Like Google: a request a page makes from another site (Sec-Fetch-Site: cross-site) gets a 403.
+// With opts.tv (the default), a stand-in for the TV's download service fetches the page from
+// Node instead, as the real one does outside the browser, into a stand-in temp folder.
 async function albumPage(page, albums, opts) {
   opts = opts || {};
   opts.reads = 0;
-  await page.route(/photos\.app\.goo\.gl|photos\.google\.com/, (r) => { opts.reads++; return opts.fail ? r.abort() : r.fulfill(text(opts.html || albumHtml(opts.n || 3, 'Beach &amp; Mountains'))); });
+  const pageFor = () => opts.html || albumHtml(opts.n || 3, 'Beach &amp; Mountains');
+  await page.route(/photos\.app\.goo\.gl|photos\.google\.com/, (r) => {
+    // Playwright sees requests before Chromium adds Sec-Fetch-Site; a page's cross-site request
+    // always carries Origin, though, and the download service sends none.
+    if (r.request().headers().origin) return r.fulfill({ status: 403, body: 'Error 403 (Forbidden)!!1', headers: { 'Access-Control-Allow-Origin': '*' } });
+    opts.reads++;
+    return opts.fail ? r.abort() : r.fulfill(text(pageFor()));
+  });
   await page.route(/lh3\.googleusercontent\.com/, (r) => {
     const m = /AP1GczP(\d+)/.exec(r.request().url());
     if (!m || (opts.broken || []).indexOf(+m[1]) >= 0) return r.fulfill({ status: 404, body: '' });
     return r.fulfill({ status: 200, body: photoSvg(+m[1]), headers: { 'Content-Type': 'image/svg+xml' } });
   });
+  if (opts.tv !== false) {
+    await page.exposeFunction('__download', (url) => { opts.reads++; opts.lastUrl = url; return opts.fail ? null : pageFor(); });
+    await page.addInitScript(() => {
+      const files = window.__files = {};
+      window.tizen = {
+        DownloadRequest: function (url, dest, name) { this.url = url; this.destination = dest; this.fileName = name; },
+        download: {
+          start(req, l) {
+            window.__download(req.url).then((body) => {
+              if (body === null) { l.onfailed(1, { name: 'NetworkError' }); return; }
+              files[req.destination + '/' + req.fileName] = body;
+              l.oncompleted(1, '/opt/usr/home/owner/apps_rw/YngTvLnchr/tmp/' + req.fileName);
+            });
+            return 1;
+          },
+          cancel() {}
+        },
+        filesystem: {
+          openFile(path) {   // like Tizen 5+: a virtual path such as wgt-private-tmp/x.html
+            if (!(path in files)) throw new Error('NotFoundError');
+            return { readString: () => files[path], close() {} };
+          },
+          deleteFile(path) { delete files[path]; }
+        }
+      };
+    });
+  }
   if (opts.install) await page.clock.install();
   if (albums) await page.addInitScript((a) => localStorage.setItem('yingtv.settings.v1', JSON.stringify(a)), albums);
   await page.goto(URL);
@@ -1337,6 +1385,33 @@ check('albums: a link that cannot be read stays in the add screen with the reaso
   if (await page.evaluate(() => YingSettings.get().albums.length)) throw new Error('album was added');
 });
 
+check('albums: the photo list and the album size come from the page data; Settings shows "300 of 15,618"', async (page) => {
+  const r = await page.evaluate((h) => { const p = YingPhotos.parse(h); return { n: p.photos.length, total: p.total, text: YingPhotos.countText(p), cover: p.photos.some((u) => /COVER/.test(u)) }; }, realAlbumHtml(300, 15618, 'Family'));
+  if (r.n !== 300 || r.total !== 15618 || r.text !== '300 of 15,618 photos' || r.cover) throw new Error(JSON.stringify(r));
+  const small = await page.evaluate((h) => YingPhotos.countText(YingPhotos.parse(h)), realAlbumHtml(64, 64, 'Trip'));
+  if (small !== '64 photos') throw new Error('small album: ' + small);
+  await albumPage(page, null, { html: realAlbumHtml(300, 15618, 'Family') });
+  await page.evaluate(() => YingSettingsUI.open());
+  await press(page, 'add-album');
+  await page.evaluate((u) => { document.querySelector('.field').value = u; }, ALBUM);
+  await press(page, 'album:save');
+  await page.waitForSelector('.album-item');
+  const shown = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, row: document.querySelector('.album-item .cal-status').textContent }));
+  if (shown.toast !== 'Added Family: 300 of 15,618 photos' || shown.row !== '✓ 300 of 15,618 photos') throw new Error(JSON.stringify(shown));
+});
+
+check('albums: on the TV the page comes through the download service, and its file is deleted', async (page) => {
+  const o = await albumPage(page, { albums: [{ url: ALBUM }] });
+  const r = await page.evaluate((u) => new Promise((res) => YingPhotos.read({ url: u }, (err, d) => res({ err, n: d && d.photos.length, left: Object.keys(window.__files).length }))), ALBUM);
+  if (r.err || r.n !== 3 || r.left !== 0 || o.lastUrl !== ALBUM) throw new Error(JSON.stringify(r) + ' ' + o.lastUrl);
+});
+
+check('albums: on the TV a failed download says the album could not be read', async (page) => {
+  await albumPage(page, { albums: [{ url: ALBUM }] }, { fail: true });
+  const err = await page.evaluate((u) => new Promise((res) => YingPhotos.read({ url: u }, (e) => res(e))), ALBUM);
+  if (!/Couldn.t read this album/.test(err || '')) throw new Error(err);
+});
+
 check('albums: the slideshow plays in order, one photo every 15 seconds, with the clock', async (page) => {
   await albumPage(page, { albums: [{ url: ALBUM }] }, { install: true, n: 3 });
   await page.evaluate((u) => YingScenes.start(YingSettings.albumId(u)), ALBUM);
@@ -1363,8 +1438,8 @@ check('albums: a photo that will not load is skipped', async (page) => {
   if (seen.join() !== '0,2,0') throw new Error(seen.join());
 });
 
-check('albums: a slideshow that cannot read its album says why, and any key closes it', async (page) => {
-  await albumPage(page, { albums: [{ url: ALBUM }] }, { fail: true });
+check('albums: in the browser preview Google refuses the page, the slideshow says why, and any key closes it', async (page) => {
+  await albumPage(page, { albums: [{ url: ALBUM }] }, { tv: false });
   await page.evaluate((u) => YingScenes.start(YingSettings.albumId(u)), ALBUM);
   await page.waitForFunction(() => /browser preview can.t read Google Photos/.test(document.querySelector('.photo-msg').textContent));
   await page.keyboard.press('Enter');

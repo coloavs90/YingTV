@@ -60,7 +60,7 @@
     var id = idOf(album), c = cached(album);
     if (reading[id] && !c) return 'Reading the album…';
     if (errors[id]) return errors[id];
-    if (c) return '✓ ' + c.photos.length + (c.photos.length === 1 ? ' photo' : ' photos');
+    if (c) return '✓ ' + countText(c);
     return '';
   }
 
@@ -71,51 +71,130 @@
       .replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, '&');
   }
 
-  // The page's data holds each photo as ["https://lh3.googleusercontent.com/pw/...", width, height, ...].
-  // Returns { name, photos }.
+  // The album's data on the page: [_, [photo, ...], 'more' token, [album info ...], ...].
+  // Each photo is [id, [address, width, height, ...], date taken, ...]; album info [21] is how
+  // many photos the album has. The page lists only the first 300 (in the album's sort order).
+  function pageData(html) {
+    var m = /AF_initDataCallback\(\{key: 'ds:1'[\s\S]*?data:([\s\S]*?), sideChannel: \{\}\}\);<\/script>/.exec(html);
+    if (!m) return null;
+    try { var d = JSON.parse(m[1]); return Array.isArray(d) ? d : null; } catch (e) { return null; }
+  }
+
+  // Returns { name, photos, total } (total: how many the album has, or 0 if the page doesn't say).
   function parse(html) {
-    var seen = {}, photos = [], m;
+    var seen = {}, photos = [], total = 0, m, d = pageData(html);
     function add(u) {
+      if (typeof u !== 'string' || !/^https:\/\/lh3\.googleusercontent\.com\/pw\//.test(u)) return;
       u = u.split('=')[0];
       if (!seen[u] && photos.length < MAX_PHOTOS) { seen[u] = true; photos.push(u); }
     }
-    var strict = /\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_\-\/]+)"\s*,\s*\d+\s*,\s*\d+/g;
-    while ((m = strict.exec(html))) add(m[1]);
-    if (!photos.length) {   // in case Google changes the layout around the addresses
+    if (d && Array.isArray(d[1])) {
+      d[1].forEach(function (it) { if (Array.isArray(it) && Array.isArray(it[1])) add(it[1][0]); });
+      if (Array.isArray(d[3]) && typeof d[3][21] === 'number') total = d[3][21];
+    }
+    if (!photos.length) {   // in case Google changes the layout: look for the addresses themselves
+      var strict = /\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_\-\/]+)"\s*,\s*\d+\s*,\s*\d+/g;
+      while ((m = strict.exec(html))) add(m[1]);
+    }
+    if (!photos.length) {
       var loose = /https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_\-\/]+/g;
       while ((m = loose.exec(html))) add(m[0]);
     }
     var t = /<meta[^>]+property="og:title"[^>]+content="([^"]*)"/i.exec(html) || /<title>([^<]*)<\/title>/i.exec(html);
     var name = t ? decode(t[1]).replace(/\s+[–—-]\s+Google Photos\s*$/, '').replace(/^\s+|\s+$/g, '') : '';
-    return { name: name.slice(0, 80), photos: photos };
+    return { name: name.slice(0, 80), photos: photos, total: total > photos.length ? total : 0 };
+  }
+
+  function grouped(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+  // '64 photos', or '300 of 15,618 photos' when the album has more than the TV can read.
+  function countText(data) {
+    var n = data.photos.length;
+    if (data.total > n) return grouped(n) + ' of ' + grouped(data.total) + ' photos';
+    return grouped(n) + (n === 1 ? ' photo' : ' photos');
   }
 
   function onTv() { return typeof window.tizen !== 'undefined'; }
 
   var UNREADABLE = 'Couldn’t read this album. Check that it’s shared by link and the TV is online.';
 
-  // cb(error sentence or null, { at, name, photos }).
-  function read(album, cb) {
-    var id = idOf(album), xhr = new XMLHttpRequest(), done = false;
-    reading[id] = true;
-    function finish(err, data) {
-      if (done) return;
-      done = true;
-      delete reading[id];
-      if (err) errors[id] = err; else delete errors[id];
-      if (data) store(album, data);
-      notify();
-      if (cb) cb(err, data);
+  /* Getting the album's page. Google refuses requests a web page makes to it from another
+     site (the browser marks them "Sec-Fetch-Site: cross-site", from Chromium 76 on, and a
+     page can't remove that), which is every request an app makes. So on the TV the page is
+     fetched by Tizen's download service, which isn't a browser, into the app's own temp
+     folder, read, and deleted. The browser preview (and a TV without that service) falls
+     back to an ordinary request, which works only where the browser doesn't add the mark. */
+
+  function canDownload() {
+    var t = window.tizen;
+    return !!(t && t.download && t.DownloadRequest && t.filesystem);
+  }
+
+  // cb(error sentence or null, text). Tries each path with the newer file API (Tizen 5.0+),
+  // then the older one.
+  function readFile(paths, virtualPath, cb) {
+    var fs = window.tizen.filesystem;
+    if (fs.openFile) {
+      for (var i = 0; i < paths.length; i++) {
+        try {
+          var fh = fs.openFile(paths[i], 'r'), text = fh.readString();
+          fh.close();
+          cb(null, text);
+          return;
+        } catch (e) { /* try the next way */ }
+      }
     }
     try {
-      xhr.open('GET', album.url, true);
+      fs.resolve(virtualPath, function (f) {
+        f.readAsText(function (text) { cb(null, text); }, function () { cb(UNREADABLE); }, 'UTF-8');
+      }, function () { cb(UNREADABLE); }, 'r');
+    } catch (e) { cb(UNREADABLE); }
+  }
+
+  function removeFile(path, name) {
+    var fs = window.tizen.filesystem;
+    try { if (fs.deleteFile) { fs.deleteFile(path); return; } } catch (e) { /* try the older way */ }
+    try {
+      fs.resolve('wgt-private-tmp', function (dir) {
+        try { dir.deleteFile(dir.fullPath + '/' + name, function () {}, function () {}); } catch (e) { /* leave it */ }
+      }, function () {}, 'rw');
+    } catch (e) { /* leave it: the system clears tmp */ }
+  }
+
+  function download(url, cb) {
+    var name = 'yingtv-album-' + Date.now() + '.html', vpath = 'wgt-private-tmp/' + name, done = false, id = null, timer;
+    function finish(err, text) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      cb(err, text);
+    }
+    timer = setTimeout(function () {
+      try { if (id !== null) window.tizen.download.cancel(id); } catch (e) { /* ignore */ }
+      finish('Google Photos took too long to answer. Try again in a minute.');
+    }, TIMEOUT_MS);
+    id = window.tizen.download.start(new window.tizen.DownloadRequest(url, 'wgt-private-tmp', name), {
+      oncompleted: function (dlId, path) {
+        readFile([vpath, path], vpath, function (err, text) {
+          removeFile(vpath, name);
+          finish(err, text);
+        });
+      },
+      onfailed: function () { finish(UNREADABLE); },
+      oncanceled: function () { finish(UNREADABLE); }
+    });
+  }
+
+  function request(url, cb) {
+    var xhr = new XMLHttpRequest(), done = false;
+    function finish(err, text) { if (!done) { done = true; cb(err, text); } }
+    try {
+      xhr.open('GET', url, true);
       xhr.timeout = TIMEOUT_MS;
       xhr.onload = function () {
-        if (xhr.status === 404) { finish('Google Photos didn’t find this album. Copy the link again.'); return; }
-        if (xhr.status !== 200) { finish(UNREADABLE); return; }
-        var p = parse(xhr.responseText || '');
-        if (!p.photos.length) { finish('No photos found. In Google Photos, check the album is shared by link.'); return; }
-        finish(null, { at: Date.now(), name: p.name, photos: p.photos });
+        if (xhr.status === 404) finish('Google Photos didn’t find this album. Copy the link again.');
+        else if (xhr.status !== 200) finish(onTv() ? UNREADABLE : 'The browser preview can’t read Google Photos. Albums play on the TV.');
+        else finish(null, xhr.responseText || '');
       };
       xhr.onerror = function () {
         finish(onTv() ? UNREADABLE : 'The browser preview can’t read Google Photos. Albums play on the TV.');
@@ -125,6 +204,32 @@
     } catch (e) {
       finish(UNREADABLE);
     }
+  }
+
+  function getPage(url, cb) {
+    if (canDownload()) {
+      try { download(url, cb); return; } catch (e) { /* no download privilege: try a request */ }
+    }
+    request(url, cb);
+  }
+
+  // cb(error sentence or null, { at, name, photos }).
+  function read(album, cb) {
+    var id = idOf(album);
+    reading[id] = true;
+    getPage(album.url, function (err, html) {
+      var data = null;
+      if (!err) {
+        var p = parse(html || '');
+        if (p.photos.length) data = { at: Date.now(), name: p.name, photos: p.photos, total: p.total };
+        else err = 'No photos found. In Google Photos, check the album is shared by link.';
+      }
+      delete reading[id];
+      if (err) errors[id] = err; else delete errors[id];
+      if (data) store(album, data);
+      notify();
+      if (cb) cb(err, data);
+    });
   }
 
   // Re-read the list if it's old (or missing), unless that's already happening.
@@ -248,6 +353,7 @@
     idOf: idOf,
     nameOf: nameOf,
     statusOf: statusOf,
+    countText: countText,
     read: read,
     refresh: refresh,
     parse: parse,
