@@ -4,7 +4,8 @@
     <tizen:application id="YngTvLnchr.YingTV" package="YngTvLnchr" required_version="2.3"/>
     <tizen:profile name="tv-samsung"/>
     <name>YingTV</name>
-    <icon src="icon.png"/>
+    <icon src="icon.png" width="512" height="512"/>
+    <icon src="icon-128.png" width="128" height="128"/>
     <content src="index.html"/>
     <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
 
