@@ -36,7 +36,7 @@
 
   function tick() {
     var d = renderClock();
-    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); updateSky(); window.YingAgenda.renderPanel(); }
+    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); updateSky(); window.YingAgenda.renderPanel(); if (ambient) document.getElementById('next-line').textContent = window.YingAgenda.nextLine(); }
     setTimeout(tick, 1000 - d.getMilliseconds() + 20);
   }
 
@@ -175,6 +175,7 @@
       return;
     }
     ambient = true;
+    document.getElementById('next-line').textContent = window.YingAgenda.nextLine();
     root.classList.add('ambient');
     drift();
   }

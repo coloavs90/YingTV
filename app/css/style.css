@@ -249,6 +249,20 @@ main { margin-top: 150px; }
 .apps.cal-rows-3 .tile.app .label { font-size: 26px; margin-top: 8px; }
 .apps.cal-rows-2 .tile.app .label.two-line, .apps.cal-rows-3 .tile.app .label.two-line { margin-top: 6px; }
 
+/* The next event, under the clock in ambient mode only. */
+.next-line { display: none; margin-top: 14px; font-size: 34px; font-weight: 300; color: #ffffff; max-width: 1100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ambient .next-line { display: block; }
+.next-line:empty { display: none; }
+
+/* The next 7 days */
+.week .day + .day { margin-top: 26px; }
+.week h3 { margin: 0 0 8px; font-size: 32px; font-weight: 500; color: #eef2f7; }
+.week .wk-ev { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; font-size: 30px; line-height: 44px; }
+.week .wk-ev .t { -webkit-flex: none; flex: none; width: 200px; color: #95a3b6; white-space: nowrap; }
+.week .wk-ev .what { -webkit-flex: 1; flex: 1; min-width: 0; color: #eef2f7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.week .dot { display: inline-block; width: 14px; height: 14px; border-radius: 7px; margin-right: 14px; vertical-align: 3px; }
+.week .none { margin: 0; font-size: 28px; line-height: 44px; color: #95a3b6; }
+
 /* ---------- Settings button under the tiles ---------- */
 .settings-row { margin-top: 44px; }
 #scenes-btn { margin-left: 24px; }

@@ -563,7 +563,7 @@ const text = (t) => ({ status: 200, body: t, headers: { 'Access-Control-Allow-Or
 
 async function calendarPage(page, calendars, opts) {
   opts = opts || {};
-  await page.clock.setFixedTime(NOW);
+  if (opts.install) await page.clock.install({ time: NOW }); else await page.clock.setFixedTime(NOW);
   await page.route(/calendar\.google\.com/, (r) => opts.fail ? r.abort() : r.fulfill(text(/holiday/.test(decodeURIComponent(r.request().url())) ? HOLIDAY_ICS : (opts.ics || FAMILY_ICS))));
   await page.route(/site\.api\.espn\.com/, (r) => opts.fail ? r.abort() : r.fulfill(json(/seasontype=3/.test(r.request().url()) ? { events: [] } : NUGGETS)));
   if (calendars) await page.addInitScript((c) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: c })), calendars);
@@ -745,6 +745,68 @@ check('home: removing the last calendar restores the layout and keeps focus real
   const st = await page.evaluate(() => ({ cal: document.getElementById('ui').classList.contains('with-cal'), cur: YingNav.top().cur && document.body.contains(YingNav.top().cur) && YingNav.top().cur.offsetWidth > 0 }));
   if (st.cal || !st.cur) throw new Error(JSON.stringify(st));
   if (JSON.stringify(await layout(page)) !== JSON.stringify(OLD_LAYOUT[3])) throw new Error(JSON.stringify(await layout(page)));
+});
+
+/* ---------- 7-day view and the ambient line ---------- */
+const MANY_ICS = (() => {
+  const evs = [];
+  for (let i = 0; i < 12; i++) evs.push('BEGIN:VEVENT', 'UID:w' + i, 'DTSTART:2026120' + (6 + (i % 2)) + 'T' + (15 + (i % 8)) + '0000Z', 'SUMMARY:Meeting ' + i, 'END:VEVENT');
+  return ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n');
+})();
+
+check('week: OK on the panel opens the next 7 days; Back returns to the panel', async (page) => {
+  await homeWith(page, [FAMILY, NUGGETS_CAL], 3);
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 3);
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.week .day');
+  const days = await page.evaluate(() => [].map.call(document.querySelectorAll('.week .day'), (d) =>
+    d.querySelector('h3').textContent + ': ' + [].map.call(d.querySelectorAll('.wk-ev, .none'), (e) => e.textContent).join(' / ')));
+  const want = [
+    'Today · Dec 5: Nothing planned',
+    'Tomorrow · Dec 6: 7:00 PMKings at Nuggets · ALT, NBA TV',
+    'Monday · Dec 7: 2:30 PMDentist',
+    'Tuesday · Dec 8: Nothing planned',
+    'Wednesday · Dec 9: Nothing planned',
+    'Thursday · Dec 10: TBDNuggets at Warriors',
+    'Friday · Dec 11: Nothing planned'
+  ];
+  if (days.join('\n') !== want.join('\n')) throw new Error('\n' + days.join('\n'));
+  const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('.week *'), (e) => e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24).length);
+  if (small) throw new Error(small + ' texts below 24px');
+  await page.keyboard.press('Escape');
+  const st = await page.evaluate(() => ({ open: !!document.querySelector('.week'), cur: YingNav.top().cur.getAttribute('data-nav-id') }));
+  if (st.open || st.cur !== 'agenda') throw new Error(JSON.stringify(st));
+});
+
+check('week: Up and Down scroll a long week', async (page) => {
+  await homeWith(page, [FAMILY], 3, { ics: MANY_ICS });
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.week .day');
+  const top = () => page.evaluate(() => document.querySelector('.week .scroller').scrollTop);
+  if (await top() !== 0) throw new Error('starts scrolled');
+  await page.keyboard.press('ArrowDown');
+  const down = await top();
+  if (!(down > 0)) throw new Error('down did not scroll');
+  await page.keyboard.press('ArrowUp');
+  if (await top() !== 0) throw new Error('up did not scroll back');
+});
+
+check('ambient: shows the next event within 24 hours under the clock', async (page) => {
+  await page.addInitScript(() => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ idleMinutes: 2, calendars: [{ kind: 'ics', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics' }] })));
+  const soon = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:s', 'DTSTART:20261205T213000Z', 'SUMMARY:Dentist', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:a', 'DTSTART;VALUE=DATE:20261205', 'DTEND;VALUE=DATE:20261206', 'SUMMARY:Holiday', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  await calendarPage(page, null, { install: true, ics: soon });
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 864e5).length === 2);
+  await page.clock.fastForward(2 * 60 * 1000 + 1000);
+  const line = await page.evaluate(() => { const e = document.getElementById('next-line'); return { text: e.textContent, shown: e.offsetHeight > 0, size: parseFloat(getComputedStyle(e).fontSize) }; });
+  if (line.text !== 'Next: Dentist · today 2:30 PM' || !line.shown || line.size < 24) throw new Error(JSON.stringify(line));
+  await page.keyboard.press('Enter');
+  if (await page.evaluate(() => document.getElementById('next-line').offsetHeight) !== 0) throw new Error('shown outside ambient mode');
+  const later = await page.evaluate(() => YingAgenda.nextLine(Date.now() + 6 * 3600e3));
+  if (later !== '') throw new Error('nothing within 24 h, got ' + later);
 });
 
 (async () => {
