@@ -150,7 +150,7 @@
     }
     scroller.appendChild(section('App tiles', 'The top app shows first, on the left of the home screen. "Add an app" lists everything installed on this TV.', tileRows));
 
-    scroller.appendChild(section('Calendar', 'Your Google Calendar, read from its private iCal address. This test build only checks that the TV can read it; the calendar card comes next.',
+    scroller.appendChild(section('Calendars', 'What\u2019s coming up shows on the home screen. Up to ' + S.MAX_CALENDARS + ' calendars: your own Google Calendars (up to ' + S.MAX_PRIVATE_CALENDARS + '), holidays and teams.',
       calendarRows(s)));
 
     scroller.appendChild(section('About', null, [
@@ -380,33 +380,228 @@
 
   /* ---------- Calendar ---------- */
 
-  // What the last check of each address found, shown under it: { url: text }.
-  var calStatus = {};
+  var C = window.YingCalendar;
 
-  function checkCalendar(url) {
-    calStatus[url] = 'Checking\u2026';
-    window.YingCalendar.check(url, function (err, info) {
-      calStatus[url] = err || ('\u2713 Read ' + (info.name ? '\u201c' + info.name + '\u201d, ' : '') +
-        info.events + (info.events === 1 ? ' event' : ' events'));
-      if (settingsScope) { buildSettings(); N.refresh(settingsScope); }
-    });
-  }
-
+  // A row per calendar: its color, its name, Remove (and Change for a pasted address), with
+  // what was last read (or why not) underneath.
   function calendarRows(s) {
     var rows = s.calendars.map(function (c, i) {
-      if (!(c.url in calStatus)) checkCalendar(c.url);
-      return h('div', {}, [
-        row(window.YingCalendar.shortUrl(c.url), [
-          btn('Change', 'cal' + i + ':change', function () { openCalendarAddress(i); }),
-          btn('Remove', 'cal' + i + ':remove', function () { S.change(function (x) { x.calendars.splice(i, 1); }); })
-        ]),
-        h('p', { class: 'note cal-status' + (/^\u2713/.test(calStatus[c.url]) ? ' ok' : ''), text: calStatus[c.url] })
+      var st = C.status(c) || 'Reading…', name = C.nameOf(c) || 'Google Calendar';
+      var label = h('div', { class: 'slabel' }, [h('span', { class: 'dot', style: 'background-color:' + C.colorOf(i) }), h('span', { class: 'cal-name', text: name })]);
+      var controls = (c.kind === 'ics' ? [btn('Change', 'cal' + i + ':change', function () { openCalendarAddress(i); })] : []).concat([
+        btn('Remove', 'cal' + i + ':remove', function () {
+          S.change(function (x) { x.calendars.splice(i, 1); });
+          N.toast('Removed ' + name);
+        })
+      ]);
+      return h('div', { class: 'cal-item' }, [
+        row(label, controls),
+        h('p', { class: 'note cal-status' + (/^✓/.test(st) ? ' ok' : ''), text: st })
       ]);
     });
     if (s.calendars.length < S.MAX_CALENDARS) {
-      rows.push(row(s.calendars.length ? '' : 'Not set', [btn('+ Add a calendar', 'add-cal', function () { openCalendarAddress(-1); })], 'add'));
+      rows.push(row(s.calendars.length ? '' : 'None yet', [
+        btn('+ Add your Google Calendar', 'add-cal', function () {
+          var mine = S.get().calendars.filter(function (c) { return c.kind === 'ics'; }).length;
+          if (mine >= S.MAX_PRIVATE_CALENDARS) { N.toast('Up to ' + S.MAX_PRIVATE_CALENDARS + ' Google Calendar addresses. Remove one first.'); return; }
+          openCalendarAddress(-1);
+        }),
+        btn('+ Add holidays or a team', 'add-pub', openCalendarPicker)
+      ], 'add'));
+    } else {
+      rows.push(h('p', { class: 'note', text: 'The list is full: ' + S.MAX_CALENDARS + ' calendars. Remove one to add another.' }));
     }
     return rows;
+  }
+
+  C.onUpdate(function () {
+    if (!settingsScope) return;
+    buildSettings();
+    N.refresh(settingsScope);
+  });
+
+  /* ---------- Holidays or a team ---------- */
+
+  var ESPN = 'https://site.api.espn.com/apis/site/v2/sports/';
+  // Google's public holiday calendars (each address checked 2026-12-05).
+  var HOLIDAYS = [
+    ['en.usa', 'US holidays'], ['en.christian', 'Christian holidays'], ['en.judaism', 'Jewish holidays'],
+    ['en.islamic', 'Muslim holidays'], ['en.hinduism', 'Hindu holidays'], ['en.canadian', 'Holidays in Canada'],
+    ['en.uk', 'Holidays in the UK'], ['en.mexican', 'Holidays in Mexico'], ['en.australian', 'Holidays in Australia'],
+    ['en.indian', 'Holidays in India'], ['en.irish', 'Holidays in Ireland'], ['en.german', 'Holidays in Germany'],
+    ['en.french', 'Holidays in France'], ['en.japanese', 'Holidays in Japan'], ['en.china', 'Holidays in China'],
+    ['en.philippines', 'Holidays in the Philippines']
+  ];
+  var LEAGUES = [
+    ['nfl', 'NFL', 'football'], ['mlb', 'MLB', 'baseball'], ['nba', 'NBA', 'basketball'], ['nhl', 'NHL', 'hockey'],
+    ['wnba', 'WNBA', 'basketball'], ['usa.1', 'MLS', 'soccer']
+  ];
+  var COLLEGE_SPORTS = [['football', 'Football', 'college-football'], ['basketball', "Men's basketball", 'mens-college-basketball']];
+  var COLLEGE = ESPN + 'basketball/mens-college-basketball/';   // conferences and schools (one id per school in every sport)
+  var PICK_ROW = 4;
+  var fetched = {};   // url -> parsed answer, for this session
+
+  // cb(error, data). Answers are kept for the session, so going back and forth is quick.
+  function getJson(url, cb) {
+    if (fetched[url]) { cb(null, fetched[url]); return; }
+    var xhr = new XMLHttpRequest(), done = false;
+    function finish(err, data) { if (!done) { done = true; if (!err) fetched[url] = data; cb(err, data); } }
+    try {
+      xhr.open('GET', url, true);
+      xhr.timeout = 20000;
+      xhr.onload = function () {
+        var data = null;
+        try { data = xhr.status === 200 ? JSON.parse(xhr.responseText) : null; } catch (e) { data = null; }
+        finish(data ? null : 'bad answer', data);
+      };
+      xhr.onerror = xhr.ontimeout = function () { finish('unreachable'); };
+      xhr.send();
+    } catch (e) { finish('unreachable'); }
+  }
+
+  function teamsOf(data) {
+    try { return data.sports[0].leagues[0].teams.map(function (t) { return t.team; }); } catch (e) { return []; }
+  }
+
+  function logoOf(t) { return (t.logos && t.logos[0] && t.logos[0].href) || ''; }
+
+  function byName(a, b) { return a.displayName < b.displayName ? -1 : a.displayName > b.displayName ? 1 : 0; }
+
+  var pickerBase = 0;   // the overlay depth under the picker (Settings)
+
+  function haveCal(c) {
+    var k = S.calendarKey(c);
+    return S.get().calendars.some(function (x) { return S.calendarKey(x) === k; });
+  }
+
+  // Adds a calendar and closes every picker screen, back to Settings.
+  function addCal(c, label) {
+    if (haveCal(c)) { N.toast(label + ' is already on the list'); return; }
+    if (S.get().calendars.length >= S.MAX_CALENDARS) { N.toast('The list is full. Remove a calendar first.'); return; }
+    S.change(function (s) { s.calendars.push(c); });
+    while (N.depth() > pickerBase) N.pop();
+    N.toast('Added ' + label);
+  }
+
+  // items: [{ id, name, img, added, select }]
+  function pickGrid(grid, items) {
+    var rowEl = null;
+    items.forEach(function (it, i) {
+      if (i % PICK_ROW === 0) { rowEl = h('div', { class: 'pick-row nav-row' }); grid.appendChild(rowEl); }
+      var info = { name: it.name, img: it.img };
+      rowEl.appendChild(h('button', {
+        class: 'pick nav-item' + (it.added ? ' added' : ''), 'data-nav-id': it.id,
+        onselect: function () {
+          if (it.added) { N.toast(it.name + ' is already on the list'); return; }
+          it.select();
+        }
+      }, [L.iconEl(info), h('span', { class: 'pname', text: it.name }), it.added ? h('span', { class: 'badge', text: '✓ Added' }) : null]));
+    });
+  }
+
+  // One screen of the picker. fill(grid, done) draws into grid, now or later; done() refocuses.
+  function pickerScreen(title, note, fill) {
+    var grid = h('div', { class: 'scroller grid' });
+    var ov = overlay(title, 'Back to go back', [h('p', { class: 'note', text: note }), grid]);
+    ov.firstChild.className += ' picker';
+    var scope = N.openOverlay(ov, { scroller: grid });
+    fill(grid, function () { if (N.top() === scope) N.refresh(scope); });
+  }
+
+  function loading(grid, url, what, cb) {
+    grid.appendChild(h('p', { class: 'note', text: 'Getting the list of ' + what + ' from ESPN…' }));
+    getJson(url, function (err, data) {
+      grid.innerHTML = '';
+      if (err) { grid.appendChild(h('p', { class: 'note', text: "Couldn't get the list of " + what + ' from ESPN. Check the internet connection, or try again later.' })); return; }
+      cb(data);
+    });
+  }
+
+  function openCalendarPicker() {
+    pickerBase = N.depth();
+    pickerScreen('Add holidays or a team', 'Holidays come from Google. Team schedules come from ESPN.', function (grid, done) {
+      pickGrid(grid, [{ id: 'pub:holidays', name: 'Holidays', select: openHolidays }].concat(LEAGUES.map(function (l) {
+        return { id: 'pub:' + l[0].replace('.', ''), name: l[1], select: function () { openLeague(l); } };
+      }), [{ id: 'pub:college', name: 'College', select: openConferences }]));
+      done();
+    });
+  }
+
+  function openHolidays() {
+    pickerScreen('Holidays', 'Pick one to add it.', function (grid, done) {
+      pickGrid(grid, HOLIDAYS.map(function (x) {
+        var c = { kind: 'holiday', id: x[0], name: x[1] };
+        return { id: 'hol:' + x[0], name: x[1], added: haveCal(c), select: function () { addCal(c, x[1]); } };
+      }));
+      done();
+    });
+  }
+
+  function teamItems(list, sport, league, idPrefix, nameSuffix) {
+    return list.slice().sort(byName).map(function (t) {
+      var name = t.displayName + (nameSuffix || '');
+      var c = { kind: 'espn', sport: sport, league: league, team: String(t.id), name: name, short: t.shortDisplayName || t.displayName };
+      return { id: idPrefix + t.id, name: t.displayName, img: logoOf(t), added: haveCal(c), select: function () { addCal(c, name); } };
+    });
+  }
+
+  function openLeague(l) {
+    pickerScreen(l[1], 'Pick a team to add its games.', function (grid, done) {
+      loading(grid, ESPN + l[2] + '/' + l[0] + '/teams?limit=1000', 'teams', function (data) {
+        pickGrid(grid, teamItems(teamsOf(data), l[2], l[0], 'team:'));
+        done();
+      });
+    });
+  }
+
+  // ESPN lists only some conferences (25 of Division I); every other school is under "Other schools".
+  function openConferences() {
+    pickerScreen('College', 'Pick a conference, then a school.', function (grid, done) {
+      loading(grid, COLLEGE + 'groups', 'conferences', function (data) {
+        var confs = [];
+        ((data.groups && data.groups[0] && data.groups[0].children) || []).forEach(function (g) {
+          if (g.teams && g.teams.length) confs.push({ id: g.abbreviation || g.name, displayName: g.name, teams: g.teams });
+        });
+        confs.sort(byName);
+        pickGrid(grid, confs.map(function (g) {
+          return { id: 'conf:' + g.id, name: g.displayName, select: function () { openSchools(g.displayName, g.teams); } };
+        }).concat([{ id: 'conf:other', name: 'Other schools', select: function () { openOtherSchools(confs); } }]));
+        done();
+      });
+    });
+  }
+
+  function openOtherSchools(confs) {
+    var listed = {};
+    confs.forEach(function (g) { g.teams.forEach(function (t) { listed[t.id] = true; }); });
+    pickerScreen('Other schools', 'Schools in conferences not listed, A to Z.', function (grid, done) {
+      loading(grid, COLLEGE + 'teams?limit=1000', 'schools', function (data) {
+        var rest = teamsOf(data).filter(function (t) { return !listed[t.id]; });
+        pickGrid(grid, schoolItems(rest));
+        done();
+      });
+    });
+  }
+
+  function schoolItems(list) {
+    return list.slice().sort(byName).map(function (t) {
+      return { id: 'school:' + t.id, name: t.displayName, img: logoOf(t), select: function () { openSports(t); } };
+    });
+  }
+
+  function openSchools(title, teams) {
+    pickerScreen(title, 'Pick a school.', function (grid, done) { pickGrid(grid, schoolItems(teams)); done(); });
+  }
+
+  function openSports(t) {
+    pickerScreen(t.displayName, 'Which games?', function (grid, done) {
+      pickGrid(grid, COLLEGE_SPORTS.map(function (sp) {
+        var name = t.displayName + ' ' + sp[1].toLowerCase();
+        var c = { kind: 'espn', sport: sp[0], league: sp[2], team: String(t.id), name: name, short: t.shortDisplayName || t.displayName };
+        return { id: 'sport:' + sp[0], name: sp[1], img: logoOf(t), added: haveCal(c), select: function () { addCal(c, name); } };
+      }));
+      done();
+    });
   }
 
   /* A real text box, so the TV's own keyboard opens on it, and through that a phone keyboard
@@ -418,7 +613,7 @@
       autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off',
       placeholder: 'https://calendar.google.com/calendar/ical/\u2026/basic.ics'
     });
-    field.value = cur ? cur.url : '';
+    field.value = '';   // never shows a saved secret address in full
     field.yingSelect = function () { field.focus(); };
     var status = h('p', { class: 'note cal-msg' });
     function save() {
@@ -427,17 +622,18 @@
         status.textContent = field.value ? "That isn't a web address. It should start with https://" : 'The box is empty. Paste the address first.';
         return;
       }
-      S.change(function (x) { if (i >= 0 && i < x.calendars.length) x.calendars[i] = { url: url }; else x.calendars.push({ url: url }); });
+      S.change(function (x) { if (i >= 0 && i < x.calendars.length) x.calendars[i] = { kind: 'ics', url: url }; else x.calendars.push({ kind: 'ics', url: url }); });
       N.pop();
-      checkCalendar(url);
     }
     var saveBtn = btn('Save', 'cal:save', save);
     var ov = overlay(i >= 0 ? 'Change calendar' : 'Add a calendar', 'Back to cancel', [
       h('ol', { class: 'steps' }, [
-        h('li', { text: 'In a web browser, open calendar.google.com \u2192 Settings \u2192 your calendar \u2192 Integrate calendar, and copy \u201cSecret address in iCal format\u201d.' }),
-        h('li', { text: 'Select the box below and press OK. On your phone, open SmartThings \u2192 this TV \u2192 the remote\u2019s keyboard, paste, and press Done.' }),
+        h('li', { text: 'On a computer (Google only shows this on the desktop website), open calendar.google.com \u2192 Settings \u2192 your calendar \u2192 Integrate calendar, and copy \u201cSecret address in iCal format\u201d.' }),
+        h('li', { text: 'Email that address to yourself. Open the email on your phone and copy the address from there.' }),
+        h('li', { text: 'Select the box below and press OK. In SmartThings on your phone, open this TV\u2019s remote, then its keyboard, paste, and press Done.' }),
         h('li', { text: 'Choose Save.' })
       ]),
+      h('p', { class: 'note', text: (cur ? 'Now: ' + C.shortUrl(cur.url) + '. Paste the new address below. ' : '') + 'Keep the address private: anyone who has it can see this calendar.' }),
       h('div', { class: 'nav-row field-row' }, field),
       status,
       h('div', { class: 'nav-row cal-buttons' }, [saveBtn, btn('Cancel', 'cal:cancel', function () { N.pop(); })])

@@ -500,10 +500,11 @@ check('calendar addresses are cleaned when saved', async (page) => {
   if (r.join(' ') !== 'https://calendar.google.com/a/basic.ics https://calendar.google.com/b/basic.ics https://c.com/c.ics') throw new Error(r.join(' '));
 });
 
-const ICS = 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Family\r\nBEGIN:VEVENT\r\nSUMMARY:A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+const ICS = 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Family\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261207T180000Z\r\nSUMMARY:A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b\r\nDTSTART:20261210T180000Z\r\nSUMMARY:B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
 const focusedNav = (page) => page.evaluate(() => { const f = document.querySelector('.focused'); return f ? f.getAttribute('data-nav-id') : null; });
 
 check('add a calendar: type in a real text box, save, and it is checked', async (page) => {
+  await page.clock.setFixedTime(new Date('2026-12-05T17:00:00Z'));
   await page.route(/calendar\.google\.com/, (r) => r.fulfill({ status: 200, body: ICS, headers: { 'Access-Control-Allow-Origin': '*' } }));
   await page.evaluate(() => { YingSettingsUI.open(); YingNav.focus(document.querySelector('[data-nav-id="add-cal"]')); });
   await page.keyboard.press('Enter');
@@ -521,10 +522,10 @@ check('add a calendar: type in a real text box, save, and it is checked', async 
   await page.keyboard.press('ArrowDown');
   if (await focusedNav(page) !== 'cal:save') throw new Error('down went to ' + await focusedNav(page));
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => /Read/.test((document.querySelector('.cal-status') || {}).textContent || ''));
+  await page.waitForFunction(() => /✓ Read/.test((document.querySelector('.cal-status') || {}).textContent || ''));
   const r = await page.evaluate(() => ({ cals: YingSettings.get().calendars, st: document.querySelector('.cal-status').textContent, row: document.querySelector('[data-nav-id="cal0:change"]').closest('.srow').textContent }));
   if (r.cals.length !== 1 || r.cals[0].url !== 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics') throw new Error(JSON.stringify(r.cals));
-  if (r.st !== '✓ Read “Family”, 2 events') throw new Error('status: ' + r.st);
+  if (r.st !== '✓ Read “Family”, 2 events in the next month') throw new Error('status: ' + r.st);
   if (/private-1/.test(r.row)) throw new Error('secret part shown: ' + r.row);
 });
 
@@ -541,11 +542,447 @@ check('calendar: empty box and a wrong address explain themselves', async (page)
   await page.waitForFunction(() => /recognize/.test((document.querySelector('.cal-status') || {}).textContent || ''));
 });
 
+/* ---------- Calendar sources (fake Google and ESPN answers) ---------- */
+const NOW = new Date('2026-12-05T17:00:00Z');   // Saturday Dec 5, 10:00 AM in Denver
+const FAMILY_ICS = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Family',
+  'BEGIN:VEVENT', 'UID:d1', 'DTSTART:20261207T213000Z', 'DTEND:20261207T223000Z', 'SUMMARY:Dentist', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:p1', 'DTSTART:20261201T170000Z', 'SUMMARY:Past', 'END:VEVENT',
+  'END:VCALENDAR'].join('\r\n');
+const HOLIDAY_ICS = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Holidays in United States',
+  'BEGIN:VEVENT', 'UID:h1', 'DTSTART;VALUE=DATE:20261224', 'DTEND;VALUE=DATE:20261225', 'SUMMARY:Christmas Eve', 'END:VEVENT',
+  'END:VCALENDAR'].join('\r\n');
+const game = (id, date, away, home, timeValid, tv) => ({ id, date, timeValid, competitions: [{
+  competitors: [{ homeAway: 'home', team: { shortDisplayName: home } }, { homeAway: 'away', team: { shortDisplayName: away } }],
+  broadcasts: (tv || []).map((n) => ({ media: { shortName: n } })), status: { type: { state: 'pre' } } }] });
+const NUGGETS = { team: { displayName: 'Denver Nuggets' }, events: [
+  game('g1', '2026-12-07T02:00Z', 'Kings', 'Nuggets', true, ['ALT', 'NBA TV']),
+  game('g2', '2026-12-10T05:00Z', 'Nuggets', 'Warriors', false, [])
+] };
+const json = (o) => ({ status: 200, body: JSON.stringify(o), headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' } });
+const text = (t) => ({ status: 200, body: t, headers: { 'Access-Control-Allow-Origin': '*' } });
+
+async function calendarPage(page, calendars, opts) {
+  opts = opts || {};
+  if (opts.install) await page.clock.install({ time: opts.now || NOW }); else await page.clock.setFixedTime(opts.now || NOW);
+  await page.route(/calendar\.google\.com/, (r) => opts.fail ? r.abort() : r.fulfill(text(/holiday/.test(decodeURIComponent(r.request().url())) ? HOLIDAY_ICS : (opts.ics || FAMILY_ICS))));
+  await page.route(/site\.api\.espn\.com/, (r) => opts.fail ? r.abort() : r.fulfill(json(/seasontype=3/.test(r.request().url()) ? { events: [] } : (opts.espn || NUGGETS))));
+  if (calendars) await page.addInitScript((c) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: c })), calendars);
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+}
+const FAMILY = { kind: 'ics', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics' };
+const NUGGETS_CAL = { kind: 'espn', sport: 'basketball', league: 'nba', team: '7', name: 'Denver Nuggets', short: 'Nuggets' };
+const US_HOLIDAYS = { kind: 'holiday', id: 'en.usa', name: 'US holidays' };
+const upcoming = (page) => page.evaluate(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).map((i) => ({
+  when: new Date(i.start).toString().slice(0, 21), title: i.title, color: i.color, tbd: !!i.tbd, tv: i.tv || '', allDay: i.allDay })));
+
+check('calendar: a step-1 address loads as a private calendar', async (page) => {
+  await calendarPage(page, [{ url: FAMILY.url }]);
+  const c = await page.evaluate(() => YingSettings.get().calendars);
+  if (JSON.stringify(c) !== JSON.stringify([{ kind: 'ics', url: FAMILY.url, name: '' }])) throw new Error(JSON.stringify(c));
+});
+
+check('calendar: limits — 3 private addresses, 8 in all, no duplicates', async (page) => {
+  const c = await page.evaluate(() => {
+    const list = [];
+    for (let i = 0; i < 5; i++) list.push({ kind: 'ics', url: 'https://calendar.google.com/' + i + '/basic.ics' });
+    list.push({ kind: 'holiday', id: 'en.usa' }, { kind: 'holiday', id: 'en.usa' }, { kind: 'holiday', id: 'not valid!' });
+    for (let i = 1; i <= 6; i++) list.push({ kind: 'espn', sport: 'football', league: 'nfl', team: String(i), name: 'T' + i });
+    YingSettings.change((s) => { s.calendars = list; });
+    return YingSettings.get().calendars.map((x) => x.kind + ':' + (x.url || x.id || x.team));
+  });
+  const want = ['ics:https://calendar.google.com/0/basic.ics', 'ics:https://calendar.google.com/1/basic.ics', 'ics:https://calendar.google.com/2/basic.ics',
+    'holiday:en.usa', 'espn:1', 'espn:2', 'espn:3', 'espn:4'];
+  if (c.join() !== want.join()) throw new Error(c.join(' '));
+});
+
+check('calendar: private, holiday and team events merge in time order, colored by calendar', async (page) => {
+  await calendarPage(page, [FAMILY, NUGGETS_CAL, US_HOLIDAYS]);
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length >= 4);
+  const u = await upcoming(page);
+  const got = u.map((i) => i.when + ' ' + i.title + ' ' + i.color + (i.tbd ? ' TBD' : '') + (i.tv ? ' tv:' + i.tv : ''));
+  const want = [
+    'Sun Dec 06 2026 19:00 Kings at Nuggets #f4c27a tv:ALT, NBA TV',
+    'Mon Dec 07 2026 14:30 Dentist #8fc3ff',
+    'Thu Dec 10 2026 00:00 Nuggets at Warriors #f4c27a TBD',
+    'Thu Dec 24 2026 00:00 Christmas Eve #7fd1a8'
+  ];
+  if (got.join('\n') !== want.join('\n')) throw new Error('\n' + got.join('\n'));
+});
+
+check('calendar: a failed read keeps the last events and says why', async (page) => {
+  // In one session: a read works, then the internet goes away.
+  await calendarPage(page, [FAMILY]);
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length === 1);
+  await page.unroute(/calendar\.google\.com/);
+  await page.route(/calendar\.google\.com/, (r) => r.abort());
+  await page.evaluate(() => YingCalendar.refresh(true));
+  await page.waitForFunction(() => /Couldn't reach/.test(YingCalendar.status(YingSettings.get().calendars[0])));
+  let u = await upcoming(page);
+  if (u.length !== 1 || u[0].title !== 'Dentist') throw new Error('same session: ' + JSON.stringify(u));
+  // After a restart with no internet: what an earlier session stored is shown.
+  // (Stored directly: a reload right after a write can outrun Chromium saving localStorage.)
+  const stored = await page.evaluate(() => localStorage.getItem('yingtv.calendar.cache.v1'));
+  const fresh = await page.context().newPage();
+  await fresh.route(/open-meteo\.com|calendar\.google\.com/, (r) => r.abort());
+  await fresh.clock.setFixedTime(NOW);
+  await fresh.addInitScript((a) => { localStorage.setItem('yingtv.settings.v1', a[0]); localStorage.setItem('yingtv.calendar.cache.v1', a[1]); },
+    [JSON.stringify({ calendars: [FAMILY] }), stored]);
+  await fresh.goto(URL);
+  await fresh.waitForSelector('.tile.app');
+  await fresh.evaluate(() => YingCalendar.refresh(true));
+  await fresh.waitForFunction(() => /Couldn't reach/.test(YingCalendar.status(YingSettings.get().calendars[0])));
+  u = await upcoming(fresh);
+  if (u.length !== 1 || u[0].title !== 'Dentist') throw new Error('after restart: ' + JSON.stringify(u));
+});
+
+check('calendar: removing a calendar drops its events', async (page) => {
+  await calendarPage(page, [FAMILY, NUGGETS_CAL]);
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length === 3);
+  await page.evaluate(() => YingSettings.change((s) => { s.calendars.splice(1, 1); }));
+  const u = await upcoming(page);
+  if (u.map((i) => i.title).join() !== 'Dentist') throw new Error(JSON.stringify(u));
+});
+
+/* ---------- Home: "Up next" panel and tiles beside it ---------- */
+const tilesN = (n) => Array.from({ length: n }, (_, i) => ({ id: 'a' + i, name: 'App number ' + (i + 1) }));
+async function homeWith(page, calendars, n, opts) {
+  await page.addInitScript((a) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: a[0], tiles: a[1] })), [calendars, tilesN(n)]);
+  await calendarPage(page, null, opts);
+}
+const boxes = (page, sel) => page.evaluate((s) => [].map.call(document.querySelectorAll(s), (e) => {
+  const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) };
+}), sel);
+const unfocusedBoxes = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(250); return boxes(page, '.tile.app'); };
+
+// Tile and Scenes-button boxes measured on the home screen before the calendar panel existed.
+const OLD_LAYOUT = {
+  1: [[120, 472, 660, 812], [354, 856, 550, 920]],
+  3: [[120, 472, 653, 812], [693, 472, 1227, 812], [1267, 472, 1800, 812], [354, 856, 550, 920]],
+  6: [[120, 472, 377, 772], [405, 472, 661, 772], [689, 472, 946, 772], [974, 472, 1231, 772], [1259, 472, 1515, 772], [1543, 472, 1800, 772], [354, 816, 550, 880]],
+  9: [[120, 472, 433, 662], [461, 472, 774, 662], [802, 472, 1115, 662], [1143, 472, 1456, 662], [1484, 472, 1797, 662], [120, 686, 433, 876], [461, 686, 774, 876], [802, 686, 1115, 876], [1143, 686, 1456, 876], [354, 920, 550, 984]]
+};
+const layout = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(300);
+  return page.evaluate(() => [].map.call(document.querySelectorAll('.tile.app, #scenes-btn'), (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })); };
+
+check('home: with no calendars the layout is exactly as before', async (page) => {
+  for (const n of [1, 3, 6, 9]) {
+    await homeWith(page, [], n);
+    if (await page.evaluate(() => document.getElementById('ui').classList.contains('with-cal'))) throw new Error('with-cal set');
+    const a = await boxes(page, '#agenda');
+    if (a[0] && a[0].r > a[0].l) throw new Error('panel shown with no calendars');
+    const got = JSON.stringify(await layout(page));
+    if (got !== JSON.stringify(OLD_LAYOUT[n])) throw new Error(n + ' tiles: ' + got);
+  }
+});
+
+check('home: with a calendar, the panel is on the left and every tile fits on the right', async (page) => {
+  for (const n of [1, 3, 5, 8, 12]) {
+    await homeWith(page, [FAMILY], n);
+    const p = (await boxes(page, '#agenda .agenda-card'))[0];
+    if (!p || p.l !== 120 || p.r !== 600 || p.t < 320 || p.t > 345 || p.b < 815 || p.b > 832) throw new Error('panel at ' + JSON.stringify(p));
+    const t = await unfocusedBoxes(page);
+    if (t.length !== n) throw new Error(n + ' tiles shown: ' + t.length);
+    t.forEach((b, i) => {
+      if (b.l < 640 || b.r > 1800 || b.t < 320 || b.b > 832) throw new Error(n + ' tiles: tile ' + i + ' at ' + JSON.stringify(b));
+      t.forEach((o, j) => { if (j > i && b.l < o.r && o.l < b.r && b.t < o.b && o.t < b.b) throw new Error(n + ' tiles: ' + i + ' overlaps ' + j); });
+    });
+    const rows = new Set(t.map((b) => b.t)).size;
+    const wantRows = n <= 3 ? 1 : n <= 8 ? 2 : 3;
+    if (rows !== wantRows) throw new Error(n + ' tiles in ' + rows + ' rows');
+    const s = (await boxes(page, '#settings-btn'))[0];
+    if (s.t < 840) throw new Error('settings at ' + s.t);
+  }
+});
+
+check('home: the panel lists what is next with day, time, title and channel', async (page) => {
+  await homeWith(page, [FAMILY, NUGGETS_CAL, US_HOLIDAYS], 3);
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 3, null, { timeout: 5000 }).catch(async () => { throw new Error(await page.textContent('#agenda')); });
+  const rows = await page.evaluate(() => [].map.call(document.querySelectorAll('#agenda .ev'), (e) =>
+    e.querySelector('.when').textContent + ' | ' + e.querySelector('.what').textContent + ' | ' + e.querySelector('.dot').style.backgroundColor));
+  const want = [
+    'Tomorrow · 7:00 PM | Kings at Nuggets · ALT, NBA TV | rgb(244, 194, 122)',
+    'Monday · 2:30 PM | Dentist | rgb(143, 195, 255)',
+    'Thursday · TBD | Nuggets at Warriors | rgb(244, 194, 122)'
+  ];   // Christmas Eve is 19 days out: past the panel's 2 weeks
+  if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
+  const days = await page.evaluate(() => [[2026, 11, 5, 23], [2026, 11, 6, 0], [2026, 11, 11, 9], [2026, 11, 12, 9], [2027, 0, 1, 9], [2026, 11, 3, 9]]
+    .map((a) => YingAgenda.dayLabel(new Date(a[0], a[1], a[2], a[3]).getTime(), Date.now())));
+  if (days.join() !== 'Today,Tomorrow,Friday,Dec 12,Jan 1,Today') throw new Error(days.join());
+  const head = await page.textContent('#agenda h2');
+  if (head !== 'Up next') throw new Error(head);
+});
+
+check('home: the panel shows at most 6, today first, and nothing small', async (page) => {
+  const evs = [];
+  for (let i = 0; i < 9; i++) evs.push('BEGIN:VEVENT', 'UID:m' + i, 'DTSTART:2026120' + (5 + (i % 3)) + 'T' + (18 + (i % 5)) + '0000Z', 'SUMMARY:Meeting ' + i, 'END:VEVENT');
+  await homeWith(page, [FAMILY], 3, { ics: ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n') });
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
+  const n = await page.evaluate(() => document.querySelectorAll('#agenda .ev').length);
+  if (n !== 6) throw new Error(n + ' shown');
+  const first = await page.textContent('#agenda .ev .when');
+  if (!/^Today · /.test(first)) throw new Error(first);
+  const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#agenda *'), (e) => e.children.length === 0 && e.textContent && parseFloat(getComputedStyle(e).fontSize) < 24).length);
+  if (small) throw new Error(small + ' texts below 24px');
+  const clipped = await page.evaluate(() => { const c = document.querySelector('#agenda .agenda-card').getBoundingClientRect(); return [].some.call(document.querySelectorAll('#agenda .ev'), (e) => e.getBoundingClientRect().bottom > c.bottom); });
+  if (clipped) throw new Error('events run past the panel');
+});
+
+check('home: empty panel says so', async (page) => {
+  await homeWith(page, [FAMILY], 3, { ics: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR' });
+  await page.waitForFunction(() => /Nothing in the next 2 weeks/.test(document.getElementById('agenda').textContent));
+});
+
+check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings', async (page) => {
+  await homeWith(page, [FAMILY], 5);
+  await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[3]));   // first tile of the 2nd row
+  await page.keyboard.press('ArrowLeft');
+  if (await focusedId(page) !== 'agenda') throw new Error('left: ' + await focusedId(page));
+  await page.keyboard.press('ArrowRight');
+  if (await focusedId(page) !== 'tile:id:a3') throw new Error('right: ' + await focusedId(page));
+  await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[0]));
+  await page.keyboard.press('ArrowUp');
+  if (!/^wx/.test(await focusedId(page) || '') && await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from top tile: ' + await focusedId(page));
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('ArrowDown');
+  if (await focusedId(page) !== 'settings') throw new Error('down: ' + await focusedId(page));
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('ArrowUp');
+  if (await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from panel: ' + await focusedId(page));
+});
+
+check('home: removing the last calendar restores the layout and keeps focus real', async (page) => {
+  await homeWith(page, [FAMILY], 3);
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.evaluate(() => YingSettings.change((s) => { s.calendars = []; }));
+  const st = await page.evaluate(() => ({ cal: document.getElementById('ui').classList.contains('with-cal'), cur: YingNav.top().cur && document.body.contains(YingNav.top().cur) && YingNav.top().cur.offsetWidth > 0 }));
+  if (st.cal || !st.cur) throw new Error(JSON.stringify(st));
+  if (JSON.stringify(await layout(page)) !== JSON.stringify(OLD_LAYOUT[3])) throw new Error(JSON.stringify(await layout(page)));
+});
+
+/* ---------- 7-day view and the ambient line ---------- */
+const MANY_ICS = (() => {
+  const evs = [];
+  for (let i = 0; i < 12; i++) evs.push('BEGIN:VEVENT', 'UID:w' + i, 'DTSTART:2026120' + (6 + (i % 2)) + 'T' + (15 + (i % 8)) + '0000Z', 'SUMMARY:Meeting ' + i, 'END:VEVENT');
+  return ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n');
+})();
+
+check('week: OK on the panel opens the next 7 days; Back returns to the panel', async (page) => {
+  await homeWith(page, [FAMILY, NUGGETS_CAL], 3);
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 3);
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.week .day');
+  const days = await page.evaluate(() => [].map.call(document.querySelectorAll('.week .day'), (d) =>
+    d.querySelector('h3').textContent + ': ' + [].map.call(d.querySelectorAll('.wk-ev, .none'), (e) => e.textContent).join(' / ')));
+  const want = [
+    'Today · Dec 5: Nothing planned',
+    'Tomorrow · Dec 6: 7:00 PMKings at Nuggets · ALT, NBA TV',
+    'Monday · Dec 7: 2:30 PMDentist',
+    'Tuesday · Dec 8: Nothing planned',
+    'Wednesday · Dec 9: Nothing planned',
+    'Thursday · Dec 10: TBDNuggets at Warriors',
+    'Friday · Dec 11: Nothing planned'
+  ];
+  if (days.join('\n') !== want.join('\n')) throw new Error('\n' + days.join('\n'));
+  const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('.week *'), (e) => e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24).length);
+  if (small) throw new Error(small + ' texts below 24px');
+  await page.keyboard.press('Escape');
+  const st = await page.evaluate(() => ({ open: !!document.querySelector('.week'), cur: YingNav.top().cur.getAttribute('data-nav-id') }));
+  if (st.open || st.cur !== 'agenda') throw new Error(JSON.stringify(st));
+});
+
+check('week: Up and Down scroll a long week', async (page) => {
+  await homeWith(page, [FAMILY], 3, { ics: MANY_ICS });
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.week .day');
+  const top = () => page.evaluate(() => document.querySelector('.week .scroller').scrollTop);
+  if (await top() !== 0) throw new Error('starts scrolled');
+  await page.keyboard.press('ArrowDown');
+  const down = await top();
+  if (!(down > 0)) throw new Error('down did not scroll');
+  await page.keyboard.press('ArrowUp');
+  if (await top() !== 0) throw new Error('up did not scroll back');
+});
+
+check('ambient: shows the next event within 24 hours under the clock', async (page) => {
+  await page.addInitScript(() => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ idleMinutes: 2, calendars: [{ kind: 'ics', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics' }] })));
+  const soon = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:s', 'DTSTART:20261205T213000Z', 'SUMMARY:Dentist', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:a', 'DTSTART;VALUE=DATE:20261205', 'DTEND;VALUE=DATE:20261206', 'SUMMARY:Holiday', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  await calendarPage(page, null, { install: true, ics: soon });
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 864e5).length === 2);
+  await page.clock.fastForward(2 * 60 * 1000 + 1000);
+  const line = await page.evaluate(() => { const e = document.getElementById('next-line'); return { text: e.textContent, shown: e.offsetHeight > 0, size: parseFloat(getComputedStyle(e).fontSize) }; });
+  if (line.text !== 'Next: Dentist · today 2:30 PM' || !line.shown || line.size < 24) throw new Error(JSON.stringify(line));
+  await page.keyboard.press('Enter');
+  if (await page.evaluate(() => document.getElementById('next-line').offsetHeight) !== 0) throw new Error('shown outside ambient mode');
+  const later = await page.evaluate(() => YingAgenda.nextLine(Date.now() + 6 * 3600e3));
+  if (later !== '') throw new Error('nothing within 24 h, got ' + later);
+});
+
+/* ---------- Settings: the calendar list and the holidays / team picker ---------- */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const team = (id, name, short) => ({ team: { id, displayName: name, shortDisplayName: short || name, logos: [{ href: 'https://a.espncdn.com/i/teamlogos/x/500/' + id + '.png' }] } });
+const NFL_TEAMS = { sports: [{ leagues: [{ teams: [team('7', 'Denver Broncos', 'Broncos')].concat(Array.from({ length: 31 }, (_, i) => team(String(100 + i), 'Team ' + String(31 - i).padStart(2, '0')))) }] }] };
+const COLLEGE_GROUPS = { groups: [{ name: 'NCAA Division I', children: [
+  { name: 'Mountain West Conference', abbreviation: 'mwest', teams: [team('2005', 'Air Force Falcons', 'Air Force').team] },
+  { name: 'Big 12 Conference', abbreviation: 'big12', teams: [team('38', 'Colorado Buffaloes', 'Colorado').team] }] }] };
+const NCAAB_TEAMS = { sports: [{ leagues: [{ teams: [team('38', 'Colorado Buffaloes', 'Colorado'), team('2', 'Auburn Tigers', 'Auburn'), team('2005', 'Air Force Falcons', 'Air Force')] }] }] };
+
+async function settingsWith(page, calendars, opts) {
+  opts = opts || {};
+  await page.route(/a\.espncdn\.com/, (r) => r.fulfill({ status: 200, body: PNG, headers: { 'Content-Type': 'image/png' } }));
+  await calendarPage(page, calendars);
+  await page.unroute(/site\.api\.espn\.com/);
+  await page.route(/site\.api\.espn\.com/, (r) => {
+    const u = r.request().url();
+    if (opts.espnFail && /teams\?|groups/.test(u)) return r.abort();
+    if (/football\/nfl\/teams\?/.test(u)) return r.fulfill(json(NFL_TEAMS));
+    if (/mens-college-basketball\/groups/.test(u)) return r.fulfill(json(COLLEGE_GROUPS));
+    if (/mens-college-basketball\/teams\?/.test(u)) return r.fulfill(json(NCAAB_TEAMS));
+    return r.fulfill(json(/seasontype=3/.test(u) ? { events: [] } : NUGGETS));
+  });
+  await page.evaluate(() => YingSettingsUI.open());
+}
+const press = async (page, id) => {
+  await page.waitForSelector('[data-nav-id="' + id + '"]');
+  await page.evaluate((i) => YingNav.focus(document.querySelector('[data-nav-id="' + i + '"]')), id);
+  await page.keyboard.press('Enter');
+};
+const pickNames = (page) => page.evaluate(() => [].map.call(document.querySelectorAll('.overlay:last-child .pick'), (p) => p.querySelector('.pname').textContent + (p.classList.contains('added') ? ' ✓' : '')));
+const calRows = (page) => page.evaluate(() => [].map.call(document.querySelectorAll('.cal-item'), (r) =>
+  r.querySelector('.dot').style.backgroundColor + ' ' + r.querySelector('.cal-name').textContent + ' | ' + r.querySelector('.cal-status').textContent));
+
+check('settings: each calendar shows its color, name and what was read', async (page) => {
+  await settingsWith(page, [FAMILY, NUGGETS_CAL, US_HOLIDAYS]);
+  await page.waitForFunction(() => [].every.call(document.querySelectorAll('.cal-item .cal-status'), (e) => /✓/.test(e.textContent)) && document.querySelectorAll('.cal-item').length === 3);
+  const rows = await calRows(page);
+  const want = [
+    'rgb(143, 195, 255) Family | ✓ Read “Family”, 1 event in the next month',
+    'rgb(244, 194, 122) Denver Nuggets | ✓ 2 games in the next month',
+    'rgb(127, 209, 168) US holidays | ✓ Read “Holidays in United States”, 1 event in the next month'
+  ];
+  if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
+  await press(page, 'cal1:remove');
+  await page.waitForFunction(() => document.querySelectorAll('.cal-item').length === 2);
+  if (await page.evaluate(() => YingSettings.get().calendars.map((c) => c.kind).join()) !== 'ics,holiday') throw new Error('remove');
+});
+
+check('settings: the two add buttons open the address screen and the picker', async (page) => {
+  await settingsWith(page, []);
+  await press(page, 'add-cal');
+  if (await page.textContent('.overlay:last-child h2') !== 'Add a calendar') throw new Error('address screen');
+  await page.keyboard.press('Escape');
+  if (await page.evaluate(() => YingNav.depth()) !== 2) throw new Error('back did not return to Settings');
+  await press(page, 'add-pub');
+  const names = await pickNames(page);
+  if (names.join() !== 'Holidays,NFL,MLB,NBA,NHL,WNBA,MLS,College') throw new Error(names.join());
+});
+
+check('picker: holidays list 16; adding one returns to Settings with it listed', async (page) => {
+  await settingsWith(page, [US_HOLIDAYS]);
+  await press(page, 'add-pub');
+  await press(page, 'pub:holidays');
+  const names = await pickNames(page);
+  if (names.length !== 16 || names[0] !== 'US holidays ✓' || names.indexOf('Christian holidays') < 0) throw new Error(names.join());
+  await press(page, 'hol:en.christian');
+  await page.waitForFunction(() => YingNav.depth() === 2);
+  const c = await page.evaluate(() => YingSettings.get().calendars[1]);
+  if (JSON.stringify(c) !== JSON.stringify({ kind: 'holiday', id: 'en.christian', name: 'Christian holidays' })) throw new Error(JSON.stringify(c));
+  await page.waitForFunction(() => /Christian holidays/.test(document.querySelector('.settings').textContent));
+});
+
+check('picker: a league lists its teams A to Z with logos; adding one stores it', async (page) => {
+  await settingsWith(page, []);
+  await press(page, 'add-pub');
+  await press(page, 'pub:nfl');
+  await page.waitForFunction(() => document.querySelectorAll('.overlay:last-child .pick').length === 32);
+  const names = await pickNames(page);
+  const sorted = names.slice().sort((a, b) => a.localeCompare(b));
+  if (names.join() !== sorted.join() || names[0] !== 'Denver Broncos') throw new Error(names.slice(0, 3).join());
+  const logo = await page.getAttribute('[data-nav-id="team:7"] img', 'src');
+  if (logo !== 'https://a.espncdn.com/i/teamlogos/x/500/7.png') throw new Error('logo ' + logo);
+  await press(page, 'team:7');
+  await page.waitForFunction(() => YingNav.depth() === 2);
+  const c = await page.evaluate(() => YingSettings.get().calendars[0]);
+  if (JSON.stringify(c) !== JSON.stringify({ kind: 'espn', sport: 'football', league: 'nfl', team: '7', name: 'Denver Broncos', short: 'Broncos' })) throw new Error(JSON.stringify(c));
+  await press(page, 'add-pub');
+  await press(page, 'pub:nfl');
+  await page.waitForSelector('[data-nav-id="team:7"].added');
+});
+
+check('picker: college goes conference, school, then sport; every school is reachable', async (page) => {
+  await settingsWith(page, []);
+  await press(page, 'add-pub');
+  await press(page, 'pub:college');
+  await page.waitForSelector('[data-nav-id="conf:other"]');
+  const confs = await pickNames(page);
+  if (confs.join() !== 'Big 12 Conference,Mountain West Conference,Other schools') throw new Error(confs.join());
+  await press(page, 'conf:other');
+  await page.waitForSelector('[data-nav-id="school:2"]');
+  if ((await pickNames(page)).join() !== 'Auburn Tigers') throw new Error('other: ' + (await pickNames(page)).join());
+  await page.keyboard.press('Escape');
+  await press(page, 'conf:big12');
+  await press(page, 'school:38');
+  const sports = await pickNames(page);
+  if (sports.join() !== "Football,Men's basketball") throw new Error(sports.join());
+  await press(page, 'sport:basketball');
+  await page.waitForFunction(() => YingNav.depth() === 2);
+  const c = await page.evaluate(() => YingSettings.get().calendars[0]);
+  if (JSON.stringify(c) !== JSON.stringify({ kind: 'espn', sport: 'basketball', league: 'mens-college-basketball', team: '38', name: "Colorado Buffaloes men's basketball", short: 'Colorado' })) throw new Error(JSON.stringify(c));
+});
+
+check('picker: a failed team list says so', async (page) => {
+  await settingsWith(page, [], { espnFail: true });
+  await press(page, 'add-pub');
+  await press(page, 'pub:nba');
+  await page.waitForFunction(() => /Couldn't get the list of teams/.test(document.querySelector('.overlay:last-child').textContent));
+});
+
+check('settings: limits — the list says when it is full, and private addresses stop at 3', async (page) => {
+  const eight = [FAMILY, US_HOLIDAYS].concat(Array.from({ length: 6 }, (_, i) => ({ kind: 'espn', sport: 'football', league: 'nfl', team: String(i + 1), name: 'T' + i })));
+  await settingsWith(page, eight);
+  await page.waitForFunction(() => /full/.test(document.querySelector('.settings').textContent));
+  if (await page.$('[data-nav-id="add-cal"], [data-nav-id="add-pub"]')) throw new Error('add buttons shown at 8');
+  await page.evaluate(() => YingSettings.change((s) => { s.calendars = [0, 1, 2].map((i) => ({ kind: 'ics', url: 'https://calendar.google.com/' + i + '/basic.ics' })); }));
+  await press(page, 'add-cal');
+  await page.waitForFunction(() => /3 Google/.test(document.getElementById('toast').textContent));
+  if (await page.evaluate(() => YingNav.depth()) !== 2) throw new Error('opened the address screen');
+});
+
+/* ---------- Fixes from the final review ---------- */
+check('review: a TBD game in daylight-saving months stays on its own day', async (page) => {
+  // ESPN dates an untimed game at midnight Eastern: 04:00Z in summer, 05:00Z in winter.
+  const espn = { events: [game('s1', '2026-09-12T04:00Z', 'Colorado', 'Nebraska', false, []), game('s2', '2026-09-19T04:00Z', 'Colorado', 'Utah', false, [])] };
+  await calendarPage(page, [NUGGETS_CAL], { espn, now: new Date('2026-09-10T16:00:00Z') });
+  await page.waitForFunction(() => YingCalendar.upcoming(Date.now(), Date.now() + 30 * 864e5).length === 2);
+  const u = await upcoming(page);
+  const got = u.map((i) => i.when + (i.tbd ? ' TBD' : '')).join(', ');
+  if (got !== 'Sat Sep 12 2026 00:00 TBD, Sat Sep 19 2026 00:00 TBD') throw new Error(got);
+});
+
+check('review: Change never shows the whole secret address', async (page) => {
+  await calendarPage(page, [FAMILY]);
+  await page.evaluate(() => YingSettingsUI.open());
+  await press(page, 'cal0:change');
+  const st = await page.evaluate(() => ({ v: document.querySelector('.field').value, text: document.querySelector('.overlay:last-child').textContent }));
+  if (st.v !== '' || /private-1/.test(st.text)) throw new Error(JSON.stringify(st));
+  if (!/calendar\.google\.com\/…\/basic\.ics/.test(st.text)) throw new Error('no short form shown: ' + st.text);
+});
+
+check('review: a calendar whose file breaks the reader says so instead of reading forever', async (page) => {
+  await calendarPage(page, [FAMILY], { ics: 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=constructor:20261210T090000\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:x\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=constructor:20261210T090000\r\nDTSTART:20261210T100000Z\r\nSUMMARY:y\r\nEND:VEVENT\r\nEND:VCALENDAR' });
+  await page.waitForFunction(() => { const t = YingCalendar.status(YingSettings.get().calendars[0]); return t && t !== 'Reading…'; }, null, { timeout: 5000 });
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
   for (const c of checks) {
-    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    if (process.env.ONLY && c.name.indexOf(process.env.ONLY) < 0) continue;
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, timezoneId: 'America/Denver' });
     const page = await ctx.newPage();
     await page.route(/open-meteo\.com/, (r) => r.abort());
     try {

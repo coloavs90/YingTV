@@ -16,6 +16,8 @@
     <access origin="https://geocoding-api.open-meteo.com" subdomains="false"/>
     <access origin="http://geocoding-api.open-meteo.com" subdomains="false"/>
     <access origin="https://calendar.google.com" subdomains="false"/>
+    <access origin="https://site.api.espn.com" subdomains="false"/>
+    <access origin="https://a.espncdn.com" subdomains="false"/>
 
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/application.launch"/>

@@ -36,7 +36,7 @@
 
   function tick() {
     var d = renderClock();
-    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); updateSky(); }
+    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); updateSky(); window.YingAgenda.renderPanel(); if (ambient) document.getElementById('next-line').textContent = window.YingAgenda.nextLine(); }
     setTimeout(tick, 1000 - d.getMilliseconds() + 20);
   }
 
@@ -63,8 +63,18 @@
     // Every tile always fits on screen: up to 6 share one row (6 at a smaller size); 7 to 12 go
     // on two rows, the top row taking the extra one. Each row is a nav-row, so Up/Down move
     // between them.
-    var n = buttons.length, perRow = n > 6 ? Math.ceil(n / 2) : n;
-    appsRow.className = 'apps' + (n > 6 ? ' two-rows cols-' + perRow : n === 6 ? ' size-l' : '');
+    // Beside the calendar panel there is less room: 1-3 tiles in one row, 4-8 in two, 9-12 in
+    // three (the top rows taking the extras).
+    var n = buttons.length, perRow, withCal = hasCalendars();
+    document.getElementById('ui').classList.toggle('with-cal', withCal);
+    if (withCal) {
+      var rows = n <= 3 ? 1 : n <= 8 ? 2 : 3;
+      perRow = Math.ceil(n / rows);
+      appsRow.className = 'apps cal-rows-' + rows + ' cal-cols-' + perRow;
+    } else {
+      perRow = n > 6 ? Math.ceil(n / 2) : n;
+      appsRow.className = 'apps' + (n > 6 ? ' two-rows cols-' + perRow : n === 6 ? ' size-l' : '');
+    }
     for (var i = 0; i < n; i += perRow) {
       appsRow.appendChild(h('div', { class: 'row nav-row' }, buttons.slice(i, i + perRow)));
     }
@@ -95,6 +105,38 @@
   }
 
   function firstTile() { return appsRow.querySelector('.nav-item'); }
+
+  function hasCalendars() { return S.get().calendars.length > 0; }
+
+  /* ---------- Moving between the tiles and the calendar panel ---------- */
+  var lastTile = null;
+
+  // Left from a tile at the start of its row reaches the panel; Right from the panel goes back
+  // to that tile; Up from the panel goes to the weather, Down to Settings.
+  function panelKey(cur, code) {
+    var panel = document.querySelector('.agenda-card');
+    if (!panel || !cur) return false;
+    if (code === N.KEY.LEFT && cur.classList.contains('app') && !cur.previousElementSibling) {
+      lastTile = cur;
+      N.focus(panel);
+      return true;
+    }
+    if (cur !== panel) return false;
+    if (code === N.KEY.RIGHT) {
+      N.focus(lastTile && appsRow.contains(lastTile) ? lastTile : firstTile());
+      return true;
+    }
+    if (code === N.KEY.DOWN) {
+      N.focus(document.getElementById('settings-btn'));
+      return true;
+    }
+    if (code === N.KEY.UP) {
+      var wx = document.querySelector('#weather-cards .nav-item');
+      if (wx) N.focus(wx);
+      return true;
+    }
+    return false;
+  }
 
   /* ---------- Diagnostics (press Up 5 times quickly on the top row) ---------- */
   function openDiag() {
@@ -133,6 +175,7 @@
       return;
     }
     ambient = true;
+    document.getElementById('next-line').textContent = window.YingAgenda.nextLine();
     root.classList.add('ambient');
     drift();
   }
@@ -173,6 +216,7 @@
     window.YingScenery.draw(document.getElementById('scenery'));
     appsRow = document.getElementById('apps-row');
     renderTiles();
+    window.YingAgenda.renderPanel();
     tick();
 
     L.init({ toast: N.toast });
@@ -185,6 +229,7 @@
       // rather than whichever button happens to sit closest under the tile.
       onKey: function (code) {
         var cur = homeScope && homeScope.cur;
+        if (panelKey(cur, code)) return true;
         if (code !== N.KEY.DOWN || !cur || !cur.classList.contains('tile') || cur.parentNode !== appsRow.lastChild) return false;
         N.focus(document.getElementById('settings-btn'));
         return true;
@@ -215,8 +260,10 @@
     resetIdle();
 
     S.onChange(function (now, prev) {
-      if (JSON.stringify(now.tiles) !== JSON.stringify(prev.tiles)) {
+      var calsShown = (now.calendars.length > 0) !== (prev.calendars.length > 0);
+      if (calsShown || JSON.stringify(now.tiles) !== JSON.stringify(prev.tiles)) {
         renderTiles();
+        window.YingAgenda.renderPanel();
         N.refresh(homeScope);
       }
       renderClock();
