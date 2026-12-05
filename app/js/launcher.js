@@ -159,6 +159,35 @@
 
   /* ---------- Tiles ---------- */
 
+  var MAX_DEFAULT_TILES = 6;
+
+  // The tiles a new TV starts with, from listApps' list: whichever built-ins are installed
+  // (in APPS order), then the most popular other installed apps, 6 at most.
+  function defaultTiles(apps) {
+    var out = [];
+    Object.keys(APPS).forEach(function (key) {
+      if (apps.some(function (a) { return a.builtin === key; })) out.push({ key: key });
+    });
+    apps.filter(function (a) { return !a.builtin && a.popular >= 0; })
+      .sort(function (a, b) { return a.popular - b.popular; })
+      .forEach(function (a) { out.push({ id: a.id, name: a.name, icon: a.icon || '' }); });
+    return out.slice(0, MAX_DEFAULT_TILES);
+  }
+
+  // Once per install, on a TV: replace the preview's tiles with the TV's own apps. If the list
+  // can't be read, leave everything as it is; the next launch tries again.
+  function fillDefaults() {
+    var S = window.YingSettings;
+    if (!IS_TV || S.get().tilesFilled) return;
+    listApps(function (list, failed) {
+      if (S.get().tilesFilled) return;
+      // Save the unfilled flag, so the next launch tries again even once the weather cache
+      // exists (settings.js load() takes a weather cache without saved settings as an old TV).
+      if (failed) { S.change(function (s) { s.tilesFilled = false; }); return; }
+      S.change(function (s) { s.tiles = defaultTiles(list); s.tilesFilled = true; });
+    });
+  }
+
   // A tile from settings -> { key, name, svg | img }, or null for an unknown built-in.
   function tileInfo(t) {
     if (t.key) return APPS[t.key] ? { key: t.key, name: APPS[t.key].name, svg: APPS[t.key].icon } : null;
@@ -184,6 +213,11 @@
     }
     return wrap;
   }
+
+  // Reset all settings clears the flag: fill the tiles again from this TV's apps right away.
+  window.YingSettings.onChange(function (now, prev) {
+    if (prev.tilesFilled && !now.tilesFilled) fillDefaults();
+  });
 
   /* ---------- Launching ---------- */
 
@@ -238,7 +272,8 @@
 
   window.YingLauncher = {
     IS_TV: IS_TV,
-    init: function (hooks) { toast = hooks.toast; scanApps(); },
+    init: function (hooks) { toast = hooks.toast; scanApps(fillDefaults); },
+    defaultTiles: defaultTiles,
     rescan: function () { scanApps(); },
     listApps: listApps,
     tileInfo: tileInfo,

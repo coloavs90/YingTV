@@ -14,8 +14,10 @@
     <svg id="scenery" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
     <div id="fireworks" aria-hidden="true"></div>
 
+    <!-- Three columns: the clock and weather, the app tiles, the calendar. home.js moves the
+         remote between them. -->
     <div id="ui">
-      <header>
+      <div class="col-left">
         <div class="clock">
           <div class="time"><span id="time">--:--</span><span id="ampm"></span></div>
           <div id="date" class="date"></div>
@@ -23,24 +25,25 @@
           <div id="next-line" class="next-line"></div>
         </div>
         <section class="weather">
-          <div id="weather-cards" class="weather-cards nav-row"></div>
+          <div id="weather-cards" class="weather-cards"></div>
           <div class="weather-foot">
+            <span id="weather-dots" class="dots"></span>
             <span id="weather-status" class="weather-status"></span>
             <span class="weather-hint">OK · 5-day forecast</span>
           </div>
         </section>
-      </header>
+      </div>
 
-      <main>
-        <div class="home-body">
-          <div id="apps-row" class="apps"></div>
-          <div id="agenda" class="agenda"></div>
-        </div>
+      <main class="col-mid">
+        <div id="apps-row" class="apps"></div>
+        <div id="apps-dots" class="dots apps-dots"></div>
         <div class="settings-row nav-row by-x">
-          <button id="settings-btn" class="pill nav-item" data-nav-id="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Settings</button>
           <button id="scenes-btn" class="pill nav-item" data-nav-id="scenes"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/></svg>Scenes</button>
+          <button id="settings-btn" class="pill nav-item" data-nav-id="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Settings</button>
         </div>
       </main>
+
+      <div id="agenda" class="agenda col-right"></div>
     </div>
     <div id="scene"></div>
     <div id="toast" class="toast"></div>
@@ -60,6 +63,7 @@
   <script src="js/agenda.js"></script>
   <script src="js/launcher.js"></script>
   <script src="js/settings-ui.js"></script>
+  <script src="js/home.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
