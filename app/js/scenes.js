@@ -5,7 +5,7 @@
 
   var NS = 'http://www.w3.org/2000/svg';
   var LIST = [{ id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }];
-  var builders = { snow: buildSnow };   // id -> function (root) that fills the scene
+  var builders = { snow: buildSnow, fire: buildFire };   // id -> function (root) that fills the scene
   var showing = null, exitCb = null, timers = [];
 
   function rng(seed) { // mulberry32 (same as scenery.js)
@@ -67,6 +67,82 @@
     snowLayer(s, 'snow-mid', 22, 90, 2.5, 4, 0.7);
     snowLayer(s, 'snow-near', 33, 45, 4, 6.5, 0.9);
     addClock(s);
+  }
+
+  /* ---------- Fireplace ---------- */
+  function svgEl(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag), k;
+    for (k in attrs) if (attrs.hasOwnProperty(k)) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  function svgBox(cls, parent, x, y, w, h) {   // absolutely placed div holding one svg
+    var d = div(cls, parent);
+    d.style.left = x + 'px'; d.style.top = y + 'px';
+    d.style.width = w + 'px'; d.style.height = h + 'px';
+    var svg = svgEl('svg', { viewBox: '0 0 ' + w + ' ' + h, 'aria-hidden': 'true' }, d);
+    svg.style.width = w + 'px'; svg.style.height = h + 'px';
+    return { div: d, svg: svg };
+  }
+
+  function buildFire(root) {
+    var f = div('scene-fire', root);
+
+    // Static room: wall, mantel, stone surround, firebox, hearth slab (one svg, never animated).
+    var room = svgEl('svg', { viewBox: '0 0 1920 1080', 'aria-hidden': 'true', 'class': 'fire-room' }, f);
+    svgEl('rect', { x: 430, y: 190, width: 1060, height: 56, rx: 8, fill: '#3a302b' }, room);
+    svgEl('rect', { x: 430, y: 236, width: 1060, height: 10, fill: '#2c2420' }, room);
+    svgEl('rect', { x: 500, y: 246, width: 920, height: 660, fill: '#3a302b' }, room);
+    var r = rng(5), row, col, x, y, w;
+    for (row = 0; row < 8; row++) {          // stone courses on the surround
+      y = 246 + row * 82.5;
+      svgEl('rect', { x: 500, y: y, width: 920, height: 4, fill: '#2c2420' }, room);
+      x = 500 + (row % 2 ? 0 : 60);
+      for (col = 0; col < 8; col++) {
+        w = 130 + Math.round(r() * 40);
+        if (x > 500 && x < 1420) svgEl('rect', { x: x, y: y, width: 4, height: 82.5, fill: '#2c2420' }, room);
+        x += w;
+      }
+    }
+    svgEl('path', { d: 'M590 906 L590 420 Q590 330 680 330 L1240 330 Q1330 330 1330 420 L1330 906 Z', fill: '#2c2420' }, room);
+    svgEl('path', { d: 'M610 906 L610 424 Q610 350 684 350 L1236 350 Q1310 350 1310 424 L1310 906 Z', fill: '#060404' }, room);
+    svgEl('rect', { x: 390, y: 906, width: 1140, height: 56, rx: 6, fill: '#2c2420' }, room);
+    svgEl('rect', { x: 390, y: 962, width: 1140, height: 26, fill: '#3a302b' }, room);
+    // Crossed logs.
+    svgEl('rect', { x: 700, y: 846, width: 520, height: 46, rx: 23, fill: '#4a2f1f', transform: 'rotate(-7 960 869)' }, room);
+    svgEl('rect', { x: 700, y: 846, width: 520, height: 46, rx: 23, fill: '#3a2417', transform: 'rotate(8 960 869)' }, room);
+    svgEl('rect', { x: 760, y: 880, width: 400, height: 28, rx: 14, fill: '#4a2f1f' }, room);
+
+    // Warm light on the hearth floor: one flat ellipse, opacity pulse.
+    var glow = svgBox('fire-glow', f, 360, 900, 1200, 110);
+    svgEl('ellipse', { cx: 600, cy: 47, rx: 570, ry: 40, fill: '#f39a2b' }, glow.svg);
+
+    // Three flame layers, back to front. Each is one small element with one animation.
+    var tongues = 'M150 400 C40 400 10 310 50 230 C75 180 60 130 95 80 C100 120 125 130 130 100 ' +
+      'C140 60 150 30 160 0 C175 50 190 90 200 130 C215 110 225 90 232 70 C250 130 290 200 270 290 C262 360 220 400 150 400 Z';
+    var layers = [
+      { cls: 'flame-outer', fill: '#e8541c', x: 780, y: 450, w: 360, h: 450 },
+      { cls: 'flame-mid', fill: '#f39a2b', x: 825, y: 560, w: 270, h: 340 },
+      { cls: 'flame-inner', fill: '#ffd166', x: 868, y: 690, w: 184, h: 210 }
+    ];
+    layers.forEach(function (L) {
+      var b = svgBox('flame ' + L.cls, f, L.x, L.y, L.w, L.h);
+      svgEl('path', { d: tongues, fill: L.fill, transform: 'scale(' + (L.w / 300) + ' ' + (L.h / 400) + ')' }, b.svg);
+    });
+
+    // Embers: tiny circles, each drifts up and fades on its own delay and duration.
+    var er = rng(77), i;
+    for (i = 0; i < 10; i++) {
+      var sz = 6 + Math.round(er() * 6), em = div('ember', f);
+      em.style.left = Math.round(800 + er() * 320) + 'px';
+      em.style.top = Math.round(540 + er() * 120) + 'px';
+      em.style.width = sz + 'px'; em.style.height = sz + 'px';
+      em.style.webkitAnimationDuration = em.style.animationDuration = (3.2 + er() * 3).toFixed(2) + 's';
+      em.style.webkitAnimationDelay = em.style.animationDelay = (-er() * 6).toFixed(2) + 's';
+      em.className = 'ember ember-' + (i % 3);
+    }
+    addClock(f);
   }
 
   /* ---------- Engine ---------- */

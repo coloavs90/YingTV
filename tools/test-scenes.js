@@ -60,6 +60,51 @@ check('no gradients', async (page) => {
   if (n) throw new Error(n + ' gradient elements');
 });
 
+check('fire starts', async (page) => {
+  await page.evaluate(() => YingScenes.start('fire'));
+  const r = await page.evaluate(() => {
+    const fl = [].slice.call(document.querySelectorAll('#scene .scene-fire .flame'));
+    return {
+      cur: YingScenes.current(),
+      flames: fl.map((f) => {
+        const c = getComputedStyle(f), h = f.getBoundingClientRect().height;
+        const o = (c.transformOrigin || c.webkitTransformOrigin).split(' ');
+        return { name: c.animationName || c.webkitAnimationName, state: c.animationPlayState || c.webkitAnimationPlayState,
+                 dur: c.animationDuration || c.webkitAnimationDuration, oy: parseFloat(o[1]), h };
+      })
+    };
+  });
+  if (r.cur !== 'fire') throw new Error('current() is ' + r.cur);
+  if (r.flames.length < 3) throw new Error('expected >=3 .flame, got ' + r.flames.length);
+  r.flames.forEach((f) => {
+    if (!f.name || f.name === 'none') throw new Error('flame has no animation');
+    if (f.state !== 'running') throw new Error('flame not running');
+    if (Math.abs(f.oy - f.h) > 1) throw new Error('transform-origin y ' + f.oy + ' != height ' + f.h);
+  });
+  if (new Set(r.flames.map((f) => f.dur)).size !== r.flames.length) throw new Error('flame durations not distinct');
+});
+
+check('fire is opaque', async (page) => {
+  await page.evaluate(() => YingScenes.start('fire'));
+  const bg = await page.evaluate(() => { const e = document.querySelector('#scene .scene-fire'); return e && getComputedStyle(e).backgroundColor; });
+  if (!bg || bg === 'transparent' || /rgba\(.*,\s*0\)/.test(bg)) throw new Error('background: ' + bg);
+});
+
+check('switching replaces', async (page) => {
+  await page.evaluate(() => { YingScenes.start('snow'); YingScenes.start('fire'); });
+  const r = await page.evaluate(() => ({ n: document.getElementById('scene').children.length,
+    snow: document.querySelectorAll('#scene .scene-snow').length, cur: YingScenes.current() }));
+  if (r.cur !== 'fire' || r.snow) throw new Error('cur ' + r.cur + ', snow ' + r.snow);
+  const kids = await page.evaluate(() => [].map.call(document.getElementById('scene').children, (c) => c.className));
+  if (kids.filter((k) => /^scene-(snow|fire)$/.test(k)).length !== 1) throw new Error('scene children: ' + kids.join('|'));
+});
+
+check('no gradients in fire', async (page) => {
+  await page.evaluate(() => YingScenes.start('fire'));
+  const n = await page.evaluate(() => document.querySelectorAll('#scene linearGradient, #scene radialGradient').length);
+  if (n) throw new Error(n + ' gradient elements');
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

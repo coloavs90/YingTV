@@ -536,6 +536,79 @@ main { margin-top: 150px; }
   100% { -webkit-transform: translate(0, 0); transform: translate(0, 0); }
 }
 
+/* ---------- Fireplace ---------- */
+.scene-fire { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #120d0b; }
+.fire-room { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.scene-fire svg { display: block; }
+.fire-glow, .flame, .ember { position: absolute; }
+.fire-glow {
+  -webkit-animation: fire-glow 3.1s ease-in-out infinite;
+  animation: fire-glow 3.1s ease-in-out infinite;
+}
+.flame {
+  -webkit-transform-origin: 50% 100%; transform-origin: 50% 100%;
+  -webkit-animation: fire-flicker ease-in-out infinite; animation: fire-flicker ease-in-out infinite;
+}
+.flame-outer { -webkit-animation-duration: 2.3s; animation-duration: 2.3s; }
+.flame-mid { -webkit-animation-duration: 1.7s; animation-duration: 1.7s; }
+.flame-inner { -webkit-animation-duration: 1.3s; animation-duration: 1.3s; }
+.ember {
+  border-radius: 50%; background: #ffb347; opacity: 0;
+  -webkit-animation: ember-rise linear infinite; animation: ember-rise linear infinite;
+}
+.ember-1 { -webkit-animation-name: ember-rise-b; animation-name: ember-rise-b; }
+.ember-2 { -webkit-animation-name: ember-rise-c; animation-name: ember-rise-c; }
+@-webkit-keyframes fire-flicker {
+  0%, 100% { -webkit-transform: scale(1, 1) skewX(0deg); }
+  25% { -webkit-transform: scale(0.96, 0.92) skewX(-3deg); }
+  50% { -webkit-transform: scale(1.04, 1.08) skewX(2deg); }
+  75% { -webkit-transform: scale(0.98, 0.96) skewX(3deg); }
+}
+@keyframes fire-flicker {
+  0%, 100% { transform: scale(1, 1) skewX(0deg); }
+  25% { transform: scale(0.96, 0.92) skewX(-3deg); }
+  50% { transform: scale(1.04, 1.08) skewX(2deg); }
+  75% { transform: scale(0.98, 0.96) skewX(3deg); }
+}
+@-webkit-keyframes fire-glow {
+  0%, 100% { opacity: 0.1; }
+  50% { opacity: 0.22; }
+}
+@keyframes fire-glow {
+  0%, 100% { opacity: 0.1; }
+  50% { opacity: 0.22; }
+}
+@-webkit-keyframes ember-rise {
+  0% { -webkit-transform: translate(0, 0); opacity: 0; }
+  15% { -webkit-transform: translate(20px, -60px); opacity: 0.9; }
+  100% { -webkit-transform: translate(10px, -380px); opacity: 0; }
+}
+@keyframes ember-rise {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { transform: translate(20px, -60px); opacity: 0.9; }
+  100% { transform: translate(10px, -380px); opacity: 0; }
+}
+@-webkit-keyframes ember-rise-b {
+  0% { -webkit-transform: translate(0, 0); opacity: 0; }
+  15% { -webkit-transform: translate(-25px, -60px); opacity: 0.9; }
+  100% { -webkit-transform: translate(-30px, -380px); opacity: 0; }
+}
+@keyframes ember-rise-b {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { transform: translate(-25px, -60px); opacity: 0.9; }
+  100% { transform: translate(-30px, -380px); opacity: 0; }
+}
+@-webkit-keyframes ember-rise-c {
+  0% { -webkit-transform: translate(0, 0); opacity: 0; }
+  15% { -webkit-transform: translate(10px, -60px); opacity: 0.9; }
+  100% { -webkit-transform: translate(-40px, -380px); opacity: 0; }
+}
+@keyframes ember-rise-c {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { transform: translate(10px, -60px); opacity: 0.9; }
+  100% { transform: translate(-40px, -380px); opacity: 0; }
+}
+
 .scene-clock {
   position: absolute;
   right: 72px; bottom: 48px;
