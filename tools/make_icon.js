@@ -1,7 +1,9 @@
-// Draws app/icon.png (512×512): the YingTV wordmark over a dusk sky and layered mountains.
+// Draws app/icon.png (512×512): the YingTV name standing in the same daytime mountain scene
+// the app opens to (sky, snow-edged ridge and pine forest colors come from app/js/scenery.js).
+// The ridge sits on the letters' baseline, so only the tail of the "g" goes behind it.
 // Needs Playwright with Chromium. Run from the repository root:  node tools/make_icon.js
 // Optional: node tools/make_icon.js out.png 1024   (another file name and size, for previews)
-// Wordmark font: Outfit (SIL Open Font License, see tools/fonts/OFL-Outfit.txt).
+// Wordmark font: Antonio Bold (SIL Open Font License, see tools/fonts/OFL-Antonio.txt).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -9,69 +11,60 @@ const { chromium } = require('playwright');
 
 const out = process.argv[2] || path.join(__dirname, '..', 'app', 'icon.png');
 const size = Number(process.argv[3]) || 512;
-const font = w => fs.readFileSync(path.join(__dirname, 'fonts', `outfit-latin-${w}-normal.woff2`)).toString('base64');
+const font = fs.readFileSync(path.join(__dirname, 'fonts', 'antonio-latin-700-normal.woff2')).toString('base64');
 
-// Smooth curve through points (Catmull-Rom as cubic Béziers), closed down to the bottom edge.
-function hills(pts) {
-  let d = `M${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
-    d += ` C${p1[0] + (p2[0] - p0[0]) / 6} ${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6} ${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]} ${p2[1]}`;
+const BASELINE = 304;     // wordmark baseline; the snow ridge's peaks rise just above it
+const WORD_WIDTH = 430;   // wordmark is scaled to this width
+const SNOW_LINE = 314;    // ridge edges above this get a snow highlight
+
+const range = pts => 'M' + pts.map(p => p.join(' ')).join(' L');
+const FAR = [[0, 326], [30, 314], [58, 322], [92, 304], [118, 316], [150, 308], [182, 324], [214, 310], [244, 320], [272, 300], [300, 314], [332, 322], [364, 306], [394, 318], [428, 310], [462, 324], [490, 316], [512, 322]];
+const MID = [[0, 376], [60, 360], [120, 372], [190, 352], [250, 368], [320, 356], [390, 372], [450, 358], [512, 368]];
+
+// A row of pines along a gently rolling line, like the app's foreground forest.
+function pines(y0) {
+  let d = '';
+  for (let x = -6; x < 520; x += 9 + (x * 7 % 5)) {
+    const h = 22 + ((x * 13) % 17), y = y0 + Math.sin(x / 47) * 6;
+    d += `M${x - 6} ${y} L${x} ${y - h} L${x + 6} ${y} Z `;
   }
-  return d + ' V512 H0 Z';
+  return d;
 }
-// Angular peaks for the far ranges.
-const peaks = pts => 'M' + pts.map(p => p.join(' ')).join(' L') + ' V512 H0 Z';
-
-// Far to near: [fill, path]. Far ranges are hazy and jagged; near ones dark and rolling.
-const RIDGES = [
-  ['#6b6895', peaks([[0, 338], [34, 326], [58, 330], [96, 304], [118, 312], [146, 296], [170, 306], [214, 270], [236, 282], [262, 262], [286, 274], [300, 268], [338, 300], [366, 292], [404, 314], [436, 304], [470, 322], [512, 310]])],
-  ['#454878', peaks([[0, 360], [40, 348], [72, 356], [110, 330], [140, 342], [176, 322], [206, 340], [244, 334], [300, 352], [334, 318], [352, 326], [380, 306], [418, 336], [456, 328], [512, 346]])],
-  ['#2a2f58', hills([[0, 384], [70, 368], [150, 386], [230, 372], [310, 390], [390, 368], [460, 380], [512, 372]])],
-  ['#181d3c', hills([[0, 418], [80, 404], [170, 422], [260, 408], [350, 426], [440, 406], [512, 418]])],
-  ['#0b1024', hills([[0, 454], [100, 440], [210, 456], [320, 442], [420, 458], [512, 446]])]
-];
-// Lit west faces of the tallest far peaks, catching the glow.
-const LIGHT = 'M214 270 L236 282 L222 288 Z M262 262 L286 274 L270 278 Z M146 296 L170 306 L156 309 Z';
 
 const svg = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${size}" height="${size}">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0b1328"/>
-      <stop offset=".38" stop-color="#1b2a55"/>
-      <stop offset=".5" stop-color="#3e4580"/>
-      <stop offset=".6" stop-color="#9a6f93"/>
-      <stop offset=".68" stop-color="#f0a47e"/>
+      <stop offset="0" stop-color="#245ca6"/><stop offset=".5" stop-color="#4a88c9"/><stop offset=".72" stop-color="#9cc4e6"/>
     </linearGradient>
-    <radialGradient id="glow" cx="256" cy="320" r="250" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffd6a8" stop-opacity=".75"/>
-      <stop offset=".45" stop-color="#f2a77c" stop-opacity=".22"/>
-      <stop offset="1" stop-color="#f2a77c" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0a0f20" stop-opacity="0"/>
-      <stop offset="1" stop-color="#0a0f20" stop-opacity=".55"/>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset=".55" stop-color="#7893b5"/><stop offset=".8" stop-color="#587394"/>
     </linearGradient>
+    <clipPath id="snow"><rect width="512" height="${SNOW_LINE}"/></clipPath>
   </defs>
   <rect width="512" height="512" fill="url(#sky)"/>
-  <rect width="512" height="512" fill="url(#glow)"/>
-  ${RIDGES.map(([fill, d]) => `<path d="${d}" fill="${fill}" stroke="${fill}" stroke-width="2" stroke-linejoin="round"/>`).join('\n  ')}
-  <path d="${LIGHT}" fill="#8a7fa8" opacity=".55"/>
-  <rect y="380" width="512" height="132" fill="url(#haze)"/>
-  <text x="256" y="188" text-anchor="middle" font-family="Outfit" font-size="128" letter-spacing="-2" fill="#ffffff"><tspan font-weight="600">Ying</tspan><tspan font-weight="300" fill="#ffc69a" dx="-9">TV</tspan></text>
+  <text id="word" x="256" y="${BASELINE}" text-anchor="middle" font-family="Antonio" font-size="200" fill="#fff">YingTV</text>
+  <path d="${range(FAR)} V512 H0 Z" fill="url(#far)"/>
+  <path d="${range(FAR)}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" clip-path="url(#snow)"/>
+  <path d="${range(MID)} V512 H0 Z" fill="#3e5878"/>
+  <path d="M0 430 C120 414 260 436 512 418 V512 H0 Z" fill="#132119"/>
+  <path d="${pines(432)}" fill="#132119"/>
+  <rect y="462" width="512" height="50" fill="#0c1510" opacity=".6"/>
 </svg>`;
 
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   await page.setContent(`<style>
-    @font-face { font-family: Outfit; font-weight: 300; src: url(data:font/woff2;base64,${font(300)}) format('woff2'); }
-    @font-face { font-family: Outfit; font-weight: 600; src: url(data:font/woff2;base64,${font(600)}) format('woff2'); }
-    html, body { margin: 0; background: #0b1328; } svg { display: block; }
+    @font-face { font-family: Antonio; src: url(data:font/woff2;base64,${font}) format('woff2'); }
+    html, body { margin: 0; } svg { display: block; }
   </style>${svg}`);
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: out, omitBackground: false });
+  await page.evaluate(w => {
+    const t = document.getElementById('word');
+    t.setAttribute('font-size', (200 * w / t.getBBox().width).toFixed(2));
+  }, WORD_WIDTH);
+  await page.screenshot({ path: out });
   await browser.close();
   console.log('Wrote ' + out);
 })();

@@ -151,7 +151,7 @@ Install on TV (Windows).bat   Windows: the same
 Install with Tizen Studio.command   advanced route: build and install with Tizen Studio
 build.sh                 builds a signed dist/YingTV.wgt (needs Tizen Studio)
 Preview in Browser.command
-tools/make_icon.js       draws app/icon.png; tools/fonts/ holds the Outfit font it uses
+tools/make_icon.js       draws app/icon.png; tools/fonts/ holds the Antonio font it uses
 .github/                 issue templates; check.yml (syntax checks); release.yml (release files)
 docs/screenshots/        images for this page
 ```
@@ -204,4 +204,4 @@ Updating YingTV keeps them; uninstalling it erases them. Switching from a Tizen 
 
 ## 📄 License
 
-[MIT](LICENSE). The app icon's wordmark uses the [Outfit](https://github.com/Outfitio/Outfit-Fonts) font (SIL Open Font License, [`tools/fonts/OFL-Outfit.txt`](tools/fonts/OFL-Outfit.txt)). YouTube, YouTube TV, Jellyfin, Netflix, Plex, Spotify, Samsung and Tizen are trademarks of their respective owners. This project isn't affiliated with or endorsed by any of them.
+[MIT](LICENSE). The app icon's wordmark uses the [Antonio](https://github.com/googlefonts/antonioFont) font (SIL Open Font License, [`tools/fonts/OFL-Antonio.txt`](tools/fonts/OFL-Antonio.txt)). YouTube, YouTube TV, Jellyfin, Netflix, Plex, Spotify, Samsung and Tizen are trademarks of their respective owners. This project isn't affiliated with or endorsed by any of them.
