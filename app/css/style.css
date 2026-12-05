@@ -121,13 +121,8 @@ header {
 /* ---------- Rows & tiles ---------- */
 main { margin-top: 150px; }
 
-/* The app row can be wider than the screen; it slides to keep the focused tile visible.
-   The padding leaves room for the focus glow, which would otherwise be clipped. */
+/* The padding leaves room for the focus glow, which would otherwise be clipped. */
 .apps-viewport { overflow: hidden; margin: -40px -60px; padding: 40px 60px; }
-.row.apps {
-  -webkit-transition: -webkit-transform 220ms ease;
-  transition: transform 220ms ease;
-}
 
 .row-label {
   font-size: 22px;
@@ -183,8 +178,7 @@ main { margin-top: 150px; }
   -webkit-align-items: center; align-items: center;
   -webkit-justify-content: center; justify-content: center;
 }
-.tile.app { max-width: 540px; }
-.row.apps.scrolling .tile.app { -webkit-flex: 0 0 300px; flex: 0 0 300px; }
+.tile.app { max-width: 540px; min-width: 0; }   /* min-width: long names truncate instead of widening the tile */
 .tile.app .icon { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; height: 124px; width: 180px; }
 .tile.app .icon svg { height: 124px; width: 180px; display: block; }
 .icon img { max-width: 100%; max-height: 100%; display: block; }
@@ -199,6 +193,26 @@ main { margin-top: 150px; }
 .tile.add .plus { font-size: 110px; font-weight: 200; color: #95a3b6; line-height: 124px; }
 .tile.app .label { margin-top: 30px; }
 .tile .label { font-size: 40px; font-weight: 400; }
+
+/* More than 5 app tiles: everything shrinks in steps so the whole row stays on screen
+   (6-7 tiles: size-l, 8-9: size-m, 10-12: size-s). The row is 1680px wide. */
+.row.apps.size-l .tile + .tile { margin-left: 28px; }
+.row.apps.size-l .tile.app { height: 300px; border-radius: 22px; }
+.row.apps.size-l .tile.app .icon, .row.apps.size-l .tile.app .icon svg { width: 150px; height: 104px; }
+.row.apps.size-l .mono { width: 104px; height: 104px; line-height: 104px; border-radius: 26px; font-size: 54px; }
+.row.apps.size-l .tile.app .label { font-size: 32px; margin-top: 26px; }
+
+.row.apps.size-m .tile + .tile { margin-left: 22px; }
+.row.apps.size-m .tile.app { height: 260px; border-radius: 20px; }
+.row.apps.size-m .tile.app .icon, .row.apps.size-m .tile.app .icon svg { width: 124px; height: 86px; }
+.row.apps.size-m .mono { width: 86px; height: 86px; line-height: 86px; border-radius: 22px; font-size: 44px; }
+.row.apps.size-m .tile.app .label { font-size: 27px; margin-top: 22px; }
+
+.row.apps.size-s .tile + .tile { margin-left: 16px; }
+.row.apps.size-s .tile.app { height: 220px; border-radius: 18px; }
+.row.apps.size-s .tile.app .icon, .row.apps.size-s .tile.app .icon svg { width: 100px; height: 70px; }
+.row.apps.size-s .mono { width: 70px; height: 70px; line-height: 70px; border-radius: 18px; font-size: 36px; }
+.row.apps.size-s .tile.app .label { font-size: 22px; margin-top: 18px; }
 
 /* ---------- Settings button under the tiles ---------- */
 .settings-row { margin-top: 44px; }

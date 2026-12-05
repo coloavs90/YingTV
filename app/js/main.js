@@ -41,7 +41,7 @@
   }
 
   /* ---------- App tiles ---------- */
-  var appsRow, appsOffset = 0;
+  var appsRow;
 
   function renderTiles() {
     var tiles = S.get().tiles, shown = 0;
@@ -61,22 +61,9 @@
         onselect: function () { window.YingSettingsUI.openAppPicker(); }
       }, [h('span', { class: 'icon plus', text: '+' }), h('span', { class: 'label', text: 'Add an app' })]));
     }
-    // Up to 5 tiles share the row; more than that keep a fixed width and the row scrolls.
-    appsRow.className = 'row apps nav-row' + (shown > 5 ? ' scrolling' : '');
-    appsOffset = 0;
-    scrollApps(null);
-  }
-
-  // Slides the app row so the focused tile is fully visible.
-  function scrollApps(el) {
-    var view = appsRow.parentNode.clientWidth - 120;   // the viewport has 60px padding each side
-    if (el && el.parentNode === appsRow) {
-      var left = el.offsetLeft, right = left + el.offsetWidth;
-      if (left + appsOffset < 0) appsOffset = -left;
-      else if (right + appsOffset > view) appsOffset = view - right;
-    }
-    if (!appsRow.classList.contains('scrolling')) appsOffset = 0;
-    appsRow.style.webkitTransform = appsRow.style.transform = appsOffset ? 'translateX(' + appsOffset + 'px)' : '';
+    // Every tile always fits on screen: past 5 tiles they get smaller in steps instead of scrolling.
+    var size = shown > 9 ? ' size-s' : shown > 7 ? ' size-m' : shown > 5 ? ' size-l' : '';
+    appsRow.className = 'row apps nav-row' + size;
   }
 
   function firstTile() { return appsRow.querySelector('.nav-item'); }
@@ -161,7 +148,6 @@
       onBack: function () { N.focus(firstTile()); },
       onEdge: onEdge,
       onFocus: function (el) {
-        scrollApps(el);
         root.classList.toggle('wx-focus', el.classList.contains('wx'));
       }
     });
