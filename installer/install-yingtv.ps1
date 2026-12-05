@@ -135,7 +135,8 @@ $LocalIp = ''
 function DevModeHelp {
   Say ''
   Say 'On the TV:'
-  Say '  1. Open Apps, then type 1 2 3 4 5 on the remote (or the on-screen number pad).'
+  Say '  1. Open Apps, then type 1 2 3 4 5 very quickly (all within 1-2 seconds).'
+  Say '     No number buttons? Press 123 first for the on-screen number pad, or use your phone or a keyboard.'
   Say "  2. Turn Developer mode on. For Host PC IP, enter this computer's address: $(if ($LocalIp) { $LocalIp } else { 'see your network settings' })"
   Say '  3. Restart the TV (hold the power button until it turns off and back on).'
   Say 'The TV and this computer must be on the same network.'

@@ -46,9 +46,11 @@ The installer downloads its tools and looks for TVs on your network. The first t
 ## Part 2 – Turn on Developer Mode on the TV (one time only)
 
 1. On the TV, press **Home** and open **Apps**.
-2. Type **1 2 3 4 5**.
-   - If your remote has number buttons, just press them.
-   - If it doesn't (like the SolarCell and Smart remotes), press the **123 / colored-dots button** to bring up an on-screen number pad.
+2. Type **1 2 3 4 5**, **very quickly**: all five numbers within about 1–2 seconds. If you're slower, nothing happens.
+   - **Remote with number buttons:** just press them fast.
+   - **SolarCell or Smart remote** (no number buttons): press the **123** button to bring up the on-screen number pad, then click **1 2 3 4 5** as fast as you can.
+   - **Too hard to click that fast?** Type the numbers with your phone instead (the remote in the **SmartThings** app has a number pad), or with a **Bluetooth keyboard** connected to the TV.
+   - Nothing happened? Stay on the Apps screen and try again, faster.
 3. A **Developer Mode** window appears. Turn it **On**.
 4. In **Host PC IP**, enter the **computer's address the installer showed**, then select **OK**.
 5. **Restart the TV.** Hold the remote's power button until the TV turns off and back on, or unplug the TV for 30 seconds.
@@ -109,6 +111,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 
 | Problem | What to do |
 |---|---|
+| Typing 1 2 3 4 5 on the Apps screen does nothing | You have to type all five within about 1–2 seconds. On a remote without number buttons, press **123** first, then click the numbers on the on-screen pad as fast as you can. If that's too hard, use the number pad in the **SmartThings** app on your phone or a Bluetooth keyboard. |
 | The installer finds no TV, or says it "isn't ready" | Make sure the TV is on and on the same network, and that Developer Mode is on with the address the installer shows as Host PC IP (Part 2). Restart the TV after changing it. If you know the TV's IP address, you can type it instead. |
 | "No Samsung TV answers at …" | The TV is off, asleep, or its IP address changed. Turn it on and run the installer again. |
 | The Samsung sign-in page doesn't open, or the installer keeps waiting | Finish the sign-in in the browser window, then come back to the installer. If no browser window opened, run the installer again. A browser extension that blocks pop-ups or local pages can get in the way. |

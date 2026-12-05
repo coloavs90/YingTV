@@ -147,7 +147,8 @@ fi
 devmode_help() {
   say ""
   say "On the TV:"
-  say "  1. Open ${B}Apps${R}, then type ${B}1 2 3 4 5${R} on the remote (or the on-screen number pad)."
+  say "  1. Open ${B}Apps${R}, then type ${B}1 2 3 4 5${R} very quickly (all within 1-2 seconds)."
+  say "     No number buttons? Press ${B}123${R} first for the on-screen number pad, or use your phone or a keyboard."
   say "  2. Turn ${B}Developer mode${R} on. For ${B}Host PC IP${R}, enter this computer's address: ${B}${LOCAL_IP:-see your network settings}${R}"
   say "  3. Restart the TV (hold the power button until it turns off and back on)."
   say "The TV and this computer must be on the same network."

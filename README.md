@@ -80,7 +80,7 @@ YingTV is a standard Tizen web app (`.wgt`). It's written so that TVs back to 20
 **Install it on your TV:** follow **[INSTALL.md](INSTALL.md)**. It's written for non-technical people and takes about 15 minutes the first time. You need a Mac, Windows or Linux computer on the same network and a free Samsung account; no developer tools. In short:
 
 1. Download this repository (**Code → Download ZIP**) and double-click **`Install on TV.command`** (Mac) or **`Install on TV (Windows).bat`** (Windows). On Linux, run `bash installer/install-yingtv.sh --source`. The installer shows your computer's address.
-2. On the TV, open **Apps**, type **1 2 3 4 5** and turn on **Developer Mode** with that address. Restart the TV.
+2. On the TV, open **Apps** and quickly type **1 2 3 4 5** (all within 1–2 seconds; on a remote without number buttons, press **123** first). Turn on **Developer Mode** with that address. Restart the TV.
 3. Back in the installer, pick your TV. The first time, sign in to your Samsung account in the browser window that opens.
 4. On the TV, add YingTV to the home row and move it to the front.
 5. In YingTV, open **Settings** (under the app tiles) to pick your cities, units and apps.
