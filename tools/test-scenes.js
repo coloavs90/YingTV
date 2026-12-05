@@ -1098,7 +1098,7 @@ check('lists: moving down, the focused row stays clear of the bottom fade', asyn
 
 check('no weather: the status stays up while a weather card is highlighted', async (page) => {
   await page.waitForFunction(() => /No connection/.test(document.getElementById('weather-status').textContent));
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');   // the weather is left of the apps
   const r = await page.evaluate(() => ({
     focus: document.querySelector('.wx.focused') !== null,
     status: getComputedStyle(document.getElementById('weather-status')).display,
@@ -1638,6 +1638,108 @@ check('home: a long city name and a long app name still fit, nothing under 24px'
     return { city: cut(document.querySelector('.wx .city')), app: cut(document.querySelector('.tile .label')), small };
   });
   if (r.city || r.app || r.small.length) throw new Error(JSON.stringify(r));
+});
+
+// ---------- Three-column home: the remote ----------
+const navTo = async (page, keys) => { for (const k of keys) await page.keyboard.press(k); return focusedId(page); };
+const focusId = (page, id) => page.evaluate((i) => YingNav.focus(document.querySelector('[data-nav-id="' + i + '"]')), id);
+const expectAt = async (page, keys, want, label) => { const got = await navTo(page, keys); if (got !== want) throw new Error((label || keys.join(' ')) + ': ' + got + ', wanted ' + want); };
+
+check('remote: start on the first app; the weather column pages with Down and Up', async (page) => {
+  await home3(page, { c: 5 });
+  if (await focusedId(page) !== 'tile:id:a0') throw new Error('start: ' + await focusedId(page));
+  await focusId(page, 'wx0');
+  await expectAt(page, ['ArrowDown', 'ArrowDown'], 'wx2');
+  await expectAt(page, ['ArrowDown'], 'wx3');
+  if (await page.evaluate(() => YingWeather.page()) !== 1) throw new Error('not on page 2');
+  await expectAt(page, ['ArrowDown'], 'wx4');
+  await expectAt(page, ['ArrowDown'], 'wx4', 'Down from the last city');
+  await expectAt(page, ['ArrowUp', 'ArrowUp'], 'wx2');
+  if (await page.evaluate(() => YingWeather.page()) !== 0) throw new Error('not back on page 1');
+});
+
+check('remote: three cities — Down from the third stays put', async (page) => {
+  await home3(page, { c: 3 });
+  await focusId(page, 'wx2');
+  await expectAt(page, ['ArrowDown'], 'wx2');
+});
+
+check('remote: the app grid pages, then Scenes and Settings', async (page) => {
+  await home3(page, { n: 9 });
+  await expectAt(page, ['ArrowRight'], 'tile:id:a1');
+  await expectAt(page, ['ArrowLeft', 'ArrowDown', 'ArrowDown'], 'tile:id:a4');
+  await expectAt(page, ['ArrowDown'], 'tile:id:a6', 'Down from page 1 bottom row');
+  if (await page.evaluate(() => YingHome.appPage()) !== 1) throw new Error('not on apps page 2');
+  await expectAt(page, ['ArrowUp'], 'tile:id:a4', 'Up from page 2 top row');
+  if (await page.evaluate(() => YingHome.appPage()) !== 0) throw new Error('not back on apps page 1');
+  await expectAt(page, ['ArrowRight', 'ArrowDown'], 'tile:id:a7', 'right column onto page 2');
+  await expectAt(page, ['ArrowDown'], 'tile:id:a8', 'right column, lone tile below');
+  await expectAt(page, ['ArrowDown'], 'scenes', 'Down from the last row (left)');
+  await expectAt(page, ['ArrowUp'], 'tile:id:a8', 'Up from Scenes');
+  await expectAt(page, ['ArrowDown', 'ArrowRight', 'ArrowUp'], 'tile:id:a8', 'Up from Settings, nothing in that column');
+});
+
+check('remote: six apps — Down from either bottom tile reaches its button', async (page) => {
+  await home3(page, { n: 6 });
+  await focusId(page, 'tile:id:a4');
+  await expectAt(page, ['ArrowDown'], 'scenes');
+  await focusId(page, 'tile:id:a5');
+  await expectAt(page, ['ArrowDown'], 'settings');
+  await expectAt(page, ['ArrowUp'], 'tile:id:a5');
+  await expectAt(page, ['ArrowDown', 'ArrowLeft'], 'scenes', 'Left from Settings');
+  await expectAt(page, ['ArrowRight'], 'settings', 'Right from Scenes');
+});
+
+check('remote: across the columns', async (page) => {
+  await home3(page, { cals: [FAMILY], n: 6, c: 3 });
+  await expectAt(page, ['ArrowLeft'], 'wx0', 'Left from the first tile');
+  await focusId(page, 'wx2');
+  await expectAt(page, ['ArrowRight'], 'tile:id:a4', 'Right from the third city');
+  await expectAt(page, ['ArrowLeft'], 'wx2', 'Left back to the last city');
+  await focusId(page, 'wx1');
+  await expectAt(page, ['ArrowRight'], 'tile:id:a2', 'Right from the second city');
+  await focusId(page, 'tile:id:a3');
+  await expectAt(page, ['ArrowRight'], 'agenda', 'Right from the right column');
+  await expectAt(page, ['ArrowLeft'], 'tile:id:a3', 'Left from the calendar');
+  await focusId(page, 'agenda');
+  await expectAt(page, ['ArrowDown'], 'agenda', 'Down on the calendar');
+  await focusId(page, 'scenes');
+  await expectAt(page, ['ArrowLeft'], 'wx1', 'Left from Scenes to the last city');
+  await focusId(page, 'settings');
+  await expectAt(page, ['ArrowRight'], 'agenda', 'Right from Settings');
+  await expectAt(page, ['ArrowRight'], 'agenda', 'Right from the calendar');
+  await expectAt(page, ['ArrowLeft'], 'tile:id:a3', 'Left from the calendar again');
+});
+
+check('remote: Back goes to the first app on page 1, from anywhere', async (page) => {
+  await home3(page, { cals: [FAMILY], n: 9, c: 5 });
+  await focusId(page, 'tile:id:a3');
+  await expectAt(page, ['ArrowDown', 'ArrowDown'], 'tile:id:a7');
+  await expectAt(page, ['Escape'], 'tile:id:a0');
+  if (await page.evaluate(() => YingHome.appPage()) !== 0) throw new Error('apps still on page 2');
+  await focusId(page, 'agenda');
+  await expectAt(page, ['Escape'], 'tile:id:a0');
+});
+
+check('remote: Up five times at the top opens diagnostics', async (page) => {
+  await home3(page, {});
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  if (!(await page.$('.overlay .diag'))) throw new Error('no diagnostics');
+});
+
+check('remote: a page that empties while showing falls back to page 1 with focus on screen', async (page) => {
+  await home3(page, { n: 9, c: 5 });
+  await focusId(page, 'tile:id:a2');
+  await navTo(page, ['ArrowRight', 'ArrowDown', 'ArrowDown']);
+  if (await focusedId(page) !== 'tile:id:a7') throw new Error('setup: ' + await focusedId(page));
+  await page.evaluate(() => YingSettings.change((s) => { s.tiles = s.tiles.slice(0, 6); }));
+  const r = await page.evaluate(() => { const c = YingNav.top().cur; return { pg: YingHome.appPage(), id: c && c.getAttribute('data-nav-id'), vis: !!(c && c.offsetParent) }; });
+  if (r.pg !== 0 || !r.vis) throw new Error(JSON.stringify(r));
+  await focusId(page, 'wx2');
+  await navTo(page, ['ArrowDown', 'ArrowDown']);
+  await page.evaluate(() => YingSettings.change((s) => { s.cities = s.cities.slice(0, 3); }));
+  const w = await page.evaluate(() => { const c = YingNav.top().cur; return { pg: YingWeather.page(), id: c && c.getAttribute('data-nav-id'), vis: !!(c && c.offsetParent) }; });
+  if (w.pg !== 0 || !w.vis) throw new Error(JSON.stringify(w));
 });
 
 (async () => {

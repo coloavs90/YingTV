@@ -118,7 +118,7 @@
 
     window.YingScenery.draw(document.getElementById('scenery'));
     var H = window.YingHome;
-    H.init();
+    H.init({ edge: onEdge });
     H.render();
     window.YingAgenda.renderPanel();
     tick();
@@ -127,10 +127,11 @@
     homeScope = N.push({
       el: document.getElementById('ui'),
       initial: H.firstTile(),
-      onBack: function () { N.focus(H.firstTile()); },
+      onBack: H.home,
       onEdge: onEdge,
       onKey: function (code) { return H.key(homeScope && homeScope.cur, code); },
       onFocus: function (el) {
+        H.noteFocus(el);
         root.classList.toggle('wx-focus', el.classList.contains('wx'));
       }
     });
