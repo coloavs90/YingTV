@@ -56,6 +56,8 @@
       var items = Array.prototype.filter.call(r.querySelectorAll('.nav-item'), function (x) {
         return !x.classList.contains('disabled') && x.offsetParent !== null;
       });
+      // A row whose CSS reorders its items (.by-x) is walked left to right as it looks.
+      if (r.classList.contains('by-x')) items.sort(function (a, b) { return a.getBoundingClientRect().left - b.getBoundingClientRect().left; });
       if (items.length) rows.push(items);
     });
     return rows;
