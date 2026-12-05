@@ -144,6 +144,12 @@ else
 fi
 
 # ---------- 3. Find the TV ----------
+remove_help() {
+  say ""
+  say "To remove the old YingTV yourself: on the TV, open ${B}Apps${R}, then the ${B}Settings${R} gear at the top right."
+  say "Highlight ${B}YingTV${R} and choose ${B}Delete${R}. Then run this installer again."
+}
+
 devmode_help() {
   say ""
   say "On the TV:"
@@ -247,13 +253,18 @@ for _ in 1 2 3 4; do
   [ "$CODE" = 0 ] && break
 
   OUT="$(cat "$LOG")"
-  if printf '%s' "$OUT" | grep -q -- '--allow-remove'; then
+  if printf '%s' "$OUT" | grep -qi -e '--allow-remove' -e 'different certificate'; then
+    if printf '%s' "$EXTRA" | grep -q -e '--allow-remove' -e '--remove-first'; then
+      remove_help; finish 1
+    fi
     say ""
     warn "YingTV is already on this TV, installed with a different certificate (for example, from Tizen Studio)."
     say "To replace it, the old copy has to be removed first. That resets YingTV's settings"
     say "(cities, units, tiles), which you'd set again in its Settings screen."
-    yes_no "Remove the old copy and install this one?" || finish 1
-    EXTRA="$EXTRA --allow-remove"
+    yes_no "Remove the old copy and install this one?" || { remove_help; finish 1; }
+    # The tool names --allow-remove when it can remove the old copy itself as part of the
+    # install; for a plain certificate clash it only says so, and --remove-first does it.
+    if printf '%s' "$OUT" | grep -q -- '--allow-remove'; then EXTRA="$EXTRA --allow-remove"; else EXTRA="$EXTRA --remove-first"; fi
   elif printf '%s' "$OUT" | grep -q -- '--samsung-cert'; then
     say ""
     warn "This TV doesn't accept a generic Tizen certificate."
