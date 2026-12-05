@@ -990,36 +990,94 @@ async function seasonPage(page, when, settings) {
   await page.goto(URL);
   await page.waitForSelector('.tile.app');
 }
-const capShown = (page) => page.evaluate(() => { const c = document.querySelector('#scenery .snowcap'); return !!c && c.getAttribute('display') !== 'none'; });
+// Which peaks have snow showing, and how far down peak 1's snow reaches.
+const capShown = (page) => page.evaluate(() => { const vis = [].filter.call(document.querySelectorAll('#scenery polygon.cap-lit'), (p) => p.parentNode.getAttribute('display') !== 'none');
+  const peaks = vis.map((p) => +p.getAttribute('data-peak')).filter((v, i, a) => a.indexOf(v) === i).sort();
+  const deep = Math.max.apply(null, vis.filter((p) => p.getAttribute('data-peak') === '1').map((p) => Math.max.apply(null, p.getAttribute('points').trim().split(/\s+/).map((q) => +q.split(',')[1]))));
+  return peaks.join(',') + '/' + Math.round(deep); });
+// All year: peaks 0 and 1, peak 1's snow down to 330 + 120*1.08 ≈ 460. Winter: peaks 0-4, down to 330 + 185*1.08 ≈ 530.
+const YEAR = '0,1/460', WINTER = '0,1,2,3,4/530';
 const bursts = (page) => page.evaluate(() => document.querySelectorAll('#fireworks .burst').length);
 
-check('seasons: the mountains are the same shape as before snowcaps existed', async (page) => {
-  await seasonPage(page, new Date('2026-07-10T18:00:00Z'));
-  const sig = await page.evaluate(() => { let h = 0; const s = [].map.call(document.querySelectorAll('#scenery > path:not(.snowcap), #scenery > g path'), (e) => e.getAttribute('d')).join('|'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ':' + h; });
-  if (sig !== '14032:-1376542910') throw new Error('ridges changed: ' + sig);
+const mix = (a, b, t) => { const c = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const x = c(a), y = c(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+
+check('scenery: seven folded peaks, no trees, ground below the panels', async (page) => {
+  const r = await page.evaluate(() => {
+    const s = document.getElementById('scenery'), g = s.querySelector('rect.ground');
+    const low = Math.max.apply(null, ['.settings-row', '#agenda .agenda-card', '#weather-cards'].map((q) => document.querySelector(q).getBoundingClientRect().bottom));
+    return { lit: s.querySelectorAll('polygon.lit').length, dark: s.querySelectorAll('polygon.dark').length, paths: s.querySelectorAll('path').length,
+      circles: s.querySelectorAll('circle').length, ids: s.querySelectorAll('[id]').length, gy: g && +g.getAttribute('y'), gh: g && +g.getAttribute('height'), low };
+  });
+  if (r.lit !== 7 || r.dark !== 7 || r.paths !== 0 || r.circles !== 170 || r.ids !== 0) throw new Error(JSON.stringify(r));
+  if (r.gy !== 1036 || r.gh !== 44 || r.low > r.gy - 20) throw new Error('ground ' + JSON.stringify(r));
 });
 
-check('seasons: in December, snow on the peaks and a countdown under the date', async (page) => {
+check('scenery: the day palette, faces lit on the left and shaded on the right', async (page) => {
+  await page.goto(URL + '?sky=day'); await page.waitForSelector('.tile.app');
+  const r = await page.evaluate(() => { const s = document.getElementById('scenery'), f = (q) => s.querySelector(q) && s.querySelector(q).getAttribute('fill');
+    const lit1 = s.querySelector('polygon.lit[data-peak="1"]');
+    return { sky: f('rect.sky'), ground: f('rect.ground'), lit1: f('polygon.lit[data-peak="1"]'), dark1: f('polygon.dark[data-peak="1"]'),
+      lit5: f('polygon.lit[data-peak="5"]'), pts: lit1 && lit1.getAttribute('points'),
+      dark: document.documentElement.classList.contains('sky-dark'), stars: +s.querySelector('g').getAttribute('opacity') }; });
+  if (r.sky !== '#5c8ccf' || r.ground !== '#1b2a42' || r.lit1 !== '#93b3dd' || r.dark1 !== mix('#93b3dd', '#16284f', 0.16)) throw new Error(JSON.stringify(r));
+  if (r.lit5 !== mix('#93b3dd', '#2d4669', 0.93) || (r.pts || '').replace(/\s+/g, ' ').trim() !== '780,1080 1380,330 1380,1080' || r.dark || r.stars !== 0) throw new Error(JSON.stringify(r));
+});
+
+check('scenery: between dawn and day every color is a real color', async (page) => {
+  // 20 minutes after sunrise: between the dawn and day palettes.
+  const fills = await page.evaluate(() => { const rise = Date.now() - 20 * 60000; YingScenery.setMode('auto'); YingScenery.update({ sunrise: rise, sunset: rise + 9 * 3600000 });
+    return [].map.call(document.querySelectorAll('#scenery > rect, #scenery polygon.lit, #scenery polygon.dark'), (e) => e.getAttribute('fill')); });
+  const bad = fills.filter((f) => !/^#[0-9a-f]{6}$/.test(f || ''));
+  if (fills.length < 16 || bad.length || fills.indexOf('#5c8ccf') >= 0 || fills.indexOf('#6a6899') >= 0) throw new Error('fills ' + fills.slice(0, 4) + ' bad ' + bad);
+});
+
+check('scenery: the Settings thumbnails show the new peaks in today\'s colors', async (page) => {
+  // Snowfall and Rain drift the live #scenery itself (the drift checks); the picker's stills clone it.
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const r = await page.evaluate(() => { const m = document.querySelector('.mini-scenery'), live = document.getElementById('scenery'), sky = (e) => e.querySelector('rect.sky');
+    return m && { n: m.querySelectorAll('polygon.lit').length, sky: sky(m) && sky(m).getAttribute('fill'), live: sky(live) && sky(live).getAttribute('fill') }; });
+  if (!r || r.n !== 7 || !r.sky || r.sky !== r.live) throw new Error(JSON.stringify(r));
+});
+
+check('scenery: every snowcap\'s outer corners lie on its peak\'s slopes', async (page) => {
+  const bad = await page.evaluate(() => { YingScenery.setSnowcaps(true); const out = [], caps = document.querySelectorAll('#scenery polygon.cap-lit, #scenery polygon.cap-dark');
+    if (caps.length !== 14) out.push(caps.length + ' cap faces');
+    [].forEach.call(caps, (c) => {
+      const i = c.getAttribute('data-peak'), pk = document.querySelector('#scenery polygon.lit[data-peak="' + i + '"]').getAttribute('points').trim().split(/\s+/).map((q) => q.split(',').map(Number));
+      const l = pk[0], top = pk[1], k = (top[0] - l[0]) / (l[1] - top[1]), pts = c.getAttribute('points').trim().split(/\s+/).map((q) => q.split(',').map(Number));
+      const lit = c.classList.contains('cap-lit'), corner = lit ? pts[1] : pts[3], want = top[0] + (lit ? -1 : 1) * k * (corner[1] - top[1]);
+      if (Math.abs(corner[0] - want) > 0.6 || pts[0][0] !== top[0] || pts[0][1] !== top[1]) out.push(i + ':' + corner + ' want x ' + want.toFixed(1));
+    }); return out; });
+  if (bad.length) throw new Error(bad.join(' | '));
+});
+
+check('seasons: in December, more snow on the peaks and a countdown under the date', async (page) => {
   await seasonPage(page, NOW);
   const t = await page.evaluate(() => { const e = document.getElementById('countdown'); return { text: e.textContent, shown: e.offsetHeight > 0, size: parseFloat(getComputedStyle(e).fontSize) }; });
   if (t.text !== 'Christmas in 20 days' || !t.shown || t.size < 24) throw new Error(JSON.stringify(t));
-  if (!await capShown(page)) throw new Error('no snowcaps');
-  const fill = await page.evaluate(() => document.querySelector('#scenery .snowcap').getAttribute('fill'));
-  if (!/^#[0-9a-f]{6}$/.test(fill || '')) throw new Error('snowcap fill ' + fill);
+  if (await capShown(page) !== WINTER) throw new Error('caps ' + await capShown(page));
+  const fills = await page.evaluate(() => [].map.call(document.querySelectorAll('#scenery .snowcap polygon'), (p) => p.getAttribute('fill')));
+  if (!fills.length || fills.some((f) => !/^#[0-9a-f]{6}$/.test(f || ''))) throw new Error('snowcap fills ' + fills);
 });
 
-check('seasons: in summer, no snowcaps; turning seasonal touches off removes it all', async (page) => {
+check('seasons: in summer, small caps only; seasonal touches off keeps just the small caps', async (page) => {
   await seasonPage(page, new Date('2026-07-10T18:00:00Z'));
-  if (await capShown(page)) throw new Error('snowcaps in July');
+  if (await capShown(page) !== YEAR) throw new Error('July caps ' + await capShown(page));
   await seasonPage(page, NOW, { seasonal: false });
   const st = await page.evaluate(() => ({ text: document.getElementById('countdown').textContent, shown: document.getElementById('countdown').offsetHeight }));
-  if (st.text || st.shown || await capShown(page)) throw new Error('still seasonal: ' + JSON.stringify(st));
+  if (st.text || st.shown || await capShown(page) !== YEAR) throw new Error('still seasonal: ' + JSON.stringify(st) + ' ' + await capShown(page));
+  // At night, turn them on again from Settings: the winter caps come back in tonight's colors.
+  await page.evaluate(() => YingSettings.change((s) => { s.sky = 'night'; }));   // Always night
   await page.evaluate(() => { YingSettingsUI.open(); });
   await page.waitForSelector('[data-nav-id="seasonal:true"]');
   await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="seasonal:true"]')));
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.getElementById('countdown').textContent === 'Christmas in 20 days');
-  if (!await capShown(page)) throw new Error('snowcaps did not come back');
+  if (await capShown(page) !== WINTER) throw new Error('snowcaps did not come back: ' + await capShown(page));
+  const c = await page.evaluate(() => [].map.call(document.querySelectorAll('#scenery .snowcap polygon.cap-lit'), (p) => [document.querySelector('#scenery polygon.lit[data-peak="' + p.getAttribute('data-peak') + '"]').getAttribute('fill'), p.getAttribute('fill')]));
+  const wrong = c.filter(([lit, cap]) => cap !== mix(lit, '#aebdd6', 0.85));
+  if (!c.length || wrong.length) throw new Error('cap colors ' + JSON.stringify(wrong));
 });
 
 check('seasons: fireworks on the night of July 4th, bounded, and never under a scene', async (page) => {
@@ -1072,8 +1130,15 @@ check('night sky: tiles and weather cards step lighter, focus unchanged', async 
     return { dark: document.documentElement.classList.contains('sky-dark'), tile: bg('.tile.app:not(.focused)'), wx: bg('.wx'), focused: bg('.tile.app.focused') };
   });
   if (!r.dark) throw new Error('no sky-dark class at night');
-  if (r.tile !== 'rgb(30, 43, 64)' || r.wx !== 'rgb(30, 43, 64)') throw new Error('surfaces: ' + r.tile + ' ' + r.wx);
-  if (r.focused !== 'rgb(34, 50, 74)') throw new Error('focused tile changed: ' + r.focused);
+  if (r.tile !== 'rgba(30, 43, 64, 0.82)' || r.wx !== 'rgba(30, 43, 64, 0.82)') throw new Error('surfaces: ' + r.tile + ' ' + r.wx);
+  if (r.focused !== 'rgba(34, 50, 74, 0.92)') throw new Error('focused tile changed: ' + r.focused);
+});
+
+check('panels: slightly see-through, the focused one nearly solid', async (page) => {
+  await page.goto(URL + '?sky=day'); await page.waitForSelector('.tile.app'); await page.waitForTimeout(400);
+  const r = await page.evaluate(() => { const bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor;
+    return { tile: bg('.tile.app:not(.focused)'), wx: bg('.wx'), pill: bg('#scenes-btn'), focused: bg('.tile.app.focused'), dark: document.documentElement.classList.contains('sky-dark') }; });
+  if (r.dark || r.tile !== 'rgba(23, 33, 49, 0.8)' || r.wx !== r.tile || r.pill !== r.tile || r.focused !== 'rgba(34, 50, 74, 0.92)') throw new Error(JSON.stringify(r));
 });
 
 check('scenes: the corner clock has a dark backing so it reads on sand and snow', async (page) => {
@@ -1742,6 +1807,71 @@ check('remote: a page that empties while showing falls back to page 1 with focus
   if (w.pg !== 0 || !w.vis) throw new Error(JSON.stringify(w));
 });
 
+// Every piece of text on the see-through home panels, against the panel over the brightest thing
+// the mountains can put behind it (day snow), focused or not, by day and by night.
+async function panelContrast(page) {
+  return page.evaluate(() => {
+    const SNOW = [244, 247, 252], rgba = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+    const lum = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const over = (fg, bg) => { const a = fg.length > 3 ? fg[3] : 1; return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a)); };
+    const bad = [];
+    document.querySelectorAll('#ui .wx, #ui .tile, #ui .pill').forEach((panel) => {
+      if (!panel.offsetParent) return;
+      const back = over(rgba(getComputedStyle(panel).backgroundColor), SNOW);
+      panel.querySelectorAll('*').forEach((e) => {
+        if (!e.offsetParent || e.closest('.ev, .dn, .sep, svg, img') || ![].some.call(e.childNodes, (n) => n.nodeType === 3 && n.textContent.trim())) return;
+        const cs = getComputedStyle(e), size = parseFloat(cs.fontSize), ratio = (Math.max(lum(back), lum(rgba(cs.color))) + 0.05) / (Math.min(lum(back), lum(rgba(cs.color))) + 0.05);
+        if (ratio < (size >= 40 ? 3 : 4.5)) bad.push((panel.getAttribute('data-nav-id') || panel.className) + ' "' + e.textContent.trim().slice(0, 20) + '" ' + cs.color + ' on ' + back.map(Math.round) + ': ' + ratio.toFixed(2));
+      });
+    });
+    return bad;
+  });
+}
+
+check('panels: all text on the see-through panels stays readable over snow, day and night, focused or not', async (page) => {
+  const one = { utc_offset_seconds: -25200, current: { temperature_2m: 5, weather_code: 61, is_day: 1 },
+    daily: { time: ['2026-12-05'], weather_code: [61], temperature_2m_max: [8], temperature_2m_min: [-2], precipitation_probability_max: [40], sunrise: ['2026-12-05T07:06'], sunset: ['2026-12-05T16:37'] } };
+  for (const [cals, sky, wx] of [[[FAMILY], 'auto', true], [[FAMILY], 'night', true], [[], 'auto', true], [[], 'night', false]]) {
+    {
+      await page.goto('about:blank');
+      await page.unroute(/open-meteo\.com/);
+      await page.route(/open-meteo\.com/, (r) => wx ? r.fulfill({ contentType: 'application/json', body: JSON.stringify([one, one, one]) }) : r.abort());
+      await home3(page, { cals, n: 6, c: 3 });
+      if (wx) await page.waitForFunction(() => document.querySelectorAll('.wx .lo').length === 3);
+      await page.evaluate((v) => YingSettings.change((s) => { s.sky = v; }), sky);
+      await page.waitForTimeout(400);
+      let bad = await panelContrast(page);
+      for (const id of ['wx0', 'agenda', 'settings']) {
+        await page.evaluate((i) => YingNav.focus(document.querySelector('#ui [data-nav-id="' + i + '"]')), id);
+        await page.waitForTimeout(300);
+        bad = bad.concat(await panelContrast(page));
+      }
+      bad = bad.filter((v, i, a) => a.indexOf(v) === i);
+      if (bad.length) throw new Error((cals.length ? 'calendar' : 'placeholder') + ', ' + sky + (wx ? '' : ', no weather') + ': ' + bad.join(' | '));
+    }
+  }
+});
+
+// Text drawn straight onto the scenery (no panel behind it): readable on the bright day sky, and
+// with a tight dark halo for when ambient mode's drifting clock sits on light peaks and snow.
+check('scenery text: the date and countdown read on every sky, and clock lines carry a dark halo', async (page) => {
+  await seasonPage(page, NOW);
+  const lum = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const cr = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05), hx = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  await page.evaluate(() => { document.getElementById('next-line').textContent = 'Dentist · Tomorrow 9:00 AM'; });
+  const st = await page.evaluate(() => ['#date', '#countdown', '#next-line', '.clock .time, .clock', '.weather-foot'].map((q) => { const e = document.querySelector(q), c = getComputedStyle(e);
+    return { q, color: (c.color.match(/\d+/g) || []).slice(0, 3).map(Number), size: parseFloat(c.fontSize), shadow: c.textShadow }; }));
+  const bad = [];
+  for (const t of st) {
+    if (t.q === '#date' || t.q === '#countdown') for (const sky of ['#5c8ccf', '#6a6899', '#47366a', '#0e1829']) if (cr(t.color, hx(sky)) < 3) bad.push(t.q + ' on ' + sky + ': ' + cr(t.color, hx(sky)).toFixed(2));
+    // A halo: some shadow with no offset, blur of 8px or less, and black at 0.55 or more.
+    const halo = (t.shadow || '').split(/,(?![^(]*\))/).some((s) => { const a = /rgba?\(0, 0, 0(?:, ([\d.]+))?\)/.exec(s), n = (s.replace(/rgba?\([^)]*\)/, '').match(/-?[\d.]+px/g) || []).map(parseFloat);
+      return a && +(a[1] || 1) >= 0.55 && n[0] === 0 && n[1] === 0 && n[2] <= 8; });
+    if (!halo) bad.push(t.q + ' has no halo: ' + t.shadow);
+  }
+  if (bad.length) throw new Error(bad.join(' | '));
+});
+
 // ---------- Three-column home: review fixes ----------
 // A TV whose app list fails on the first launch (apps0), then works (apps1).
 async function twoLaunches(page) {
@@ -1763,14 +1893,20 @@ const tileNames = (page) => page.evaluate(() => YingSettings.get().tiles.map((t)
 check('defaults: a first launch that cannot read the apps tries again next launch, even after the weather loaded', async (page) => {
   await twoLaunches(page);
   if (await tileNames(page) !== 'youtube,youtubetv,jellyfin') throw new Error('launch 1: ' + await tileNames(page));
-  await page.evaluate(() => localStorage.setItem('yingtv.weather.v2', '{"t":1}'));   // the weather loaded
+  // The weather loaded, then the TV restarts. (Stored directly: a reload right after a write can
+  // outrun Chromium saving localStorage.)
+  const stored = await page.evaluate(() => localStorage.getItem('yingtv.settings.v1'));
+  if (!/"tilesFilled":false/.test(stored || '')) throw new Error('launch 1 stored: ' + stored);
+  // (Also says this launch reads the apps: the sessionStorage marker can be lost the same way.)
+  await page.addInitScript((s) => { localStorage.setItem('yingtv.settings.v1', s); localStorage.setItem('yingtv.weather.v2', '{"t":1}'); window.__fail = false; }, stored);
   await page.reload(); await page.waitForSelector('.tile'); await page.waitForTimeout(200);
   if (await tileNames(page) !== 'Netflix') throw new Error('launch 2: ' + await tileNames(page));
 });
 
 check('defaults: Reset all settings on a TV fills the tiles again from what is installed', async (page) => {
   await twoLaunches(page);
-  await page.evaluate(() => { window.__fail = false; });
+  // The next launch reads the apps. (Set before load: the sessionStorage marker can be lost on a quick reload.)
+  await page.addInitScript(() => { window.__fail = false; });
   await page.reload(); await page.waitForSelector('.tile'); await page.waitForTimeout(200);
   await page.evaluate(() => YingSettings.change((s) => { s.tiles = [{ key: 'jellyfin' }]; }));
   await page.evaluate(() => YingSettings.reset());
