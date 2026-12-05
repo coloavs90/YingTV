@@ -13,6 +13,8 @@ if (process.env.TZ !== 'America/Denver') {
 const window = {};
 new Function('window', fs.readFileSync(path.resolve(__dirname, '../app/js/ical.js'), 'utf8'))(window);
 const I = window.YingICal;
+new Function('window', fs.readFileSync(path.resolve(__dirname, '../app/js/seasons.js'), 'utf8'))(window);
+const Z = window.YingSeasons;
 
 const cases = [];
 const test = (name, fn) => cases.push({ name, fn });
@@ -171,6 +173,30 @@ test('a TZID named like a built-in property does not throw', () => {
   const text = ics([['UID:a', 'DTSTART;TZID=constructor:20261201T090000', 'RRULE:FREQ=DAILY;COUNT=3', 'SUMMARY:x'],
     ['UID:a', 'RECURRENCE-ID;TZID=constructor:20261202T090000', 'DTSTART;TZID=constructor:20261202T100000', 'SUMMARY:moved']]);
   eq(all(text).map((o) => o.title), ['x', 'moved', 'x']);
+});
+
+test('holiday dates: Easter and Thanksgiving in several years', () => {
+  const on = (y, name) => { const d = Z.holidays(y).filter((x) => x.name === name)[0].date; return (d.getMonth() + 1) + '/' + d.getDate(); };
+  eq([on(2026, 'Easter'), on(2027, 'Easter'), on(2028, 'Easter'), on(2026, 'Thanksgiving'), on(2027, 'Thanksgiving'), on(2028, 'Thanksgiving')],
+    ['4/5', '3/28', '4/16', '11/26', '11/25', '11/23']);
+});
+
+test('countdown wording', () => {
+  const at = (y, m, d) => Z.countdown(new Date(y, m - 1, d, 10).getTime());
+  eq([at(2026, 12, 5), at(2026, 12, 24), at(2026, 12, 25), at(2026, 12, 26), at(2026, 12, 31), at(2027, 1, 1), at(2027, 2, 1),
+    at(2027, 3, 10), at(2026, 11, 1), at(2026, 10, 31), at(2026, 8, 1), at(2026, 6, 20), at(2026, 7, 4)],
+  ['Christmas in 20 days', 'Christmas is tomorrow', 'Merry Christmas', "New Year's Day in 6 days", "New Year's Day is tomorrow", 'Happy New Year',
+    "Valentine's Day in 13 days", 'Easter in 18 days', 'Thanksgiving in 25 days', 'Happy Halloween', '', '4th of July in 14 days', 'Happy 4th of July']);
+});
+
+test('winter and fireworks windows', () => {
+  const t = (y, m, d, h, mi) => new Date(y, m - 1, d, h, mi || 0).getTime();
+  eq([Z.winter(t(2026, 12, 1, 0)), Z.winter(t(2027, 3, 15, 12)), Z.winter(t(2027, 3, 16, 0)), Z.winter(t(2026, 11, 30, 23))], [true, true, false, false]);
+  const sunset = { sunrise: t(2026, 7, 4, 5, 40), sunset: t(2026, 7, 4, 20, 31) };
+  eq([Z.fireworks(t(2026, 7, 4, 20, 30), sunset), Z.fireworks(t(2026, 7, 4, 20, 32), sunset), Z.fireworks(t(2026, 7, 4, 23, 59), null),
+    Z.fireworks(t(2026, 7, 5, 0, 1), null), Z.fireworks(t(2026, 7, 4, 14), null), Z.fireworks(t(2026, 12, 31, 16, 59), null),
+    Z.fireworks(t(2026, 12, 31, 17, 1), null), Z.fireworks(t(2027, 1, 1, 0, 30), null), Z.fireworks(t(2027, 1, 1, 1, 0), null)],
+  [false, true, true, false, false, false, true, true, false]);
 });
 
 let failed = 0;

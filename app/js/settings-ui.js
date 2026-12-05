@@ -114,6 +114,7 @@
     scroller.appendChild(section('Display', null, [
       choiceRow('Temperature', 'units', [['F', '°F'], ['C', '°C']], s.units, function (x, v) { x.units = v; }),
       choiceRow('Clock', 'clock', [['12', '12-hour'], ['24', '24-hour']], s.clock, function (x, v) { x.clock = v; }),
+      choiceRow('Seasonal touches', 'seasonal', [[true, 'On'], [false, 'Off']], s.seasonal, function (x, v) { x.seasonal = v; }),
       choiceRow('Sky', 'sky', [['auto', 'Follows the sun'], ['night', 'Always night']], s.sky, function (x, v) { x.sky = v; }),
       choiceRow('Ambient mode', 'idle', S.IDLE_CHOICES.map(function (m) { return [m, m ? m + ' min' : 'Off']; }),
         s.idleMinutes, function (x, v) { x.idleMinutes = v; }),

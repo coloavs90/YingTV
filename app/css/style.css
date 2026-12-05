@@ -70,6 +70,27 @@ header {
 }
 #ampm { font-size: 44px; font-weight: 300; color: #ffffff; margin-left: 16px; }
 .date { margin-top: 14px; font-size: 34px; font-weight: 300; color: #ffffff; }
+.countdown { margin-top: 6px; font-size: 30px; font-weight: 300; color: #ffe3a3; white-space: nowrap; }
+.countdown:empty { display: none; }
+
+/* ---------- Fireworks (seasons.js): each spark rides an arm turned to its angle ---------- */
+#fireworks { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; }
+#fireworks .burst { position: absolute; width: 0; height: 0; }
+#fireworks .arm { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+#fireworks .spark {
+  position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 5px; opacity: 0;
+  -webkit-animation: spark 1500ms ease-out forwards; animation: spark 1500ms ease-out forwards;
+}
+@-webkit-keyframes spark {
+  0% { opacity: 1; -webkit-transform: translateX(0); }
+  70% { opacity: 0.9; }
+  100% { opacity: 0; -webkit-transform: translateX(150px); }
+}
+@keyframes spark {
+  0% { opacity: 1; transform: translateX(0); }
+  70% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateX(150px); }
+}
 
 .weather {
   display: -webkit-flex; display: flex;

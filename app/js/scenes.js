@@ -377,6 +377,7 @@
     root.innerHTML = '';
     clearScenery();
     document.getElementById('stage').classList.remove('scene-on');
+    if (window.YingSeasons) window.YingSeasons.update();   // fireworks may resume
     if (cb) cb();
   }
 
@@ -395,6 +396,7 @@
     screenSaver(false);
     document.addEventListener('visibilitychange', onVisibility);
     startDrift(root);
+    if (window.YingSeasons) window.YingSeasons.update();   // no fireworks under a scene
   }
 
   // A still of a scene at full size, for the picker to shrink (CSS stops its animations).

@@ -1048,6 +1048,65 @@ check('scores: a final score already in the schedule is shown', async (page) => 
   if (c !== 'Kings 98 · Nuggets 107 | Final') throw new Error(c);
 });
 
+/* ---------- Seasonal touches ---------- */
+const clocked = new WeakSet();
+async function seasonPage(page, when, settings) {
+  await page.addInitScript((s) => localStorage.setItem('yingtv.settings.v1', JSON.stringify(s)), settings || {});
+  if (clocked.has(page)) await page.clock.setSystemTime(when); else { clocked.add(page); await page.clock.install({ time: when }); }
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+}
+const capShown = (page) => page.evaluate(() => { const c = document.querySelector('#scenery .snowcap'); return !!c && c.getAttribute('display') !== 'none'; });
+const bursts = (page) => page.evaluate(() => document.querySelectorAll('#fireworks .burst').length);
+
+check('seasons: in December, snow on the peaks and a countdown under the date', async (page) => {
+  await seasonPage(page, NOW);
+  const t = await page.evaluate(() => { const e = document.getElementById('countdown'); return { text: e.textContent, shown: e.offsetHeight > 0, size: parseFloat(getComputedStyle(e).fontSize) }; });
+  if (t.text !== 'Christmas in 20 days' || !t.shown || t.size < 24) throw new Error(JSON.stringify(t));
+  if (!await capShown(page)) throw new Error('no snowcaps');
+  const fill = await page.evaluate(() => document.querySelector('#scenery .snowcap').getAttribute('fill'));
+  if (!/^#[0-9a-f]{6}$/.test(fill || '')) throw new Error('snowcap fill ' + fill);
+});
+
+check('seasons: in summer, no snowcaps; turning seasonal touches off removes it all', async (page) => {
+  await seasonPage(page, new Date('2026-07-10T18:00:00Z'));
+  if (await capShown(page)) throw new Error('snowcaps in July');
+  await seasonPage(page, NOW, { seasonal: false });
+  const st = await page.evaluate(() => ({ text: document.getElementById('countdown').textContent, shown: document.getElementById('countdown').offsetHeight }));
+  if (st.text || st.shown || await capShown(page)) throw new Error('still seasonal: ' + JSON.stringify(st));
+  await page.evaluate(() => { YingSettingsUI.open(); });
+  await page.waitForSelector('[data-nav-id="seasonal:true"]');
+  await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="seasonal:true"]')));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('countdown').textContent === 'Christmas in 20 days');
+  if (!await capShown(page)) throw new Error('snowcaps did not come back');
+});
+
+check('seasons: fireworks on the night of July 4th, bounded, and never under a scene', async (page) => {
+  await seasonPage(page, new Date('2026-07-05T03:30:00Z'));   // 9:30 PM in Denver
+  await page.clock.fastForward(10 * 1000);
+  if (!(await bursts(page) > 0)) throw new Error('no fireworks');
+  await page.clock.fastForward(90 * 1000);
+  const n = await bursts(page);
+  if (n > 4) throw new Error(n + ' bursts piled up');
+  const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#fireworks *'), (e) => /gradient/.test(getComputedStyle(e).backgroundImage)).length);
+  if (small) throw new Error('gradients');
+  await page.evaluate(() => YingScenes.start('snow'));
+  await page.clock.fastForward(5 * 1000);
+  if (await bursts(page)) throw new Error('fireworks under a scene');
+});
+
+check('seasons: no fireworks on an ordinary night or after 1 AM on New Year\'s Day', async (page) => {
+  for (const when of ['2026-07-04T20:00:00Z', '2027-01-01T09:00:00Z', '2026-12-06T04:00:00Z']) {
+    await seasonPage(page, new Date(when));
+    await page.clock.fastForward(10 * 1000);
+    if (await bursts(page)) throw new Error('fireworks at ' + when);
+  }
+  await seasonPage(page, new Date('2027-01-01T07:30:00Z'));   // 12:30 AM on New Year's Day
+  await page.clock.fastForward(10 * 1000);
+  if (!(await bursts(page) > 0)) throw new Error('no New Year fireworks');
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

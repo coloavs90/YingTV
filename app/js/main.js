@@ -32,6 +32,7 @@
   function updateSky() {
     window.YingScenery.setMode(S.get().sky);
     window.YingScenery.update(window.YingWeather.sun());
+    window.YingSeasons.update();
   }
 
   function tick() {
