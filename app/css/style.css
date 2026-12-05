@@ -120,7 +120,7 @@ html, body {
   height: 196px;
   padding: 22px 22px;
   border-radius: 22px;
-  background: #172131;
+  background: rgba(23, 33, 49, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.1);
   display: -webkit-flex; display: flex;
   -webkit-flex-direction: column; flex-direction: column;
@@ -129,9 +129,9 @@ html, body {
   -webkit-transition: -webkit-transform 180ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
   transition: transform 180ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
 }
-.wx.focused { -webkit-transform: scale(1.05); transform: scale(1.05); background-color: #22324a; z-index: 2; }
+.wx.focused { -webkit-transform: scale(1.05); transform: scale(1.05); background-color: rgba(34, 50, 74, 0.92); z-index: 2; }
 .wx .top { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; }
-.wx .city { -webkit-flex: 1; flex: 1; min-width: 0; font-size: 24px; color: #95a3b6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx .city { -webkit-flex: 1; flex: 1; min-width: 0; font-size: 24px; color: #b9c4d2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wx .local { -webkit-flex: none; flex: none; margin-left: 10px; font-size: 24px; color: #c3cddb; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wx .mid {
   -webkit-flex: 1; flex: 1;
@@ -140,18 +140,18 @@ html, body {
   -webkit-justify-content: space-between; justify-content: space-between;
 }
 .wx .temp { font-size: 72px; font-weight: 300; line-height: 1; letter-spacing: -1px; }
-.wx .temp sup { font-size: 34px; vertical-align: top; position: relative; top: 8px; margin-left: 2px; color: #95a3b6; }
+.wx .temp sup { font-size: 34px; vertical-align: top; position: relative; top: 8px; margin-left: 2px; color: #b9c4d2; }
 .wx .ico { width: 80px; height: 80px; }
 .wx .meta {
   display: -webkit-flex; display: flex;
   -webkit-justify-content: space-between; justify-content: space-between;
-  font-size: 24px; color: #95a3b6; white-space: nowrap;
+  font-size: 24px; color: #b9c4d2; white-space: nowrap;
 }
 .wx .meta .cond { overflow: hidden; text-overflow: ellipsis; margin-right: 12px; }
 .wx .hi { color: #f4c27a; }
-.wx .lo { color: #8fc3ff; }
+.wx .lo { color: #9ccaff; }
 .wx .sep { color: #6b788a; margin: 0 6px; }
-.wx.empty .temp { color: #6b788a; }
+.wx.empty .temp { color: #95a3b6; }
 
 /* ---------- App tiles: 2 x 3 in the middle column ---------- */
 .row { display: -webkit-flex; display: flex; }
@@ -167,7 +167,7 @@ html, body {
   color: inherit;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 26px;
-  background: #172131;
+  background: rgba(23, 33, 49, 0.8);
   outline: none;
   cursor: pointer;
   -webkit-transform: scale(1);
@@ -188,10 +188,12 @@ html, body {
   transition: opacity 180ms ease;
   pointer-events: none;
 }
-/* On the night sky the usual surface nearly matches the sky: one step lighter, a firmer edge
-   (scenery.js sets .sky-dark on <html>). */
-.sky-dark .tile:not(.focused), .sky-dark .wx:not(.focused) { background-color: #1e2b40; border-color: rgba(255, 255, 255, 0.16); }
-.tile.focused { -webkit-transform: scale(1.06); transform: scale(1.06); background-color: #22324a; z-index: 2; }
+/* Panels on the home screen are slightly see-through, so the mountains show behind them; a
+   focused one is nearly solid. Their secondary text is a lighter grey than elsewhere so it
+   still reads with bright snow behind the panel (tools/test-scenes.js checks every piece). On the night sky the usual surface nearly matches the sky: one
+   step lighter, a firmer edge (scenery.js sets .sky-dark on <html>). */
+.sky-dark .tile:not(.focused), .sky-dark .wx:not(.focused), .sky-dark #ui .pill:not(.focused) { background-color: rgba(30, 43, 64, 0.82); border-color: rgba(255, 255, 255, 0.16); }
+.tile.focused { -webkit-transform: scale(1.06); transform: scale(1.06); background-color: rgba(34, 50, 74, 0.92); z-index: 2; }
 .tile.focused:after, .wx.focused:after, .pick.focused:after { opacity: 1; }
 .wx:after { border-radius: 24px; }
 .tile.pressed { -webkit-transform: scale(1.02); transform: scale(1.02); }
@@ -240,9 +242,9 @@ html, body {
 .agenda-card.focused { -webkit-transform: scale(1.03); transform: scale(1.03); }
 /* The card clips its overflow, so its outline sits just inside the edge rather than outside. */
 .agenda-card:after { left: 0; top: 0; right: 0; bottom: 0; border-radius: 26px; }
-.agenda .none { margin: 16px 0 0 20px; font-size: 28px; color: #95a3b6; }
+.agenda .none { margin: 16px 0 0 20px; font-size: 28px; color: #b9c4d2; }
 /* Until a calendar is added: what goes here, and OK to add one. */
-.agenda-card.placeholder { background-color: rgba(23, 33, 49, 0.7); border-style: dashed; border-color: rgba(255, 255, 255, 0.28); }
+.agenda-card.placeholder { background-color: rgba(23, 33, 49, 0.8); border-style: dashed; border-color: rgba(255, 255, 255, 0.28); }
 .agenda-card.placeholder .evs { left: 36px; right: 36px; top: 40px; }
 .placeholder h3 { font-size: 40px; font-weight: 300; color: #eef2f7; margin-bottom: 20px; }
 .placeholder p { font-size: 28px; line-height: 1.4; color: #c3cddb; }
@@ -304,6 +306,7 @@ html, body {
   -webkit-transition: -webkit-transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
   transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
+#ui .pill:not(.focused) { background-color: rgba(23, 33, 49, 0.8); }   /* Scenes and Settings, see-through like the tiles */
 .pill.focused, .btn.focused, .key.focused, .result.focused {
   background-color: #2b3f5c;
   border-color: #ffffff;

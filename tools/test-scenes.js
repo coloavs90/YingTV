@@ -1130,8 +1130,15 @@ check('night sky: tiles and weather cards step lighter, focus unchanged', async 
     return { dark: document.documentElement.classList.contains('sky-dark'), tile: bg('.tile.app:not(.focused)'), wx: bg('.wx'), focused: bg('.tile.app.focused') };
   });
   if (!r.dark) throw new Error('no sky-dark class at night');
-  if (r.tile !== 'rgb(30, 43, 64)' || r.wx !== 'rgb(30, 43, 64)') throw new Error('surfaces: ' + r.tile + ' ' + r.wx);
-  if (r.focused !== 'rgb(34, 50, 74)') throw new Error('focused tile changed: ' + r.focused);
+  if (r.tile !== 'rgba(30, 43, 64, 0.82)' || r.wx !== 'rgba(30, 43, 64, 0.82)') throw new Error('surfaces: ' + r.tile + ' ' + r.wx);
+  if (r.focused !== 'rgba(34, 50, 74, 0.92)') throw new Error('focused tile changed: ' + r.focused);
+});
+
+check('panels: slightly see-through, the focused one nearly solid', async (page) => {
+  await page.goto(URL + '?sky=day'); await page.waitForSelector('.tile.app'); await page.waitForTimeout(400);
+  const r = await page.evaluate(() => { const bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor;
+    return { tile: bg('.tile.app:not(.focused)'), wx: bg('.wx'), pill: bg('#scenes-btn'), focused: bg('.tile.app.focused'), dark: document.documentElement.classList.contains('sky-dark') }; });
+  if (r.dark || r.tile !== 'rgba(23, 33, 49, 0.8)' || r.wx !== r.tile || r.pill !== r.tile || r.focused !== 'rgba(34, 50, 74, 0.92)') throw new Error(JSON.stringify(r));
 });
 
 check('scenes: the corner clock has a dark backing so it reads on sand and snow', async (page) => {
@@ -1798,6 +1805,51 @@ check('remote: a page that empties while showing falls back to page 1 with focus
   await page.evaluate(() => YingSettings.change((s) => { s.cities = s.cities.slice(0, 3); }));
   const w = await page.evaluate(() => { const c = YingNav.top().cur; return { pg: YingWeather.page(), id: c && c.getAttribute('data-nav-id'), vis: !!(c && c.offsetParent) }; });
   if (w.pg !== 0 || !w.vis) throw new Error(JSON.stringify(w));
+});
+
+// Every piece of text on the see-through home panels, against the panel over the brightest thing
+// the mountains can put behind it (day snow), focused or not, by day and by night.
+async function panelContrast(page) {
+  return page.evaluate(() => {
+    const SNOW = [244, 247, 252], rgba = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+    const lum = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const over = (fg, bg) => { const a = fg.length > 3 ? fg[3] : 1; return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a)); };
+    const bad = [];
+    document.querySelectorAll('#ui .wx, #ui .tile, #ui .pill').forEach((panel) => {
+      if (!panel.offsetParent) return;
+      const back = over(rgba(getComputedStyle(panel).backgroundColor), SNOW);
+      panel.querySelectorAll('*').forEach((e) => {
+        if (!e.offsetParent || e.closest('.ev, .dn, .sep, svg, img') || ![].some.call(e.childNodes, (n) => n.nodeType === 3 && n.textContent.trim())) return;
+        const cs = getComputedStyle(e), size = parseFloat(cs.fontSize), ratio = (Math.max(lum(back), lum(rgba(cs.color))) + 0.05) / (Math.min(lum(back), lum(rgba(cs.color))) + 0.05);
+        if (ratio < (size >= 40 ? 3 : 4.5)) bad.push((panel.getAttribute('data-nav-id') || panel.className) + ' "' + e.textContent.trim().slice(0, 20) + '" ' + cs.color + ' on ' + back.map(Math.round) + ': ' + ratio.toFixed(2));
+      });
+    });
+    return bad;
+  });
+}
+
+check('panels: all text on the see-through panels stays readable over snow, day and night, focused or not', async (page) => {
+  const one = { utc_offset_seconds: -25200, current: { temperature_2m: 5, weather_code: 61, is_day: 1 },
+    daily: { time: ['2026-12-05'], weather_code: [61], temperature_2m_max: [8], temperature_2m_min: [-2], precipitation_probability_max: [40], sunrise: ['2026-12-05T07:06'], sunset: ['2026-12-05T16:37'] } };
+  for (const [cals, sky, wx] of [[[FAMILY], 'auto', true], [[FAMILY], 'night', true], [[], 'auto', true], [[], 'night', false]]) {
+    {
+      await page.goto('about:blank');
+      await page.unroute(/open-meteo\.com/);
+      await page.route(/open-meteo\.com/, (r) => wx ? r.fulfill({ contentType: 'application/json', body: JSON.stringify([one, one, one]) }) : r.abort());
+      await home3(page, { cals, n: 6, c: 3 });
+      if (wx) await page.waitForFunction(() => document.querySelectorAll('.wx .lo').length === 3);
+      await page.evaluate((v) => YingSettings.change((s) => { s.sky = v; }), sky);
+      await page.waitForTimeout(400);
+      let bad = await panelContrast(page);
+      for (const id of ['wx0', 'agenda', 'settings']) {
+        await page.evaluate((i) => YingNav.focus(document.querySelector('#ui [data-nav-id="' + i + '"]')), id);
+        await page.waitForTimeout(300);
+        bad = bad.concat(await panelContrast(page));
+      }
+      bad = bad.filter((v, i, a) => a.indexOf(v) === i);
+      if (bad.length) throw new Error((cals.length ? 'calendar' : 'placeholder') + ', ' + sky + (wx ? '' : ', no weather') + ': ' + bad.join(' | '));
+    }
+  }
 });
 
 // ---------- Three-column home: review fixes ----------
