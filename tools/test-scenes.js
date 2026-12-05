@@ -602,10 +602,10 @@ check('calendar: private, holiday and team events merge in time order, colored b
   const u = await upcoming(page);
   const got = u.map((i) => i.when + ' ' + i.title + ' ' + i.color + (i.tbd ? ' TBD' : '') + (i.tv ? ' tv:' + i.tv : ''));
   const want = [
-    'Sun Dec 06 2026 19:00 Kings at Nuggets #f4c27a tv:ALT, NBA TV',
-    'Mon Dec 07 2026 14:30 Dentist #8fc3ff',
-    'Thu Dec 10 2026 00:00 Nuggets at Warriors #f4c27a TBD',
-    'Thu Dec 24 2026 00:00 Christmas Eve #7fd1a8'
+    'Sun Dec 06 2026 19:00 Kings at Nuggets #a87219 tv:ALT, NBA TV',
+    'Mon Dec 07 2026 14:30 Dentist #3d7bd1',
+    'Thu Dec 10 2026 00:00 Nuggets at Warriors #a87219 TBD',
+    'Thu Dec 24 2026 00:00 Christmas Eve #2e8656'
   ];
   if (got.join('\n') !== want.join('\n')) throw new Error('\n' + got.join('\n'));
 });
@@ -695,36 +695,42 @@ check('home: with a calendar, the panel is on the left and every tile fits on th
   }
 });
 
-check('home: the panel lists what is next with day, time, title and channel', async (page) => {
+const grpDate = (e) => { const g = e.closest('.daygrp'); return g.querySelector('.wd').textContent + ' ' + g.querySelector('.dn').textContent; };
+check('home: the panel lists what is next as colored cards under their days', async (page) => {
   await homeWith(page, [FAMILY, NUGGETS_CAL, US_HOLIDAYS], 3);
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 3, null, { timeout: 5000 }).catch(async () => { throw new Error(await page.textContent('#agenda')); });
-  const rows = await page.evaluate(() => [].map.call(document.querySelectorAll('#agenda .ev'), (e) =>
-    e.querySelector('.when').textContent + ' | ' + e.querySelector('.what').textContent + ' | ' + e.querySelector('.dot').style.backgroundColor));
+  const rows = await page.evaluate((f) => [].map.call(document.querySelectorAll('#agenda .ev'), (e) =>
+    new Function('return ' + f)()(e) + ' | ' + e.querySelector('.what').textContent + ' | ' + e.querySelector('.sub').textContent + ' | ' + e.style.backgroundColor), grpDate.toString());
   const want = [
-    'Tomorrow · 7:00 PM | Kings at Nuggets · ALT, NBA TV | rgb(244, 194, 122)',
-    'Monday · 2:30 PM | Dentist | rgb(143, 195, 255)',
-    'Thursday · TBD | Nuggets at Warriors | rgb(244, 194, 122)'
+    'Sun 6 | Kings at Nuggets | 7 PM · ALT, NBA TV | rgb(168, 114, 25)',
+    'Mon 7 | Dentist | 2:30 – 3:30 PM | rgb(61, 123, 209)',
+    'Thu 10 | Nuggets at Warriors | Time TBD | rgb(168, 114, 25)'
   ];   // Christmas Eve is 19 days out: past the panel's 2 weeks
   if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
   const days = await page.evaluate(() => [[2026, 11, 5, 23], [2026, 11, 6, 0], [2026, 11, 11, 9], [2026, 11, 12, 9], [2027, 0, 1, 9], [2026, 11, 3, 9]]
     .map((a) => YingAgenda.dayLabel(new Date(a[0], a[1], a[2], a[3]).getTime(), Date.now())));
   if (days.join() !== 'Today,Tomorrow,Friday,Dec 12,Jan 1,Today') throw new Error(days.join());
-  const head = await page.textContent('#agenda h2');
-  if (head !== 'Up next') throw new Error(head);
+  // Times read like a phone calendar: the hour alone when on the hour, AM/PM once when shared.
+  const ranges = await page.evaluate(() => [[18, 0, 20, 0], [19, 0, 21, 30], [11, 0, 14, 0], [8, 0, 8, 30], [21, 0, 21, 0], [22, 0, 25, 0]].map((a) =>
+    YingAgenda.timeLabel({ start: new Date(2026, 11, 8, a[0], a[1]).getTime(), end: new Date(2026, 11, 8, a[2], a[3]).getTime() })));
+  if (ranges.join(' | ') !== '6 – 8 PM | 7:00 – 9:30 PM | 11 AM – 2 PM | 8:00 – 8:30 AM | 9 PM | 10 PM – 1 AM') throw new Error(ranges.join(' | '));
+  await page.evaluate(() => YingSettings.change((s) => { s.clock = '24'; }));
+  const r24 = await page.evaluate(() => YingAgenda.timeLabel({ start: new Date(2026, 11, 8, 18).getTime(), end: new Date(2026, 11, 8, 20).getTime() }));
+  if (r24 !== '18:00 – 20:00') throw new Error(r24);
 });
 
-check('home: the panel shows at most 6, today first, and nothing small', async (page) => {
+check('home: the panel fills its space without running past it; today is circled', async (page) => {
   const evs = [];
   for (let i = 0; i < 9; i++) evs.push('BEGIN:VEVENT', 'UID:m' + i, 'DTSTART:2026120' + (5 + (i % 3)) + 'T' + (18 + (i % 5)) + '0000Z', 'SUMMARY:Meeting ' + i, 'END:VEVENT');
   await homeWith(page, [FAMILY], 3, { ics: ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n') });
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
   const n = await page.evaluate(() => document.querySelectorAll('#agenda .ev').length);
-  if (n !== 6) throw new Error(n + ' shown');
-  const first = await page.textContent('#agenda .ev .when');
-  if (!/^Today · /.test(first)) throw new Error(first);
+  if (n < 5 || n > 6) throw new Error(n + ' shown');
+  const first = await page.evaluate(() => { const g = document.querySelector('#agenda .daygrp'); return g.classList.contains('today') + ' ' + g.querySelector('.wd').textContent + ' ' + g.querySelector('.dn').textContent; });
+  if (first !== 'true Sat 5') throw new Error(first);
   const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#agenda *'), (e) => e.children.length === 0 && e.textContent && parseFloat(getComputedStyle(e).fontSize) < 24).length);
   if (small) throw new Error(small + ' texts below 24px');
-  const clipped = await page.evaluate(() => { const c = document.querySelector('#agenda .agenda-card').getBoundingClientRect(); return [].some.call(document.querySelectorAll('#agenda .ev'), (e) => e.getBoundingClientRect().bottom > c.bottom); });
+  const clipped = await page.evaluate(() => { const c = document.querySelector('#agenda .agenda-card').getBoundingClientRect(); return [].some.call(document.querySelectorAll('#agenda .ev'), (e) => e.getBoundingClientRect().bottom > c.bottom - 10); });
   if (clipped) throw new Error('events run past the panel');
 });
 
@@ -772,17 +778,18 @@ check('week: OK on the panel opens the next 7 days; Back returns to the panel', 
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 3);
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('Enter');
-  await page.waitForSelector('.week .day');
-  const days = await page.evaluate(() => [].map.call(document.querySelectorAll('.week .day'), (d) =>
-    d.querySelector('h3').textContent + ': ' + [].map.call(d.querySelectorAll('.wk-ev, .none'), (e) => e.textContent).join(' / ')));
+  await page.waitForSelector('.week .daygrp');
+  const days = await page.evaluate(() => [].map.call(document.querySelectorAll('.week .daygrp'), (d) =>
+    d.querySelector('.wd').textContent + ' ' + d.querySelector('.dn').textContent + ': ' +
+    [].map.call(d.querySelectorAll('.ev, .none'), (e) => e.classList.contains('none') ? e.textContent : e.querySelector('.what').textContent + ' — ' + e.querySelector('.sub').textContent).join(' / ')));
   const want = [
-    'Today · Dec 5: Nothing planned',
-    'Tomorrow · Dec 6: 7:00 PMKings at Nuggets · ALT, NBA TV',
-    'Monday · Dec 7: 2:30 PMDentist',
-    'Tuesday · Dec 8: Nothing planned',
-    'Wednesday · Dec 9: Nothing planned',
-    'Thursday · Dec 10: TBDNuggets at Warriors',
-    'Friday · Dec 11: Nothing planned'
+    'Sat 5: Nothing planned',
+    'Sun 6: Kings at Nuggets — 7 PM · ALT, NBA TV',
+    'Mon 7: Dentist — 2:30 – 3:30 PM',
+    'Tue 8: Nothing planned',
+    'Wed 9: Nothing planned',
+    'Thu 10: Nuggets at Warriors — Time TBD',
+    'Fri 11: Nothing planned'
   ];
   if (days.join('\n') !== want.join('\n')) throw new Error('\n' + days.join('\n'));
   const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('.week *'), (e) => e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24).length);
@@ -797,7 +804,7 @@ check('week: Up and Down scroll a long week', async (page) => {
   await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
   await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
   await page.keyboard.press('Enter');
-  await page.waitForSelector('.week .day');
+  await page.waitForSelector('.week .daygrp');
   const top = () => page.evaluate(() => document.querySelector('.week .scroller').scrollTop);
   if (await top() !== 0) throw new Error('starts scrolled');
   await page.keyboard.press('ArrowDown');
@@ -860,9 +867,9 @@ check('settings: each calendar shows its color, name and what was read', async (
   await page.waitForFunction(() => [].every.call(document.querySelectorAll('.cal-item .cal-status'), (e) => /✓/.test(e.textContent)) && document.querySelectorAll('.cal-item').length === 3);
   const rows = await calRows(page);
   const want = [
-    'rgb(143, 195, 255) Family | ✓ Read “Family”, 1 event in the next month',
-    'rgb(244, 194, 122) Denver Nuggets | ✓ 2 games in the next month',
-    'rgb(127, 209, 168) US holidays | ✓ Read “Holidays in United States”, 1 event in the next month'
+    'rgb(61, 123, 209) Family | ✓ Read “Family”, 1 event in the next month',
+    'rgb(168, 114, 25) Denver Nuggets | ✓ 2 games in the next month',
+    'rgb(46, 134, 86) US holidays | ✓ Read “Holidays in United States”, 1 event in the next month'
   ];
   if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
   await press(page, 'cal1:remove');

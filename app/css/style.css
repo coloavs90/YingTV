@@ -222,16 +222,24 @@ main { margin-top: 150px; }
 .with-cal .settings-row { margin-top: 26px; }
 
 .agenda-card {
-  display: block; width: 480px; height: 500px; padding: 24px 30px;
+  display: block; width: 480px; height: 500px; padding: 18px 20px 18px 12px;
   text-align: left; overflow: hidden;
 }
 .agenda-card.focused { -webkit-transform: scale(1.03); transform: scale(1.03); }
-.agenda-card h2 { margin: 0 0 4px; font-size: 30px; font-weight: 500; line-height: 34px; color: #eef2f7; }
-.agenda .ev { margin-top: 10px; }
-.agenda .when { font-size: 24px; line-height: 28px; color: #95a3b6; white-space: nowrap; }
-.agenda .dot { display: inline-block; width: 14px; height: 14px; border-radius: 7px; margin-right: 10px; vertical-align: 1px; }
-.agenda .what { font-size: 28px; line-height: 34px; color: #eef2f7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agenda .none { margin: 16px 0 0; font-size: 28px; color: #95a3b6; }
+.agenda .none { margin: 16px 0 0 20px; font-size: 28px; color: #95a3b6; }
+
+/* A day of events, like a phone calendar's schedule: the date on the left (today circled),
+   each event a card in its calendar's color. Used by the panel and the 7-day view. */
+.daygrp { display: -webkit-flex; display: flex; margin-bottom: 8px; }
+.daygrp .date { -webkit-flex: none; flex: none; width: 64px; text-align: center; color: #eef2f7; }
+.daygrp .wd { font-size: 24px; line-height: 28px; color: #c3cddb; }
+.daygrp .dn { width: 48px; height: 48px; margin: 2px auto 0; border-radius: 24px; font-size: 32px; line-height: 48px; }
+.daygrp.today .dn { background: #ffffff; color: #0b111b; font-weight: 500; }
+.daygrp .cards { -webkit-flex: 1; flex: 1; min-width: 0; margin-left: 10px; }
+.ev { border-radius: 12px; padding: 6px 14px; margin-bottom: 6px; color: #ffffff; }
+.ev .what, .ev .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev .what { font-size: 26px; line-height: 32px; font-weight: 500; }
+.ev .sub { font-size: 24px; line-height: 28px; }
 
 .with-cal .apps .tile.app { -webkit-flex: none; flex: none; }
 .with-cal .apps .tile + .tile { margin-left: 28px; }
@@ -254,14 +262,16 @@ main { margin-top: 150px; }
 .ambient .next-line { display: block; }
 .next-line:empty { display: none; }
 
-/* The next 7 days */
-.week .day + .day { margin-top: 26px; }
-.week h3 { margin: 0 0 8px; font-size: 32px; font-weight: 500; color: #eef2f7; }
-.week .wk-ev { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; font-size: 30px; line-height: 44px; }
-.week .wk-ev .t { -webkit-flex: none; flex: none; width: 200px; color: #95a3b6; white-space: nowrap; }
-.week .wk-ev .what { -webkit-flex: 1; flex: 1; min-width: 0; color: #eef2f7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.week .dot { display: inline-block; width: 14px; height: 14px; border-radius: 7px; margin-right: 14px; vertical-align: 3px; }
-.week .none { margin: 0; font-size: 28px; line-height: 44px; color: #95a3b6; }
+/* The next 7 days: the same day groups, larger */
+.week .daygrp { margin-bottom: 18px; }
+.week .daygrp .date { width: 90px; }
+.week .daygrp .wd { font-size: 28px; line-height: 32px; }
+.week .daygrp .dn { width: 60px; height: 60px; border-radius: 30px; font-size: 40px; line-height: 60px; }
+.week .daygrp .cards { margin-left: 20px; }
+.week .ev { padding: 10px 20px; margin-bottom: 8px; }
+.week .ev .what { font-size: 30px; line-height: 36px; }
+.week .ev .sub { font-size: 26px; line-height: 32px; }
+.week .none { margin: 0; font-size: 28px; line-height: 92px; color: #95a3b6; }
 
 /* ---------- Settings button under the tiles ---------- */
 .settings-row { margin-top: 44px; }

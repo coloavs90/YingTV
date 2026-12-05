@@ -15,7 +15,8 @@
   var KEEP_BEFORE = DAY, KEEP_AFTER = 30 * DAY;
   var GAME_MS = 3 * HOUR;          // how long a game is shown as on
   var CACHE_KEY = 'yingtv.calendar.cache.v1';
-  var COLORS = ['#8fc3ff', '#f4c27a', '#7fd1a8', '#e58fb0', '#b79cf0', '#f29a76', '#6fd3d8', '#d4d97a'];
+  // Card fills behind white text (each at least 4:1 against white).
+  var COLORS = ['#3d7bd1', '#a87219', '#2e8656', '#b8466c', '#7450c0', '#bd5530', '#22808a', '#7a8424'];
   var ESPN = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var cache = {};       // calendarKey -> { at, ok, name, items: [...], error }
