@@ -236,6 +236,19 @@ function InstallApp([string]$target, [string]$name, [string]$erases) {
     $out = RunCli (@('install', $target, '--tv', $Tv, $script:certFlag) + $extra)
     if ($script:CliCode -eq 0) { return $true }
 
+    if (-not (Test-Path -LiteralPath $target) -and $out -match 'more than one|several|multiple|ambiguous|which one') {
+      # A catalog name that matches more than one app (Jellyfin has several builds): show them
+      # and let the person type the full name of the one they want.
+      Say ''
+      Say "More than one app in Apps2Samsung's catalog matches ""$target"":"
+      [void](RunCli @('catalog', $target, '--plain'))
+      Say ''
+      $pick = Read-Host 'Type the name of the one to install, as listed above (or press Enter to skip it)'
+      if (-not $pick) { return $false }
+      $target = $pick
+      $attempt--
+      continue
+    }
     if ($out -match '--allow-remove' -or $out -match 'different certificate') {
       if ($extra -contains '--allow-remove' -or $extra -contains '--remove-first') { RemoveHelp $name; return $false }
       Say ''

@@ -305,6 +305,19 @@ install_app() {
     [ "$code" = 0 ] && return 0
 
     out="$(cat "$LOG")"
+    if [ ! -f "$target" ] && printf '%s' "$out" | grep -qi -e 'more than one' -e 'several' -e 'multiple' -e 'ambiguous' -e 'which one'; then
+      # A catalog name that matches more than one app (Jellyfin has several builds): show them
+      # and let the person type the full name of the one they want.
+      say ""
+      say "More than one app in Apps2Samsung's catalog matches \"$target\":"
+      "$CLI" catalog "$target" --plain 2>&1 || true
+      say ""
+      local pick
+      pick="$(ask 'Type the name of the one to install, as listed above (or press Return to skip it): ')"
+      [ -n "$pick" ] || return 1
+      target="$pick"
+      continue
+    fi
     if printf '%s' "$out" | grep -qi -e '--allow-remove' -e 'different certificate'; then
       if printf '%s' "$extra" | grep -q -e '--allow-remove' -e '--remove-first'; then
         remove_help "$name"; return 1
