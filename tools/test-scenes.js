@@ -468,6 +468,29 @@ check('long app names shrink, then wrap, in a wide font', async (page) => {
   }
 });
 
+check('add app lists each app once, even when the TV reports it twice', async (page) => {
+  await page.addInitScript(() => {
+    const apps = [
+      ['111299001912', 'YouTube'], ['9Ur5IzDKqV.TizenYouTube', 'YouTube'],
+      ['3201707014489', 'YouTube TV'], ['PvWgqxV3Xa.YouTubeTV', 'YouTube TV'],
+      ['a.netflix', 'Netflix'], ['b.netflix', 'Netflix'], ['c.plex', 'Plex'], ['d.kids', 'YouTube Kids']
+    ].map(([id, name]) => ({ id, name, iconPath: '', show: true }));
+    window.tizen = { application: {
+      getAppsInfo: (ok) => setTimeout(() => ok(apps), 0),
+      getCurrentApplication: () => ({ appInfo: { id: 'yingtv.self', version: '' } }),
+      launch: () => {}
+    } };
+  });
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingSettingsUI.openAppPicker());
+  await page.waitForSelector('.pick');
+  const names = await page.evaluate(() => [].map.call(document.querySelectorAll('.pick .pname'), (e) => e.textContent).sort());
+  if (names.join('|') !== 'Netflix|Plex|YouTube|YouTube Kids|YouTube TV') throw new Error(names.join('|'));
+  const yt = await page.evaluate(() => [].filter.call(document.querySelectorAll('.pick'), (e) => /^YouTube$/.test(e.querySelector('.pname').textContent))[0].getAttribute('data-nav-id'));
+  if (yt !== 'app:111299001912') throw new Error('kept ' + yt);
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

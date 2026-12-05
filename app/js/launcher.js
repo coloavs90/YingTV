@@ -133,6 +133,18 @@
     return null;
   }
 
+  // Some TVs list one app under two IDs (e.g. YouTube's current and older package). Keep one
+  // entry per built-in tile, the ID the tile itself launches, and one per name for the rest.
+  function onePerApp(list) {
+    var byKey = {}, out = [];
+    list.forEach(function (a) {
+      var k = a.builtin ? 'b:' + a.builtin : 'n:' + a.name.toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!(k in byKey)) { byKey[k] = out.length; out.push(a); }
+      else if (a.builtin && a.id === resolved[a.builtin]) out[byKey[k]] = a;
+    });
+    return out;
+  }
+
   /* Calls cb(apps, failed): every app the TV shows in its own app list, sorted by name. */
   function listApps(cb) {
     scanApps(function () {
@@ -141,7 +153,7 @@
       var list = src.filter(function (a) { return a.show && a.name && a.id !== me; })
         .map(function (a) { return { id: a.id, name: a.name, icon: a.icon, builtin: builtinFor(a), popular: popularRank(a.name) }; })
         .sort(function (a, b) { return a.name.toLowerCase().localeCompare(b.name.toLowerCase()); });
-      cb(list, IS_TV && installed === null);
+      cb(onePerApp(list), IS_TV && installed === null);
     });
   }
 
