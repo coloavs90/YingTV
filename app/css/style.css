@@ -208,6 +208,47 @@ main { margin-top: 150px; }
 .apps.two-rows .tile.app .label { font-size: 28px; margin-top: 14px; }
 .apps.two-rows .tile.app .label.two-line { margin-top: 8px; }
 
+/* ---------- With a calendar: "Up next" on the left, tiles in the 1160 x 500 area beside it ---------- */
+.agenda { display: none; }
+.with-cal main { margin-top: 8px; }
+.with-cal .home-body { display: -webkit-flex; display: flex; height: 500px; }
+.with-cal .agenda { display: block; -webkit-order: -1; order: -1; -webkit-flex: none; flex: none; width: 480px; margin-right: 40px; }
+.with-cal .apps {
+  -webkit-flex: 1; flex: 1; min-width: 0;
+  display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column;
+  -webkit-justify-content: flex-end; justify-content: flex-end;
+}
+.with-cal .settings-row { margin-top: 26px; }
+
+.agenda-card {
+  display: block; width: 480px; height: 500px; padding: 24px 30px;
+  text-align: left; overflow: hidden;
+}
+.agenda-card.focused { -webkit-transform: scale(1.03); transform: scale(1.03); }
+.agenda-card h2 { margin: 0 0 4px; font-size: 30px; font-weight: 500; line-height: 34px; color: #eef2f7; }
+.agenda .ev { margin-top: 10px; }
+.agenda .when { font-size: 24px; line-height: 28px; color: #95a3b6; white-space: nowrap; }
+.agenda .dot { display: inline-block; width: 14px; height: 14px; border-radius: 7px; margin-right: 10px; vertical-align: 1px; }
+.agenda .what { font-size: 28px; line-height: 34px; color: #eef2f7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agenda .none { margin: 16px 0 0; font-size: 28px; color: #95a3b6; }
+
+.with-cal .apps .tile.app { -webkit-flex: none; flex: none; }
+.with-cal .apps .tile + .tile { margin-left: 28px; }
+.apps.cal-rows-1 .tile.app { height: 340px; width: 368px; }          /* (1160 - 2 x 28) / 3 */
+.apps.cal-rows-2 .tile.app { height: 238px; border-radius: 22px; }    /* (500 - 24) / 2 */
+.apps.cal-rows-3 .tile.app { height: 150px; border-radius: 20px; }    /* (500 - 2 x 24) / 3, rounded down */
+.apps.cal-rows-2.cal-cols-2 .tile.app { width: 566px; }   /* (1160 - 28) / 2 */
+.apps.cal-rows-2.cal-cols-3 .tile.app, .apps.cal-rows-3.cal-cols-3 .tile.app { width: 368px; }
+.apps.cal-rows-2.cal-cols-4 .tile.app, .apps.cal-rows-3.cal-cols-4 .tile.app { width: 269px; }   /* (1160 - 3 x 28) / 4 */
+.apps.cal-rows-2 .tile.app .icon, .apps.cal-rows-2 .tile.app .icon svg { width: 130px; height: 90px; }
+.apps.cal-rows-2 .mono { width: 90px; height: 90px; line-height: 90px; border-radius: 22px; font-size: 44px; }
+.apps.cal-rows-2 .tile.app .label { font-size: 30px; margin-top: 16px; }
+.apps.cal-rows-3 .tile.app .icon, .apps.cal-rows-3 .tile.app .icon svg { width: 90px; height: 62px; }
+.apps.cal-rows-3 .mono { width: 62px; height: 62px; line-height: 62px; border-radius: 16px; font-size: 32px; }
+.apps.cal-rows-3 .tile.app .label { font-size: 26px; margin-top: 8px; }
+.apps.cal-rows-2 .tile.app .label.two-line, .apps.cal-rows-3 .tile.app .label.two-line { margin-top: 6px; }
+
 /* ---------- Settings button under the tiles ---------- */
 .settings-row { margin-top: 44px; }
 #scenes-btn { margin-left: 24px; }

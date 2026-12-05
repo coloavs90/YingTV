@@ -564,7 +564,7 @@ const text = (t) => ({ status: 200, body: t, headers: { 'Access-Control-Allow-Or
 async function calendarPage(page, calendars, opts) {
   opts = opts || {};
   await page.clock.setFixedTime(NOW);
-  await page.route(/calendar\.google\.com/, (r) => opts.fail ? r.abort() : r.fulfill(text(/holiday/.test(decodeURIComponent(r.request().url())) ? HOLIDAY_ICS : FAMILY_ICS)));
+  await page.route(/calendar\.google\.com/, (r) => opts.fail ? r.abort() : r.fulfill(text(/holiday/.test(decodeURIComponent(r.request().url())) ? HOLIDAY_ICS : (opts.ics || FAMILY_ICS))));
   await page.route(/site\.api\.espn\.com/, (r) => opts.fail ? r.abort() : r.fulfill(json(/seasontype=3/.test(r.request().url()) ? { events: [] } : NUGGETS)));
   if (calendars) await page.addInitScript((c) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: c })), calendars);
   await page.goto(URL);
@@ -631,10 +631,127 @@ check('calendar: removing a calendar drops its events', async (page) => {
   if (u.map((i) => i.title).join() !== 'Dentist') throw new Error(JSON.stringify(u));
 });
 
+/* ---------- Home: "Up next" panel and tiles beside it ---------- */
+const tilesN = (n) => Array.from({ length: n }, (_, i) => ({ id: 'a' + i, name: 'App number ' + (i + 1) }));
+async function homeWith(page, calendars, n, opts) {
+  await page.addInitScript((a) => localStorage.setItem('yingtv.settings.v1', JSON.stringify({ calendars: a[0], tiles: a[1] })), [calendars, tilesN(n)]);
+  await calendarPage(page, null, opts);
+}
+const boxes = (page, sel) => page.evaluate((s) => [].map.call(document.querySelectorAll(s), (e) => {
+  const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) };
+}), sel);
+const unfocusedBoxes = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(250); return boxes(page, '.tile.app'); };
+
+// Tile and Scenes-button boxes measured on the home screen before the calendar panel existed.
+const OLD_LAYOUT = {
+  1: [[120, 472, 660, 812], [354, 856, 550, 920]],
+  3: [[120, 472, 653, 812], [693, 472, 1227, 812], [1267, 472, 1800, 812], [354, 856, 550, 920]],
+  6: [[120, 472, 377, 772], [405, 472, 661, 772], [689, 472, 946, 772], [974, 472, 1231, 772], [1259, 472, 1515, 772], [1543, 472, 1800, 772], [354, 816, 550, 880]],
+  9: [[120, 472, 433, 662], [461, 472, 774, 662], [802, 472, 1115, 662], [1143, 472, 1456, 662], [1484, 472, 1797, 662], [120, 686, 433, 876], [461, 686, 774, 876], [802, 686, 1115, 876], [1143, 686, 1456, 876], [354, 920, 550, 984]]
+};
+const layout = async (page) => { await page.evaluate(() => YingNav.focus(document.getElementById('settings-btn'))); await page.waitForTimeout(300);
+  return page.evaluate(() => [].map.call(document.querySelectorAll('.tile.app, #scenes-btn'), (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })); };
+
+check('home: with no calendars the layout is exactly as before', async (page) => {
+  for (const n of [1, 3, 6, 9]) {
+    await homeWith(page, [], n);
+    if (await page.evaluate(() => document.getElementById('ui').classList.contains('with-cal'))) throw new Error('with-cal set');
+    const a = await boxes(page, '#agenda');
+    if (a[0] && a[0].r > a[0].l) throw new Error('panel shown with no calendars');
+    const got = JSON.stringify(await layout(page));
+    if (got !== JSON.stringify(OLD_LAYOUT[n])) throw new Error(n + ' tiles: ' + got);
+  }
+});
+
+check('home: with a calendar, the panel is on the left and every tile fits on the right', async (page) => {
+  for (const n of [1, 3, 5, 8, 12]) {
+    await homeWith(page, [FAMILY], n);
+    const p = (await boxes(page, '#agenda .agenda-card'))[0];
+    if (!p || p.l !== 120 || p.r !== 600 || p.t < 320 || p.t > 345 || p.b < 815 || p.b > 832) throw new Error('panel at ' + JSON.stringify(p));
+    const t = await unfocusedBoxes(page);
+    if (t.length !== n) throw new Error(n + ' tiles shown: ' + t.length);
+    t.forEach((b, i) => {
+      if (b.l < 640 || b.r > 1800 || b.t < 320 || b.b > 832) throw new Error(n + ' tiles: tile ' + i + ' at ' + JSON.stringify(b));
+      t.forEach((o, j) => { if (j > i && b.l < o.r && o.l < b.r && b.t < o.b && o.t < b.b) throw new Error(n + ' tiles: ' + i + ' overlaps ' + j); });
+    });
+    const rows = new Set(t.map((b) => b.t)).size;
+    const wantRows = n <= 3 ? 1 : n <= 8 ? 2 : 3;
+    if (rows !== wantRows) throw new Error(n + ' tiles in ' + rows + ' rows');
+    const s = (await boxes(page, '#settings-btn'))[0];
+    if (s.t < 840) throw new Error('settings at ' + s.t);
+  }
+});
+
+check('home: the panel lists what is next with day, time, title and channel', async (page) => {
+  await homeWith(page, [FAMILY, NUGGETS_CAL, US_HOLIDAYS], 3);
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length === 3, null, { timeout: 5000 }).catch(async () => { throw new Error(await page.textContent('#agenda')); });
+  const rows = await page.evaluate(() => [].map.call(document.querySelectorAll('#agenda .ev'), (e) =>
+    e.querySelector('.when').textContent + ' | ' + e.querySelector('.what').textContent + ' | ' + e.querySelector('.dot').style.backgroundColor));
+  const want = [
+    'Tomorrow · 7:00 PM | Kings at Nuggets · ALT, NBA TV | rgb(244, 194, 122)',
+    'Monday · 2:30 PM | Dentist | rgb(143, 195, 255)',
+    'Thursday · TBD | Nuggets at Warriors | rgb(244, 194, 122)'
+  ];   // Christmas Eve is 19 days out: past the panel's 2 weeks
+  if (rows.join('\n') !== want.join('\n')) throw new Error('\n' + rows.join('\n'));
+  const days = await page.evaluate(() => [[2026, 11, 5, 23], [2026, 11, 6, 0], [2026, 11, 11, 9], [2026, 11, 12, 9], [2027, 0, 1, 9], [2026, 11, 3, 9]]
+    .map((a) => YingAgenda.dayLabel(new Date(a[0], a[1], a[2], a[3]).getTime(), Date.now())));
+  if (days.join() !== 'Today,Tomorrow,Friday,Dec 12,Jan 1,Today') throw new Error(days.join());
+  const head = await page.textContent('#agenda h2');
+  if (head !== 'Up next') throw new Error(head);
+});
+
+check('home: the panel shows at most 6, today first, and nothing small', async (page) => {
+  const evs = [];
+  for (let i = 0; i < 9; i++) evs.push('BEGIN:VEVENT', 'UID:m' + i, 'DTSTART:2026120' + (5 + (i % 3)) + 'T' + (18 + (i % 5)) + '0000Z', 'SUMMARY:Meeting ' + i, 'END:VEVENT');
+  await homeWith(page, [FAMILY], 3, { ics: ['BEGIN:VCALENDAR'].concat(evs, ['END:VCALENDAR']).join('\r\n') });
+  await page.waitForFunction(() => document.querySelectorAll('#agenda .ev').length > 0);
+  const n = await page.evaluate(() => document.querySelectorAll('#agenda .ev').length);
+  if (n !== 6) throw new Error(n + ' shown');
+  const first = await page.textContent('#agenda .ev .when');
+  if (!/^Today · /.test(first)) throw new Error(first);
+  const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#agenda *'), (e) => e.children.length === 0 && e.textContent && parseFloat(getComputedStyle(e).fontSize) < 24).length);
+  if (small) throw new Error(small + ' texts below 24px');
+  const clipped = await page.evaluate(() => { const c = document.querySelector('#agenda .agenda-card').getBoundingClientRect(); return [].some.call(document.querySelectorAll('#agenda .ev'), (e) => e.getBoundingClientRect().bottom > c.bottom); });
+  if (clipped) throw new Error('events run past the panel');
+});
+
+check('home: empty panel says so', async (page) => {
+  await homeWith(page, [FAMILY], 3, { ics: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR' });
+  await page.waitForFunction(() => /Nothing in the next 2 weeks/.test(document.getElementById('agenda').textContent));
+});
+
+check('home: Left from the first tile reaches the panel, Right returns, Down reaches Settings', async (page) => {
+  await homeWith(page, [FAMILY], 5);
+  await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[3]));   // first tile of the 2nd row
+  await page.keyboard.press('ArrowLeft');
+  if (await focusedId(page) !== 'agenda') throw new Error('left: ' + await focusedId(page));
+  await page.keyboard.press('ArrowRight');
+  if (await focusedId(page) !== 'tile:id:a3') throw new Error('right: ' + await focusedId(page));
+  await page.evaluate(() => YingNav.focus(document.querySelectorAll('.tile.app')[0]));
+  await page.keyboard.press('ArrowUp');
+  if (!/^wx/.test(await focusedId(page) || '') && await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from top tile: ' + await focusedId(page));
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('ArrowDown');
+  if (await focusedId(page) !== 'settings') throw new Error('down: ' + await focusedId(page));
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.keyboard.press('ArrowUp');
+  if (await page.evaluate(() => !YingNav.top().cur.classList.contains('wx'))) throw new Error('up from panel: ' + await focusedId(page));
+});
+
+check('home: removing the last calendar restores the layout and keeps focus real', async (page) => {
+  await homeWith(page, [FAMILY], 3);
+  await page.evaluate(() => YingNav.focus(document.querySelector('.agenda-card')));
+  await page.evaluate(() => YingSettings.change((s) => { s.calendars = []; }));
+  const st = await page.evaluate(() => ({ cal: document.getElementById('ui').classList.contains('with-cal'), cur: YingNav.top().cur && document.body.contains(YingNav.top().cur) && YingNav.top().cur.offsetWidth > 0 }));
+  if (st.cal || !st.cur) throw new Error(JSON.stringify(st));
+  if (JSON.stringify(await layout(page)) !== JSON.stringify(OLD_LAYOUT[3])) throw new Error(JSON.stringify(await layout(page)));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
   for (const c of checks) {
+    if (process.env.ONLY && c.name.indexOf(process.env.ONLY) < 0) continue;
     const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, timezoneId: 'America/Denver' });
     const page = await ctx.newPage();
     await page.route(/open-meteo\.com/, (r) => r.abort());
