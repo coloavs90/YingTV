@@ -240,7 +240,7 @@ for ($attempt = 1; $attempt -le 4; $attempt++) {
     # The tool names --allow-remove when it can remove the old copy itself as part of the
     # install; for a plain certificate clash it only says so, and --remove-first does it.
     if ($out -match '--allow-remove') { $extra += '--allow-remove' } else { $extra += '--remove-first' }
-  } elseif ($out -match '--samsung-cert') {
+  } elseif ($certFlag -ne '--samsung-cert' -and $out -match '--samsung-cert') {
     Say ''
     Warn "This TV doesn't accept a generic Tizen certificate."
     if (-not (YesNo 'Sign with a Samsung certificate instead (needs a Samsung account sign-in)?')) { Finish 1 }

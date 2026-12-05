@@ -283,6 +283,13 @@ fi
 
 LOG="$CACHE/last-install.log"
 EXTRA=''
+if [ "$CHROMEOS" = 1 ]; then
+  # Apps2Samsung's pre-install checks compare this machine's address with the TV's. Inside
+  # ChromeOS's Linux container that address is 100.115.92.x, so they wrongly report "different
+  # subnets" and a Developer IP pointing elsewhere. The install goes out through the Chromebook's
+  # real Wi-Fi address, so skip those checks here.
+  EXTRA='--yes'
+fi
 for _ in 1 2 3 4; do
   # shellcheck disable=SC2086
   "$CLI" install "$PKG" --tv "$TV" "$CERT_FLAG" --launch $EXTRA 2>&1 | tee "$LOG"
@@ -302,7 +309,7 @@ for _ in 1 2 3 4; do
     # The tool names --allow-remove when it can remove the old copy itself as part of the
     # install; for a plain certificate clash it only says so, and --remove-first does it.
     if printf '%s' "$OUT" | grep -q -- '--allow-remove'; then EXTRA="$EXTRA --allow-remove"; else EXTRA="$EXTRA --remove-first"; fi
-  elif printf '%s' "$OUT" | grep -q -- '--samsung-cert'; then
+  elif [ "$CERT_FLAG" != --samsung-cert ] && printf '%s' "$OUT" | grep -q -- '--samsung-cert'; then
     say ""
     warn "This TV doesn't accept a generic Tizen certificate."
     yes_no "Sign with a Samsung certificate instead (needs a Samsung account sign-in)?" || finish 1
