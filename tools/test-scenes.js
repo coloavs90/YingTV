@@ -1,6 +1,7 @@
 // Scene tests: node tools/test-scenes.js. Add a check by pushing onto `checks`.
 const { chromium } = require('playwright');
-const URL = 'file:///home/user/YingTV/app/index.html';
+const path = require('path');
+const URL = 'file://' + path.resolve(__dirname, '../app/index.html');
 const checks = [];
 const check = (name, fn) => checks.push({ name, fn });
 
@@ -11,8 +12,7 @@ check('snow starts', async (page) => {
     return {
       cur: YingScenes.current(),
       n: layers.length,
-      names: layers.map((l) => { const c = getComputedStyle(l); return c.animationName || c.webkitAnimationName; }),
-      inner: layers.map((l) => { const c = getComputedStyle(l.firstElementChild || l); return c.animationName || c.webkitAnimationName; })
+      names: layers.map((l) => { const c = getComputedStyle(l); return c.animationName || c.webkitAnimationName; })
     };
   });
   if (r.cur !== 'snow') throw new Error('current() is ' + r.cur);

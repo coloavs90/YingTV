@@ -5,7 +5,7 @@
 
   var NS = 'http://www.w3.org/2000/svg';
   var LIST = [{ id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }];
-  var builders = { snow: buildSnow };   // id -> function (root, timers) that fills the scene
+  var builders = { snow: buildSnow };   // id -> function (root) that fills the scene
   var showing = null, exitCb = null, timers = [];
 
   function rng(seed) { // mulberry32 (same as scenery.js)
@@ -39,18 +39,21 @@
   function snowLayer(parent, cls, seed, count, rMin, rMax, opacity) {
     var rand = rng(seed), layer = div('snow-layer ' + cls, parent);
     var svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 1920 2160');
+    svg.setAttribute('viewBox', '0 0 1980 2160');   // 60px wider than the screen: covers the sway
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('opacity', opacity);
-    // Two identical halves, so the -1080px slide loops seamlessly.
-    var spots = [], i, k;
-    for (i = 0; i < count; i++) spots.push([rand() * 1920, rand() * 1080, rMin + rand() * (rMax - rMin)]);
-    for (k = 0; k < 2; k++) {
-      for (i = 0; i < spots.length; i++) {
+    // The pattern repeats every 1080px, so the -1080px slide loops seamlessly (flakes that
+    // straddle a seam are drawn on both sides of it; circles outside the svg are skipped).
+    var i, k;
+    for (i = 0; i < count; i++) {
+      var cx = rand() * 1980, cy = rand() * 1080, r = rMin + rand() * (rMax - rMin);
+      for (k = -1; k < 3; k++) {
+        var y = cy + k * 1080;
+        if (y + r < 0 || y - r > 2160) continue;
         var c = document.createElementNS(NS, 'circle');
-        c.setAttribute('cx', spots[i][0].toFixed(1));
-        c.setAttribute('cy', (spots[i][1] + k * 1080).toFixed(1));
-        c.setAttribute('r', spots[i][2].toFixed(2));
+        c.setAttribute('cx', cx.toFixed(1));
+        c.setAttribute('cy', y.toFixed(1));
+        c.setAttribute('r', r.toFixed(2));
         c.setAttribute('fill', '#ffffff');
         svg.appendChild(c);
       }
