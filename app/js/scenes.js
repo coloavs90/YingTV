@@ -12,7 +12,7 @@
   // class 'anim', so one CSS rule can pause them all.
   var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora };
   var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
-  var showing = null, exitCb = null, timers = [];
+  var showing = null, exitCb = null, timers = [], stopBuilt = null;
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
   var DRIFT_PX = 12;
 
@@ -360,6 +360,20 @@
     }, DRIFT_MS));
   }
 
+  // The scene's builder: a built-in one, or a photo album's slideshow (photos.js), which
+  // returns a function that stops it.
+  function builderFor(id) {
+    if (builders[id]) return builders[id];
+    var P = window.YingPhotos, album = P && /^album:/.test(id) ? P.albumFor(id) : null;
+    return album ? function (root, still) { return P.build(root, still, album, addClock); } : null;
+  }
+
+  // Built-in scenes, then the photo albums from Settings.
+  function list() {
+    var P = window.YingPhotos;
+    return LIST.concat(P ? window.YingSettings.get().albums.map(function (a) { return { id: P.idOf(a), name: P.nameOf(a) }; }) : []);
+  }
+
   function clearScenery() {
     var sc = document.getElementById('scenery');
     sc.style.webkitTransform = sc.style.transform = '';
@@ -371,6 +385,7 @@
     var cb = exitCb, root = document.getElementById('scene');
     showing = null; exitCb = null;
     while (timers.length) clearInterval(timers.pop());
+    if (stopBuilt) { stopBuilt(); stopBuilt = null; }
     document.removeEventListener('visibilitychange', onVisibility);
     screenSaver(true);
     root.className = '';
@@ -382,13 +397,15 @@
   }
 
   function start(id, onExit) {
-    if (!builders[id]) return;
+    var build = builderFor(id);
+    if (!build) return;
     if (showing) stop();
     clearScenery();
     window.YingScenes.lastChange = Date.now();
     var root = document.getElementById('scene');
     root.innerHTML = '';
-    builders[id](root);
+    var stopper = build(root);
+    stopBuilt = typeof stopper === 'function' ? stopper : null;
     root.className = 'on';
     document.getElementById('stage').classList.add('scene-on');
     showing = id;
@@ -411,7 +428,8 @@
       sc.setAttribute('class', 'mini-scenery');
       box.appendChild(sc);
     }
-    if (builders[id]) builders[id](box, true);
+    var build = builderFor(id);
+    if (build) build(box, true);
     if (id === 'clock') {
       var d = new Date();
       div('mini-clock', box).textContent = window.YingSettings.timeText(d.getHours(), d.getMinutes());
@@ -422,6 +440,7 @@
   window.YingScenes = {
     still: still,
     LIST: LIST,
+    list: list,
     start: start,
     stop: stop,
     lastChange: 0,   // ms timestamp of the last start/stop; main uses it to ignore held keys

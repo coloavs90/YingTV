@@ -154,6 +154,9 @@
     scroller.appendChild(section('Calendars', 'What\u2019s coming up shows on the home screen. Up to ' + S.MAX_CALENDARS + ' calendars: your own Google Calendars (up to ' + S.MAX_PRIVATE_CALENDARS + '), holidays and teams.',
       calendarRows(s)));
 
+    scroller.appendChild(section('Photo albums', 'A Google Photos album shared by link plays as a slideshow. Each album shows up in Scenes and in \u201cAmbient mode shows\u201d. Up to ' + S.MAX_ALBUMS + '.',
+      albumRows(s)));
+
     scroller.appendChild(section('About', null, [
       row((version() ? 'YingTV ' + version() : 'YingTV browser preview') + ', weather by Open-Meteo.com', [
         btn(resetArmed ? 'Press OK again to reset' : 'Reset all settings', 'reset', function () {
@@ -421,6 +424,94 @@
     N.refresh(settingsScope);
   });
 
+  /* ---------- Photo albums ---------- */
+
+  var P = window.YingPhotos;
+
+  // A row per album: its name, In order or Shuffle (random order), Remove, and how many photos it has.
+  function albumRows(s) {
+    var rows = s.albums.map(function (a, i) {
+      var st = P.statusOf(a), name = P.nameOf(a), id = 'album' + i;
+      if (!st) { P.refresh(a); st = 'Reading the album\u2026'; }   // its saved list is gone: read it again
+      return h('div', { class: 'album-item' }, [
+        row(h('div', { class: 'slabel' }, h('span', { class: 'cal-name', text: name })), [
+          btn('In order', id + ':order', function () { S.change(function (x) { x.albums[i].shuffle = false; }); }, { sel: !a.shuffle }),
+          btn('Shuffle', id + ':shuffle', function () { S.change(function (x) { x.albums[i].shuffle = true; }); }, { sel: a.shuffle }),
+          btn('Remove', id + ':remove', function () {
+            S.change(function (x) { x.albums.splice(i, 1); });
+            N.toast('Removed ' + name);
+          })
+        ]),
+        h('p', { class: 'note cal-status' + (/^\u2713/.test(st) ? ' ok' : ''), text: st })
+      ]);
+    });
+    if (s.albums.length < S.MAX_ALBUMS) {
+      rows.push(row(s.albums.length ? '' : 'None yet', [btn('+ Add a Google Photos album', 'add-album', openAlbumAddress)], 'add'));
+    } else {
+      rows.push(h('p', { class: 'note', text: 'The list is full: ' + S.MAX_ALBUMS + ' albums. Remove one to add another.' }));
+    }
+    return rows;
+  }
+
+  P.onUpdate(function () {
+    if (!settingsScope) return;
+    buildSettings();
+    N.refresh(settingsScope);
+  });
+
+  /* Paste an album's share link. Save reads the album first, so a link that won't play
+     (not shared, mistyped, offline) is caught here rather than in the middle of a scene. */
+  function openAlbumAddress() {
+    var field = h('input', {
+      type: 'url', class: 'field nav-item', 'data-nav-id': 'album:field', spellcheck: 'false',
+      autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off',
+      placeholder: 'https://photos.app.goo.gl/\u2026'
+    });
+    field.yingSelect = function () { field.focus(); };
+    var status = h('p', { class: 'note cal-msg' }), busy = false, scope;
+    function save() {
+      if (busy) return;
+      var url = S.albumUrl(field.value);
+      if (!url) {
+        status.textContent = field.value ? 'That isn\u2019t a Google Photos album link. It should start with https://photos.app.goo.gl/' : 'The box is empty. Paste the link first.';
+        return;
+      }
+      var id = S.albumId(url);
+      if (S.get().albums.some(function (a) { return S.albumId(a.url) === id; })) { status.textContent = 'That album is already in the list.'; return; }
+      busy = true;
+      status.textContent = 'Reading the album\u2026';
+      P.read({ url: url, shuffle: false }, function (err, data) {
+        busy = false;
+        if (N.top() !== scope) return;   // closed while reading
+        if (err) { status.textContent = err; return; }
+        N.pop();
+        S.change(function (x) { x.albums.push({ url: url, shuffle: false }); });
+        N.toast('Added ' + (data.name || 'the album') + ': ' + data.photos.length + (data.photos.length === 1 ? ' photo' : ' photos'));
+      });
+    }
+    var saveBtn = btn('Save', 'album:save', save);
+    var ov = overlay('Add a photo album', 'Back to cancel', [
+      h('ol', { class: 'steps' }, [
+        h('li', { text: 'In Google Photos on your phone, open the album, choose Share, then Create link (or Copy link).' }),
+        h('li', { text: 'Select the box below and press OK. In SmartThings on your phone, open this TV\u2019s remote, then its keyboard, paste, and press Done.' }),
+        h('li', { text: 'Choose Save.' })
+      ]),
+      h('p', { class: 'note', text: 'Anyone with the link can see the album. Google limits what the TV can read to about 300 photos an album.' }),
+      h('div', { class: 'nav-row field-row' }, field),
+      status,
+      h('div', { class: 'nav-row cal-buttons' }, [saveBtn, btn('Cancel', 'album:cancel', function () { N.pop(); })])
+    ]);
+    ov.firstChild.className += ' cal';
+    scope = N.openOverlay(ov, {
+      initial: field,
+      onKey: function (code) {
+        if (code !== N.KEY.DOWN || scope.cur !== field) return false;
+        N.focus(saveBtn);
+        return true;
+      }
+    });
+  }
+
   /* ---------- Holidays or a team ---------- */
 
   var ESPN = 'https://site.api.espn.com/apis/site/v2/sports/';
@@ -654,7 +745,7 @@
   /* ---------- Scene picker ---------- */
 
   function showName(id) {
-    var list = window.YingScenes.LIST;
+    var list = window.YingScenes.list();
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name;
     return 'Clock';
   }
@@ -663,7 +754,7 @@
      starting a scene, and offers the plain clock first. */
   function openScenePicker(forAmbient) {
     var current = S.get().ambientShows;
-    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.LIST);
+    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.list());
     var initial = null, rows = [], i;
     var cards = items.map(function (sc) {
       var chosen = forAmbient && sc.id === current;
@@ -679,11 +770,13 @@
       return card;
     });
     for (i = 0; i < cards.length; i += 3) rows.push(h('div', { class: 'scene-row nav-row' }, cards.slice(i, i + 3)));
+    // More than two rows (photo albums added) don't fit: they scroll.
+    var tall = rows.length > 2, scroll = tall ? h('div', { class: 'scroller' }, rows) : null;
     var ov = overlay(forAmbient ? 'Ambient mode shows' : 'Scenes', 'Back to close', [
       h('p', { class: 'note', text: forAmbient ? 'Shown after the screen sits idle. Any button brings everything back.' : 'Fills the screen until you press any button.' })
-    ].concat(rows));
-    ov.firstChild.className += ' scenes';
-    N.openOverlay(ov, { initial: initial });
+    ].concat(tall ? [scroll] : rows));
+    ov.firstChild.className += ' scenes' + (tall ? ' tall' : '');
+    N.openOverlay(ov, { initial: initial, scroller: scroll });
   }
 
   window.YingSettingsUI = {

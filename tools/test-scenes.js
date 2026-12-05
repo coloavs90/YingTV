@@ -1221,6 +1221,179 @@ check('sky: in polar night, the offline sky stays night', async (page) => {
   if (!r || r.polar !== 'night') throw new Error('estimate: ' + JSON.stringify(r));
 });
 
+/* ---------- Photo albums ---------- */
+const ALBUM = 'https://photos.app.goo.gl/AbC123xyz';
+const albumHtml = (n, title) => '<html><head><meta property="og:title" content="' + title + '"><title>' + title + ' - Google Photos</title></head><body>' +
+  '<img src="https://lh3.googleusercontent.com/a/ACg8ocOwner=s64">' +   // the owner's picture: not a photo
+  '<script>AF_initDataCallback({data:[null,[' + Array.from({ length: n }, (_, i) =>
+    '["AF1Qip' + i + '",["https://lh3.googleusercontent.com/pw/AP1GczP' + i + '",4032,3024,null,null,null,null,null,[1]]]').join(',') +
+  '],["https://lh3.googleusercontent.com/pw/AP1GczP0=w600-h400",600,400]]});</script></body></html>';
+const COLORS = ['#3b6ea8', '#a8573b', '#3ba866', '#8a3ba8', '#a89a3b', '#3ba8a0', '#a83b6e'];
+const photoSvg = (i) => '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="' + COLORS[i % COLORS.length] + '"/>' +
+  '<text x="800" y="660" font-size="200" text-anchor="middle" fill="#fff" font-family="sans-serif">Photo ' + i + '</text></svg>';
+async function albumPage(page, albums, opts) {
+  opts = opts || {};
+  opts.reads = 0;
+  await page.route(/photos\.app\.goo\.gl|photos\.google\.com/, (r) => { opts.reads++; return opts.fail ? r.abort() : r.fulfill(text(opts.html || albumHtml(opts.n || 3, 'Beach &amp; Mountains'))); });
+  await page.route(/lh3\.googleusercontent\.com/, (r) => {
+    const m = /AP1GczP(\d+)/.exec(r.request().url());
+    if (!m || (opts.broken || []).indexOf(+m[1]) >= 0) return r.fulfill({ status: 404, body: '' });
+    return r.fulfill({ status: 200, body: photoSvg(+m[1]), headers: { 'Content-Type': 'image/svg+xml' } });
+  });
+  if (opts.install) await page.clock.install();
+  if (albums) await page.addInitScript((a) => localStorage.setItem('yingtv.settings.v1', JSON.stringify(a)), albums);
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  return opts;
+}
+const shownPhoto = (page) => page.evaluate(() => { const e = document.querySelector('#scene .photo.on'); return e ? /AP1GczP(\d+)=w1920-h1080/.exec(e.src)[1] : null; });
+async function waitPhoto(page, prev) {
+  for (let i = 0; i < 50; i++) { const p = await shownPhoto(page); if (p !== null && p !== prev) return p; await page.waitForTimeout(50); }
+  throw new Error('no new photo after ' + prev + '; message: ' + await page.evaluate(() => (document.querySelector('.photo-msg') || {}).textContent));
+}
+async function slides(page, n) {
+  const seen = [await waitPhoto(page, null)];
+  for (let i = 1; i < n; i++) { await page.clock.runFor(15000); seen.push(await waitPhoto(page, seen[i - 1])); }
+  return seen;
+}
+
+check('albums: a pasted share link is cleaned, others are dropped, and the list stops at 6', async (page) => {
+  const r = await page.evaluate(() => {
+    YingSettings.change((s) => {
+      s.albums = [{ url: 'Check out my album! https://photos.app.goo.gl/AbC123xyz', shuffle: true }, { url: 'https://photos.app.goo.gl/AbC123xyz' },
+        { url: 'https://photos.google.com/share/AF1QipX?key=abc' }, { url: 'https://example.com/a' }, { url: 'photos.app.goo.gl/nohttps' },
+        { url: 'http://photos.app.goo.gl/b1' }].concat([2, 3, 4, 5, 6].map((i) => ({ url: 'https://photos.app.goo.gl/x' + i })));
+    });
+    return YingSettings.get().albums;
+  });
+  const urls = r.map((a) => a.url).join(' ');
+  if (urls !== 'https://photos.app.goo.gl/AbC123xyz https://photos.google.com/share/AF1QipX?key=abc https://photos.app.goo.gl/b1 https://photos.app.goo.gl/x2 https://photos.app.goo.gl/x3 https://photos.app.goo.gl/x4') throw new Error(urls);
+  if (r[0].shuffle !== true || r[1].shuffle !== false) throw new Error('shuffle: ' + JSON.stringify(r.slice(0, 2)));
+});
+
+check('albums: ambient mode can show an album only while it is in the list', async (page) => {
+  const r = await page.evaluate((u) => {
+    const id = YingSettings.albumId(u), out = [];
+    YingSettings.change((s) => { s.ambientShows = id; }); out.push(YingSettings.get().ambientShows);
+    YingSettings.change((s) => { s.albums = [{ url: u }]; s.ambientShows = id; }); out.push(YingSettings.get().ambientShows === id);
+    YingSettings.change((s) => { s.albums = []; }); out.push(YingSettings.get().ambientShows);
+    return out;
+  }, ALBUM);
+  if (r.join() !== 'clock,true,clock') throw new Error(r.join());
+});
+
+check('albums: the page is read for its photos and title', async (page) => {
+  const r = await page.evaluate((h) => YingPhotos.parse(h), albumHtml(4, 'Kids &#39;26 &amp; more'));
+  if (r.name !== "Kids '26 & more") throw new Error('name: ' + r.name);
+  if (r.photos.join() !== [0, 1, 2, 3].map((i) => 'https://lh3.googleusercontent.com/pw/AP1GczP' + i).join()) throw new Error(r.photos.join());
+  const t = await page.evaluate(() => YingPhotos.parse('<title>Trip – Google Photos</title>"https://lh3.googleusercontent.com/pw/Zz9"').name);
+  if (t !== 'Trip') throw new Error('title fallback: ' + t);
+});
+
+check('albums: adding one from Settings reads it first, then lists it with its photo count', async (page) => {
+  await albumPage(page, null);
+  await page.evaluate(() => YingSettingsUI.open());
+  await press(page, 'add-album');
+  await page.evaluate(() => { document.querySelector('.field').value = 'Shared album https://photos.app.goo.gl/AbC123xyz'; });
+  await press(page, 'album:save');
+  await page.waitForFunction(() => YingSettings.get().albums.length === 1);
+  await page.waitForSelector('.album-item');
+  const r = await page.evaluate(() => ({ depth: YingNav.depth(), toast: document.getElementById('toast').textContent,
+    row: document.querySelector('.album-item').textContent, sel: document.querySelector('[data-nav-id="album0:order"]').classList.contains('sel') }));
+  if (!/Added Beach & Mountains: 3 photos/.test(r.toast)) throw new Error('toast: ' + r.toast);
+  if (!/Beach & Mountains/.test(r.row) || !/✓ 3 photos/.test(r.row) || !r.sel) throw new Error('row: ' + r.row + ' ' + r.sel);
+  await press(page, 'album0:shuffle');
+  if (!(await page.evaluate(() => YingSettings.get().albums[0].shuffle))) throw new Error('shuffle did not turn on');
+});
+
+check('albums: a link that cannot be read stays in the add screen with the reason', async (page) => {
+  await albumPage(page, null, { html: '<html><title>Sign in</title></html>' });
+  await page.evaluate(() => YingSettingsUI.open());
+  await press(page, 'add-album');
+  await press(page, 'album:save');
+  let msg = await page.evaluate(() => document.querySelector('.cal-msg').textContent);
+  if (!/box is empty/.test(msg)) throw new Error('empty: ' + msg);
+  await page.evaluate(() => { document.querySelector('.field').value = 'https://example.com/album'; });
+  await press(page, 'album:save');
+  msg = await page.evaluate(() => document.querySelector('.cal-msg').textContent);
+  if (!/isn.t a Google Photos album link/.test(msg)) throw new Error('other site: ' + msg);
+  await page.evaluate((u) => { document.querySelector('.field').value = u; }, ALBUM);
+  await press(page, 'album:save');
+  await page.waitForFunction(() => /No photos found/.test(document.querySelector('.cal-msg').textContent));
+  if (await page.evaluate(() => YingSettings.get().albums.length)) throw new Error('album was added');
+});
+
+check('albums: the slideshow plays in order, one photo every 15 seconds, with the clock', async (page) => {
+  await albumPage(page, { albums: [{ url: ALBUM }] }, { install: true, n: 3 });
+  await page.evaluate((u) => YingScenes.start(YingSettings.albumId(u)), ALBUM);
+  const seen = await slides(page, 5);
+  if (seen.join() !== '0,1,2,0,1') throw new Error('order: ' + seen.join());
+  const r = await page.evaluate(() => ({ clock: !!document.querySelector('#scene .scene-clock'), layers: document.querySelectorAll('#scene .photo').length }));
+  if (!r.clock || r.layers !== 2) throw new Error(JSON.stringify(r));
+});
+
+check('albums: shuffle shows every photo once a pass, in a random order', async (page) => {
+  await albumPage(page, { albums: [{ url: ALBUM, shuffle: true }] }, { install: true, n: 7 });
+  await page.evaluate((u) => YingScenes.start(YingSettings.albumId(u)), ALBUM);
+  const seen = await slides(page, 14);
+  const a = seen.slice(0, 7), b = seen.slice(7);
+  if (a.slice().sort().join() !== '0,1,2,3,4,5,6' || b.slice().sort().join() !== '0,1,2,3,4,5,6') throw new Error('passes: ' + seen.join());
+  if (a.join() === '0,1,2,3,4,5,6' && b.join() === '0,1,2,3,4,5,6') throw new Error('not shuffled');
+  if (a[6] === b[0]) throw new Error('same photo twice in a row');
+});
+
+check('albums: a photo that will not load is skipped', async (page) => {
+  await albumPage(page, { albums: [{ url: ALBUM }] }, { install: true, n: 3, broken: [1] });
+  await page.evaluate((u) => YingScenes.start(YingSettings.albumId(u)), ALBUM);
+  const seen = await slides(page, 3);
+  if (seen.join() !== '0,2,0') throw new Error(seen.join());
+});
+
+check('albums: a slideshow that cannot read its album says why, and any key closes it', async (page) => {
+  await albumPage(page, { albums: [{ url: ALBUM }] }, { fail: true });
+  await page.evaluate((u) => YingScenes.start(YingSettings.albumId(u)), ALBUM);
+  await page.waitForFunction(() => /browser preview can.t read Google Photos/.test(document.querySelector('.photo-msg').textContent));
+  await page.keyboard.press('Enter');
+  if (await page.evaluate(() => YingScenes.current())) throw new Error('scene still on');
+});
+
+check('albums: the list is kept, so the next start plays at once without reading again', async (page) => {
+  const o = await albumPage(page, { albums: [{ url: ALBUM }] }, { n: 3 });
+  await page.evaluate((u) => YingScenes.start(YingSettings.albumId(u)), ALBUM);
+  await waitPhoto(page, null);
+  await page.keyboard.press('Enter');
+  await page.evaluate((u) => YingScenes.start(YingSettings.albumId(u)), ALBUM);
+  await waitPhoto(page, null);
+  if (o.reads !== 1) throw new Error('reads: ' + o.reads);
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => YingSettings.change((s) => { s.albums = []; }));
+  const left = await page.evaluate(() => Object.keys(localStorage).filter((k) => /^yingtv\.album\./.test(k)).length);
+  if (left) throw new Error('cache kept after removing the album');
+});
+
+check('albums: albums are scenes in the picker and in ambient mode, which scrolls when long', async (page) => {
+  const albums = [ALBUM].concat([1, 2, 3, 4].map((i) => 'https://photos.app.goo.gl/more' + i)).map((url) => ({ url }));
+  await albumPage(page, { albums: albums, idleMinutes: 2 }, { n: 3, install: true });
+  await page.evaluate((u) => new Promise((res) => YingPhotos.read({ url: u }, res)), ALBUM);
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const r = await page.evaluate(() => ({ names: [].map.call(document.querySelectorAll('.scene-card .pname'), (e) => e.textContent),
+    thumb: (document.querySelector('.scene-card[data-nav-id^="scene:album:"] img.photo') || {}).src || '', tall: !!document.querySelector('.panel.scenes.tall .scroller') }));
+  if (r.names.slice(5).join() !== 'Beach & Mountains,Photo album,Photo album,Photo album,Photo album') throw new Error(r.names.join());
+  if (!/AP1GczP0=w480-h270$/.test(r.thumb) || !r.tall) throw new Error(JSON.stringify(r));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => YingNav.pop());
+  // Pick it for ambient mode, from Settings.
+  await page.evaluate(() => YingSettingsUI.open());
+  await press(page, 'ambshow');
+  await press(page, 'scene:' + await page.evaluate((u) => YingSettings.albumId(u), ALBUM));
+  const label = await page.evaluate(() => document.querySelector('[data-nav-id="ambshow"]').textContent);
+  if (label !== 'Beach & Mountains') throw new Error('label: ' + label);
+  await page.evaluate(() => { while (YingNav.depth() > 1) YingNav.pop(); });
+  await page.clock.fastForward(2 * 60 * 1000 + 1000);
+  const cur = await page.evaluate(() => YingScenes.current());
+  if (!/^album:/.test(cur || '')) throw new Error('ambient shows ' + cur);
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

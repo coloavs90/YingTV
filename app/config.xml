@@ -18,6 +18,9 @@
     <access origin="https://calendar.google.com" subdomains="false"/>
     <access origin="https://site.api.espn.com" subdomains="false"/>
     <access origin="https://a.espncdn.com" subdomains="false"/>
+    <access origin="https://photos.app.goo.gl" subdomains="false"/>
+    <access origin="https://photos.google.com" subdomains="false"/>
+    <access origin="https://lh3.googleusercontent.com" subdomains="false"/>
 
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
