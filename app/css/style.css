@@ -28,7 +28,7 @@ html, body {
   background: #0a0f17;
 }
 
-#scenery { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+#scenery, #scenery-dithered { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 
 #ui {
   position: absolute;
