@@ -100,8 +100,14 @@
   }
 
   function enterAmbient() {
-    // Only from the home screen; an open Settings screen stays put.
+    // Never on top of a running scene; an open Settings screen stays put too.
+    if (window.YingScenes && window.YingScenes.current()) { resetIdle(); return; }
     if (N.depth() > 1 || document.hidden) { resetIdle(); return; }
+    var show = S.get().ambientShows;
+    if (show !== 'clock' && window.YingScenes) {
+      window.YingScenes.start(show, resetIdle);
+      return;
+    }
     ambient = true;
     root.classList.add('ambient');
     drift();
@@ -151,6 +157,14 @@
       initial: firstTile(),
       onBack: function () { N.focus(firstTile()); },
       onEdge: onEdge,
+      // Down from the bottom row of tiles always lands on Settings, the first button below,
+      // rather than whichever button happens to sit closest under the tile.
+      onKey: function (code) {
+        var cur = homeScope && homeScope.cur;
+        if (code !== N.KEY.DOWN || !cur || !cur.classList.contains('tile') || cur.parentNode !== appsRow.lastChild) return false;
+        N.focus(document.getElementById('settings-btn'));
+        return true;
+      },
       onFocus: function (el) {
         root.classList.toggle('wx-focus', el.classList.contains('wx'));
       }
@@ -159,8 +173,19 @@
       onRender: function () { if (homeScope) N.refresh(homeScope); updateSky(); }
     });
     document.getElementById('settings-btn').yingSelect = function () { window.YingSettingsUI.open(); };
+    document.getElementById('scenes-btn').yingSelect = function () { window.YingSettingsUI.openScenePicker(); };
 
-    N.onAnyKey(function () { return wake(); });
+    N.onAnyKey(function (e) {
+      // A key held through a scene start or stop must not leak into the next screen.
+      if (e && e.repeat && window.YingScenes && Date.now() - window.YingScenes.lastChange < 300) return true;
+      // Any key closes a running scene and does nothing else.
+      if (window.YingScenes && window.YingScenes.current()) {
+        window.YingScenes.stop();
+        resetIdle();
+        return true;
+      }
+      return wake();
+    });
     N.init();
     document.addEventListener('mousemove', function () { if (ambient || idleTimer) wake(); });
     resetIdle();

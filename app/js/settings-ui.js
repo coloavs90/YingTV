@@ -4,10 +4,9 @@
   'use strict';
 
   var S = window.YingSettings, N = window.YingNav, L = window.YingLauncher, h = N.h;
-  var VERSION = '1.1.0';   // shown in the browser preview; on a TV the installed package's version is used
-
+  // The installed package's version on a TV; the browser preview has none to show.
   function version() {
-    try { return tizen.application.getCurrentApplication().appInfo.version || VERSION; } catch (e) { return VERSION; }
+    try { return tizen.application.getCurrentApplication().appInfo.version || ''; } catch (e) { return ''; }
   }
 
   var US_STATES = {
@@ -64,17 +63,48 @@
 
   var settingsScope = null, scroller = null, resetArmed = 0;
 
-  function move(list, i, dir) {
-    var j = i + dir;
-    if (j < 0 || j >= list.length) return;
-    var t = list[i]; list[i] = list[j]; list[j] = t;
+  /* Reordering: "Move" picks a row up; Up/Down carry it through the list (saved as it goes);
+     OK or Back puts it down. moving = { list: 'cities' | 'tiles', id } while one is held. */
+  var moving = null;
+
+  function cityId(c) { return 'city' + c.lat + ',' + c.lon; }
+
+  function indexOfMoving(s) {
+    var list = s[moving.list];
+    for (var i = 0; i < list.length; i++) {
+      if ((moving.list === 'cities' ? cityId(list[i]) : S.tileKey(list[i])) === moving.id) return i;
+    }
+    return -1;
   }
 
-  // After moving something to the end of a list, keep focus on a button that still works.
-  function afterMove(prefix, i, dir, len) {
-    var j = i + dir, side = dir < 0 ? 'left' : 'right';
-    if ((dir < 0 && j === 0) || (dir > 0 && j === len - 1)) side = dir < 0 ? 'right' : 'left';
-    N.refresh(settingsScope, prefix + ':' + side);
+  function stepMoving(dir) {
+    var i = indexOfMoving(S.get()), j = i + dir;
+    if (i < 0 || j < 0 || j >= S.get()[moving.list].length) return;
+    S.change(function (x) { var l = x[moving.list], t = l[i]; l[i] = l[j]; l[j] = t; });
+  }
+
+  function endMoving() {
+    var id = moving.id;
+    moving = null;
+    buildSettings();
+    N.refresh(settingsScope, id + ':move');
+  }
+
+  function moveBtn(list, id, n) {
+    if (n < 2) return null;
+    var held = moving && moving.id === id;
+    return btn(held ? 'Done' : 'Move', id + ':move', function () {
+      if (held) { endMoving(); return; }
+      moving = { list: list, id: id };
+      buildSettings();
+      N.refresh(settingsScope, id + ':move');
+    }, { sel: held });
+  }
+
+  // The row's name, plus a hint while it is being moved.
+  function itemLabel(lead, name, id) {
+    var held = moving && moving.id === id;
+    return h('div', { class: 'slabel' }, [lead, name, held ? h('span', { class: 'move-hint', text: '▲ ▼ to move' }) : null]);
   }
 
   function buildSettings() {
@@ -86,51 +116,42 @@
       choiceRow('Clock', 'clock', [['12', '12-hour'], ['24', '24-hour']], s.clock, function (x, v) { x.clock = v; }),
       choiceRow('Sky', 'sky', [['auto', 'Follows the sun'], ['night', 'Always night']], s.sky, function (x, v) { x.sky = v; }),
       choiceRow('Ambient mode', 'idle', S.IDLE_CHOICES.map(function (m) { return [m, m ? m + ' min' : 'Off']; }),
-        s.idleMinutes, function (x, v) { x.idleMinutes = v; })
+        s.idleMinutes, function (x, v) { x.idleMinutes = v; }),
+      row('Ambient mode shows', [btn(showName(s.ambientShows), 'ambshow', function () { openScenePicker(true); })])
     ]));
-    scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Ambient mode: after this long without a button press, only the clock and the mountains stay on screen. Any button brings everything back.' }));
+    scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Ambient mode: after this long without a button press, the screen shows just the clock and the mountains, or the scene you pick. Any button brings everything back.' }));
 
     var cityRows = s.cities.map(function (c, i) {
-      var id = 'city' + c.lat + ',' + c.lon, n = s.cities.length;
-      return row(h('div', { class: 'slabel' }, [h('span', { class: 'num', text: String(i + 1) }), c.name]), [
+      var id = cityId(c), held = moving && moving.id === id;
+      return row(itemLabel(h('span', { class: 'num', text: String(i + 1) }), c.name, id), held ? [moveBtn('cities', id, s.cities.length)] : [
+        moveBtn('cities', id, s.cities.length),
         btn('Change', id + ':change', function () { openCitySearch(i); }),
-        btn('Move left', id + ':left', function () {
-          S.change(function (x) { move(x.cities, i, -1); }); afterMove(id, i, -1, n);
-        }, { disabled: i === 0 }),
-        btn('Move right', id + ':right', function () {
-          S.change(function (x) { move(x.cities, i, 1); }); afterMove(id, i, 1, n);
-        }, { disabled: i === n - 1 }),
         btn('Remove', id + ':remove', function () { S.change(function (x) { x.cities.splice(i, 1); }); })
-      ]);
+      ], held ? 'moving' : '');
     });
     if (s.cities.length < S.MAX_CITIES) {
       cityRows.push(row('', [btn('+ Add a city', 'add-city', function () { openCitySearch(-1); })], 'add'));
     }
-    scroller.appendChild(section('Weather cities', 'Up to ' + S.MAX_CITIES + ', shown left to right. The first city also sets sunrise and sunset for the sky.', cityRows));
+    scroller.appendChild(section('Weather cities', 'Up to ' + S.MAX_CITIES + '. The top city shows first, on the left, and sets sunrise and sunset for the sky.', cityRows));
 
     var tileRows = s.tiles.map(function (t, i) {
-      var info = L.tileInfo(t), key = S.tileKey(t), n = s.tiles.length;
+      var info = L.tileInfo(t), key = S.tileKey(t), held = moving && moving.id === key;
       var name = info ? info.name : t.key;
-      return row(h('div', { class: 'slabel' }, [info ? L.iconEl(info) : null, name]), [
-        btn('Move left', key + ':left', function () {
-          S.change(function (x) { move(x.tiles, i, -1); }); afterMove(key, i, -1, n);
-        }, { disabled: i === 0 }),
-        btn('Move right', key + ':right', function () {
-          S.change(function (x) { move(x.tiles, i, 1); }); afterMove(key, i, 1, n);
-        }, { disabled: i === n - 1 }),
+      return row(itemLabel(info ? L.iconEl(info) : null, name, key), held ? [moveBtn('tiles', key, s.tiles.length)] : [
+        moveBtn('tiles', key, s.tiles.length),
         btn('Remove', key + ':remove', function () {
           S.change(function (x) { x.tiles.splice(i, 1); });
           N.toast('Removed ' + name + ' from the home screen');
         })
-      ], 'app');
+      ], 'app' + (held ? ' moving' : ''));
     });
     if (s.tiles.length < S.MAX_TILES) {
       tileRows.push(row('', [btn('+ Add an app', 'add-app', openAppPicker)], 'add'));
     }
-    scroller.appendChild(section('App tiles', 'Shown left to right on the home screen. "Add an app" lists everything installed on this TV.', tileRows));
+    scroller.appendChild(section('App tiles', 'The top app shows first, on the left of the home screen. "Add an app" lists everything installed on this TV.', tileRows));
 
     scroller.appendChild(section('About', null, [
-      row('YingTV ' + version() + ' · weather by Open-Meteo.com', [
+      row((version() ? 'YingTV ' + version() : 'YingTV browser preview') + ', weather by Open-Meteo.com', [
         btn(resetArmed ? 'Press OK again to reset' : 'Reset all settings', 'reset', function () {
           if (resetArmed && Date.now() - resetArmed < 5000) {
             resetArmed = 0;
@@ -148,13 +169,21 @@
 
   function openSettings() {
     resetArmed = 0;
+    moving = null;
     scroller = h('div', { class: 'scroller' });
     var ov = overlay('Settings', 'Changes save automatically  ·  Back to close', [scroller]);
     ov.firstChild.className += ' settings';
     buildSettings();
     settingsScope = N.openOverlay(ov, {
       scroller: scroller,
-      onClose: function () { settingsScope = null; scroller = null; }
+      // While a row is held, the arrows move it and OK or Back puts it down.
+      onKey: function (code) {
+        if (!moving) return false;
+        if (code === N.KEY.UP || code === N.KEY.DOWN) { stepMoving(code === N.KEY.UP ? -1 : 1); return true; }
+        if (code === N.KEY.ENTER || N.isBack(code)) { endMoving(); return true; }
+        return code === N.KEY.LEFT || code === N.KEY.RIGHT;
+      },
+      onClose: function () { settingsScope = null; scroller = null; moving = null; }
     });
   }
 
@@ -346,7 +375,43 @@
     });
   }
 
+  /* ---------- Scene picker ---------- */
+
+  function showName(id) {
+    var list = window.YingScenes.LIST;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name;
+    return 'Clock';
+  }
+
+  /* Scenes, three to a row. With forAmbient, it picks what ambient mode shows instead of
+     starting a scene, and offers the plain clock first. */
+  function openScenePicker(forAmbient) {
+    var current = S.get().ambientShows;
+    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.LIST);
+    var initial = null, rows = [], i;
+    var cards = items.map(function (sc) {
+      var chosen = forAmbient && sc.id === current;
+      var card = h('button', {
+        class: 'scene-card nav-item' + (chosen ? ' sel' : ''), 'data-nav-id': 'scene:' + sc.id,
+        onselect: function () {
+          N.pop();
+          if (forAmbient) S.change(function (s) { s.ambientShows = sc.id; });
+          else window.YingScenes.start(sc.id);
+        }
+      }, [h('div', { class: 'scene-prev' }, window.YingScenes.still(sc.id)), h('span', { class: 'pname', text: (chosen ? '✓ ' : '') + sc.name })]);
+      if (chosen) initial = card;
+      return card;
+    });
+    for (i = 0; i < cards.length; i += 3) rows.push(h('div', { class: 'scene-row nav-row' }, cards.slice(i, i + 3)));
+    var ov = overlay(forAmbient ? 'Ambient mode shows' : 'Scenes', 'Back to close', [
+      h('p', { class: 'note', text: forAmbient ? 'Shown after the screen sits idle. Any button brings everything back.' : 'Fills the screen until you press any button.' })
+    ].concat(rows));
+    ov.firstChild.className += ' scenes';
+    N.openOverlay(ov, { initial: initial });
+  }
+
   window.YingSettingsUI = {
+    openScenePicker: function () { openScenePicker(false); },
     open: openSettings,
     openAppPicker: openAppPicker
   };

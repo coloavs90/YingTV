@@ -7,6 +7,7 @@
     units: 'F',        // 'F' or 'C'
     clock: '12',       // '12' or '24'
     idleMinutes: 5,    // ambient mode after this many minutes without a button press; 0 = never
+    ambientShows: 'clock', // what ambient mode shows: 'clock' or a scene id (scenes.js)
     sky: 'auto',       // 'auto' follows sunrise and sunset; 'night' keeps the starry night sky
     // Up to three. The first city also sets sunrise and sunset for the sky.
     cities: [
@@ -40,6 +41,7 @@
       units: pick(s.units, ['F', 'C'], d.units),
       clock: pick(s.clock, ['12', '24'], d.clock),
       idleMinutes: pick(s.idleMinutes, IDLE_CHOICES, d.idleMinutes),
+      ambientShows: pick(s.ambientShows, ['clock', 'snow', 'fire', 'rain', 'aquarium', 'aurora'], d.ambientShows),
       sky: pick(s.sky, ['auto', 'night'], d.sky)
     };
 
