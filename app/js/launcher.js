@@ -59,6 +59,21 @@
     return '';
   }
 
+  // Well-known apps, in the order "Add an app" lists them under Popular when they're installed.
+  // Everything else on the TV (Samsung's own apps, utilities…) follows, A to Z.
+  var POPULAR = [
+    /^youtube$/i, /netflix/i, /prime video|amazon prime/i, /disney/i, /\bhulu\b/i, /^(hbo\s*)?max$/i,
+    /^youtube\s*tv$/i, /^apple\s*tv/i, /peacock/i, /paramount/i, /\bplex\b/i, /jellyfin/i, /^emby/i,
+    /spotify/i, /\btubi\b/i, /pluto/i, /samsung\s*tv\s*plus/i, /\bsling\b/i, /fubo/i, /philo/i, /espn/i,
+    /discovery/i, /starz/i, /^mgm/i, /britbox/i, /\bpbs\b/i, /fandango|vudu/i, /crunchyroll/i, /twitch/i,
+    /^youtube\s*kids/i, /pandora/i, /amazon\s*music/i, /apple\s*music/i, /dazn/i, /kanopy/i, /hoopla/i,
+    /moonlight/i, /steam\s*link/i, /xbox/i, /geforce/i
+  ];
+  function popularRank(name) {
+    for (var i = 0; i < POPULAR.length; i++) if (POPULAR[i].test(name || '')) return i;
+    return -1;
+  }
+
   // What "Add app" lists in the browser preview, so the picker can be tried without a TV.
   var PREVIEW_APPS = [
     ['YouTube', '111299001912'], ['YouTube TV', '3201707014489'], ['Jellyfin', 'AprZAARz4r.Jellyfin'],
@@ -67,7 +82,9 @@
     ['Max', 'preview.max'], ['Hulu', 'preview.hulu'], ['Peacock', 'preview.peacock'],
     ['Samsung TV Plus', 'preview.tvplus'], ['Internet', 'preview.browser'], ['Gallery', 'preview.gallery'],
     ['Moonlight', 'preview.moonlight'], ['Paramount+', 'preview.paramount'], ['Tubi', 'preview.tubi'],
-    ['Twitch', 'preview.twitch'], ['Crunchyroll', 'preview.crunchyroll'], ['Some Other App', 'preview.other']
+    ['Twitch', 'preview.twitch'], ['Crunchyroll', 'preview.crunchyroll'], ['Some Other App', 'preview.other'],
+    ['e-Manual', 'preview.emanual'], ['SmartThings', 'preview.smartthings'], ['Samsung Health', 'preview.health'],
+    ['Universal Guide', 'preview.guide'], ['Art Store', 'preview.art'], ['Pluto TV', 'preview.pluto']
   ].map(function (a) { return { id: a[1], name: a[0], icon: '', show: true }; });
 
   var MONO_COLORS = ['#3d6fb6', '#7a4fb0', '#2f8f7a', '#b5543c', '#a3427a', '#4a7d2f', '#b07d2a', '#2f7fa6'];
@@ -122,7 +139,7 @@
       var me = IS_TV ? selfId() : '';
       var src = IS_TV ? (installed || []) : PREVIEW_APPS;
       var list = src.filter(function (a) { return a.show && a.name && a.id !== me; })
-        .map(function (a) { return { id: a.id, name: a.name, icon: a.icon, builtin: builtinFor(a) }; })
+        .map(function (a) { return { id: a.id, name: a.name, icon: a.icon, builtin: builtinFor(a), popular: popularRank(a.name) }; })
         .sort(function (a, b) { return a.name.toLowerCase().localeCompare(b.name.toLowerCase()); });
       cb(list, IS_TV && installed === null);
     });

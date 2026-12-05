@@ -381,6 +381,13 @@ main { margin-top: 150px; }
 .result .rdetail { font-size: 24px; color: #95a3b6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Add app picker ---------- */
+.pick-head {
+  font-size: 22px; font-weight: 500;
+  letter-spacing: 4px; text-transform: uppercase;
+  color: #95a3b6;
+  margin: 8px 0 18px;
+}
+.pick-row + .pick-head { margin-top: 22px; }
 .pick-row { display: -webkit-flex; display: flex; margin-bottom: 26px; }
 .pick {
   position: relative;

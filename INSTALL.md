@@ -101,7 +101,7 @@ On YingTV's home screen, press **Down** until **Settings** (under the app tiles)
 - **Sky**: follows sunrise and sunset, or always night.
 - **Ambient mode**: how long YingTV waits without a button press before fading to just the clock. Choose **Off** to never do this.
 - **Weather cities**: **Change** a city or **+ Add a city** opens a keyboard. Type the first few letters with the arrows and **OK**, press **Down** to the list of places, and pick one. The first city also sets sunrise and sunset for the sky.
-- **App tiles**: **Move left** / **Move right** sets the order. **+ Add an app** shows every app installed on the TV; pick one to add its tile.
+- **App tiles**: **Move left** / **Move right** sets the order. **+ Add an app** shows the apps installed on the TV: popular ones such as Netflix and Disney+ first, then everything else A to Z. Pick one to add its tile.
 
 Changes save as soon as you make them. Press **Back** to return to the home screen.
 
