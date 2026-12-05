@@ -44,26 +44,30 @@
   var appsRow;
 
   function renderTiles() {
-    var tiles = S.get().tiles, shown = 0;
+    var buttons = [];
     appsRow.innerHTML = '';
-    tiles.forEach(function (t) {
+    S.get().tiles.forEach(function (t) {
       var info = L.tileInfo(t);
       if (!info) return;
-      shown++;
-      appsRow.appendChild(h('button', {
+      buttons.push(h('button', {
         class: 'tile app nav-item', 'data-nav-id': 'tile:' + info.key,
         onselect: function () { L.launchTile(t); }
       }, [L.iconEl(info), h('span', { class: 'label', text: info.name })]));
     });
-    if (!shown) {
-      appsRow.appendChild(h('button', {
+    if (!buttons.length) {
+      buttons.push(h('button', {
         class: 'tile app add nav-item', 'data-nav-id': 'tile:add',
         onselect: function () { window.YingSettingsUI.openAppPicker(); }
       }, [h('span', { class: 'icon plus', text: '+' }), h('span', { class: 'label', text: 'Add an app' })]));
     }
-    // Every tile always fits on screen: past 5 tiles they get smaller in steps instead of scrolling.
-    var size = shown > 9 ? ' size-s' : shown > 7 ? ' size-m' : shown > 5 ? ' size-l' : '';
-    appsRow.className = 'row apps nav-row' + size;
+    // Every tile always fits on screen: up to 6 share one row (6 at a smaller size); 7 to 12 go
+    // on two rows, the top row taking the extra one. Each row is a nav-row, so Up/Down move
+    // between them.
+    var n = buttons.length, perRow = n > 6 ? Math.ceil(n / 2) : n;
+    appsRow.className = 'apps' + (n > 6 ? ' two-rows cols-' + perRow : n === 6 ? ' size-l' : '');
+    for (var i = 0; i < n; i += perRow) {
+      appsRow.appendChild(h('div', { class: 'row nav-row' }, buttons.slice(i, i + perRow)));
+    }
   }
 
   function firstTile() { return appsRow.querySelector('.nav-item'); }
