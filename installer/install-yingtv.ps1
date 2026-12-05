@@ -135,7 +135,8 @@ $LocalIp = ''
 function DevModeHelp {
   Say ''
   Say 'On the TV:'
-  Say '  1. Open Apps, then type 1 2 3 4 5 on the remote (or the on-screen number pad).'
+  Say '  1. Open Apps, then type 1 2 3 4 5 very quickly (all within 1-2 seconds).'
+  Say '     No number buttons? Press 123 first for the on-screen number pad, or use your phone or a keyboard.'
   Say "  2. Turn Developer mode on. For Host PC IP, enter this computer's address: $(if ($LocalIp) { $LocalIp } else { 'see your network settings' })"
   Say '  3. Restart the TV (hold the power button until it turns off and back on).'
   Say 'The TV and this computer must be on the same network.'
@@ -168,7 +169,7 @@ if (-not $Tv) {
       Warn 'No Samsung TV answered on this network.'
       DevModeHelp
       $a = Read-Host "`nPress Enter to look again, or type the TV's IP address"
-      if ($a) { $Tv = $a.Trim() }
+      if ($a -match '\.') { $Tv = $a.Trim() } elseif ($a) { Warn "That doesn't look like an IP address (like 192.168.1.50)." }
       continue
     }
     Say 'Found:'
@@ -181,13 +182,23 @@ if (-not $Tv) {
       if ($t.ready) { Good 'ready' } else { Warn 'not ready'; if ($t.notReadyReason) { Write-Host "     $($t.notReadyReason)" -ForegroundColor DarkGray } }
       if ($t.ip -eq $last) { $def = $i + 1 }
     }
-    $a = Read-Host "`nWhich TV? Type its number, or an IP address [$def]"
-    if (-not $a) { $a = "$def" }
+    $anyway = $false
+    if (-not ($tvs | Where-Object { $_.ready })) {
+      # Usually the first run: show the address to type into the TV right away.
+      Warn "Your TV isn't ready to install to yet."
+      DevModeHelp
+      $a = Read-Host "`nWhen the TV has restarted, press Enter to look again.`n(Or type a TV's number or IP address to try it anyway.)"
+      if (-not $a) { continue }
+      $anyway = $true
+    } else {
+      $a = Read-Host "`nWhich TV? Type its number, or an IP address [$def]"
+      if (-not $a) { $a = "$def" }
+    }
     $chosen = $null
     if ($a -match '\.') { $Tv = $a.Trim() }
     elseif ($a -match '^\d+$' -and [int]$a -ge 1 -and [int]$a -le $tvs.Count) { $chosen = $tvs[[int]$a - 1]; $Tv = $chosen.ip }
     else { Warn 'Please type a number from the list or an IP address.'; continue }
-    if ($chosen -and -not $chosen.ready) {
+    if ($chosen -and -not $chosen.ready -and -not $anyway) {
       Warn "That TV isn't ready to install to yet."
       DevModeHelp
       if (-not (YesNo "`nTry installing anyway?")) { $Tv = ''; [void](Read-Host "`nPress Enter to look again") }

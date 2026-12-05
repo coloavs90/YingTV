@@ -28,7 +28,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🕒 **Clock & date** | Large and easy to read across the room. 12‑ or 24‑hour. |
 | ⛅ **Weather for up to 3 places** | Current temperature, conditions and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key), in °F or °C. Refreshes every 30 minutes and keeps showing the last good data when offline. |
 | 📅 **5-day forecast** | Highlight a city and press **OK**: five days of highs, lows, conditions and chance of rain, plus sunrise and sunset. **◀ ▶** switches cities. |
-| ▶️ **Any app as a tile** | YouTube, YouTube TV and Jellyfin to start. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Spotify or anything else. No app IDs needed. |
+| ▶️ **Any app as a tile** | YouTube, YouTube TV and Jellyfin to start. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Moonlight, Spotify or anything else. No app IDs needed. About 20 well-known apps get a drawn icon; others use the TV's own icon or a colored letter. |
 | ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
 | 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
@@ -79,13 +79,13 @@ YingTV is a standard Tizen web app (`.wgt`). It's written so that TVs back to 20
 
 **Install it on your TV:** follow **[INSTALL.md](INSTALL.md)**. It's written for non-technical people and takes about 15 minutes the first time. You need a Mac, Windows or Linux computer on the same network and a free Samsung account; no developer tools. In short:
 
-1. On the TV, open **Apps**, type **1 2 3 4 5** and turn on **Developer Mode** with your computer's IP address. Restart the TV.
-2. Download this repository (**Code → Download ZIP**) and double-click **`Install on TV.command`** (Mac) or **`Install on TV (Windows).bat`** (Windows). On Linux, run `bash installer/install-yingtv.sh --source`.
-3. Pick your TV from the list. The first time, sign in to your Samsung account in the browser window that opens.
+1. Download this repository (**Code → Download ZIP**) and double-click **`Install on TV.command`** (Mac) or **`Install on TV (Windows).bat`** (Windows). On Linux, run `bash installer/install-yingtv.sh --source`. The installer shows your computer's address.
+2. On the TV, open **Apps** and quickly type **1 2 3 4 5** (all within 1–2 seconds; on a remote without number buttons, press **123** first). Turn on **Developer Mode** with that address. Restart the TV.
+3. Back in the installer, pick your TV. The first time, sign in to your Samsung account in the browser window that opens.
 4. On the TV, add YingTV to the home row and move it to the front.
 5. In YingTV, open **Settings** (under the app tiles) to pick your cities, units and apps.
 
-Once a release is published, the installer can also run straight from the internet, with no download (see [INSTALL.md](INSTALL.md#part-3--run-the-installer)). Prefer Samsung's Tizen Studio? That route is still documented under [Advanced](INSTALL.md#advanced-install-with-tizen-studio).
+Once a release is published, the installer can also run straight from the internet, with no download (see [INSTALL.md](INSTALL.md#part-1--start-the-installer)). Prefer Samsung's Tizen Studio? That route is still documented under [Advanced](INSTALL.md#advanced-install-with-tizen-studio).
 
 The installer is a thin YingTV wrapper around [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) (GPL-3.0), which makes the Samsung certificate and installs the package. It downloads a pinned version of Apps2Samsung's command-line tool from that project's GitHub releases and checks its SHA-256 before running it; Apps2Samsung itself is not included in this repository.
 
@@ -99,6 +99,7 @@ To change what a **fresh install** starts with, or to go further:
 |---|---|
 | Starting cities, units, tiles | `DEFAULTS` at the top of [`app/js/settings.js`](app/js/settings.js) |
 | Built-in tiles (drawn icons, known app IDs) | `APPS` at the top of [`app/js/launcher.js`](app/js/launcher.js) |
+| Drawn icons for other apps (matched by name) | `KNOWN_ICONS` in [`app/js/launcher.js`](app/js/launcher.js) |
 | Colors and sizes | [`app/css/style.css`](app/css/style.css) (the palette is listed at the top) |
 | The landscape and sky colors | Layers and `PHASES` in [`app/js/scenery.js`](app/js/scenery.js) |
 
@@ -136,7 +137,7 @@ docs/screenshots/        images for this page
 
 **Built-in tiles** have a list of known Tizen app IDs (for example YouTube's `111299001912`). At startup, YingTV calls `tizen.application.getAppsInfo()`. It uses the first known ID that is installed, or else the first app whose **name** matches. When you press OK, it tries that ID and then every other known ID before saying the app isn't installed. App IDs sometimes differ by TV year and region, so this keeps it working without edits.
 
-**Apps added with "Add an app"** come straight from that same list, so YingTV stores the exact ID the TV reported. Their tiles use the TV's own app icon when the TV allows it, and a colored letter otherwise.
+**Apps added with "Add an app"** come straight from that same list, so YingTV stores the exact ID the TV reported. Well-known apps (Netflix, Plex, Moonlight, Disney+ and so on, matched by name) get a drawn icon. Other apps use the TV's own app icon when the TV allows it, and a colored letter otherwise.
 </details>
 
 <details>

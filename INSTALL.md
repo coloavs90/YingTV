@@ -13,32 +13,7 @@ The YingTV installer does the technical work for you: it finds the TV, makes the
 
 ---
 
-## Part 1 – Find your computer's address
-
-The TV needs to know which computer is allowed to install apps on it.
-
-- **Mac:** open **System Settings → Wi‑Fi** (or **Network**), click **Details…** next to your network, and write down the **IP address**.
-- **Windows:** open **Settings → Network & internet**, click **Properties** under your Wi‑Fi or Ethernet connection, and write down the **IPv4 address**.
-- **Linux:** run `hostname -I` and write down the first address.
-
-It looks like `192.168.1.20`. (If you skip this, the installer shows it to you later.)
-
----
-
-## Part 2 – Turn on Developer Mode on the TV (one time only)
-
-1. On the TV, press **Home** and open **Apps**.
-2. Type **1 2 3 4 5**.
-   - If your remote has number buttons, just press them.
-   - If it doesn't (like the SolarCell and Smart remotes), press the **123 / colored-dots button** to bring up an on-screen number pad.
-3. A **Developer Mode** window appears. Turn it **On**.
-4. In **Host PC IP**, enter your **computer's** address from Part 1, then select **OK**.
-5. **Restart the TV.** Hold the remote's power button until the TV turns off and back on, or unplug the TV for 30 seconds.
-6. When you open **Apps** again, you should see "Developer Mode" at the top. That means it worked.
-
----
-
-## Part 3 – Run the installer
+## Part 1 – Start the installer
 
 Make sure the TV is **on**. Then get YingTV onto your computer: on the [YingTV GitHub page](https://github.com/coloavs90/YingTV), click **Code → Download ZIP**, and open the downloaded zip so you have a **YingTV** folder.
 
@@ -53,12 +28,6 @@ Make sure the TV is **on**. Then get YingTV onto your computer: on the [YingTV G
 **On Linux**
 1. Open a terminal in the **YingTV** folder and run `bash installer/install-yingtv.sh --source`.
 
-**Then, on any computer:**
-1. The installer downloads its tools and looks for TVs on your network. When it lists your TV, press Return (or type its number).
-   - If it says the TV isn't ready, Developer Mode is off or points at a different computer. Repeat Part 2.
-2. **The first time only**, your web browser opens a **Samsung account** sign-in. Sign in. This lets the installer make a free signing certificate for your TV. Then come back to the installer window.
-3. When you see **"Done!"**, YingTV is on your TV and opens by itself.
-
 > [!TIP]
 > **No zip needed:** once a YingTV release is published, you can also run the installer straight from the internet. It installs the latest release.
 > - **Mac or Linux** (in Terminal):
@@ -69,6 +38,32 @@ Make sure the TV is **on**. Then get YingTV onto your computer: on the [YingTV G
 >   ```powershell
 >   & ([scriptblock]::Create((irm https://github.com/coloavs90/YingTV/releases/latest/download/install-yingtv.ps1)))
 >   ```
+
+The installer downloads its tools and looks for TVs on your network. The first time, it will say your TV isn't ready yet and show **your computer's address** (it looks like `192.168.1.20`). Leave the installer window open and go to Part 2.
+
+---
+
+## Part 2 – Turn on Developer Mode on the TV (one time only)
+
+1. On the TV, press **Home** and open **Apps**.
+2. Type **1 2 3 4 5**, **very quickly**: all five numbers within about 1–2 seconds. If you're slower, nothing happens.
+   - **Remote with number buttons:** just press them fast.
+   - **SolarCell or Smart remote** (no number buttons): press the **123** button to bring up the on-screen number pad, then click **1 2 3 4 5** as fast as you can.
+   - **Too hard to click that fast?** Type the numbers with your phone instead (the remote in the **SmartThings** app has a number pad), or with a **Bluetooth keyboard** connected to the TV.
+   - Nothing happened? Stay on the Apps screen and try again, faster.
+3. A **Developer Mode** window appears. Turn it **On**.
+4. In **Host PC IP**, enter the **computer's address the installer showed**, then select **OK**.
+5. **Restart the TV.** Hold the remote's power button until the TV turns off and back on, or unplug the TV for 30 seconds.
+6. When you open **Apps** again, you should see "Developer Mode" at the top. That means it worked.
+
+---
+
+## Part 3 – Finish installing
+
+1. Back at the computer, press Return (Enter on Windows) in the installer window so it looks again. When it lists your TV, press Return (or type its number).
+   - If it still says the TV isn't ready, check that the Host PC IP on the TV matches the address the installer shows, and that you restarted the TV.
+2. **The first time only**, your web browser opens a **Samsung account** sign-in. Sign in. This lets the installer make a free signing certificate for your TV. Then come back to the installer window.
+3. When you see **"Done!"**, YingTV is on your TV and opens by itself.
 
 ---
 
@@ -97,7 +92,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 ## Updating, and more than one TV
 
 - **Updating:** run the installer again. Your settings are kept.
-- **Another TV:** turn on Developer Mode on that TV too (Part 2), then run the installer and pick that TV. It may ask you to sign in to Samsung again so the certificate covers the new TV.
+- **Another TV:** run the installer and turn on Developer Mode on that TV too (Parts 1–2), then pick that TV. It may ask you to sign in to Samsung again so the certificate covers the new TV.
 - **Switching from Tizen Studio:** if you installed YingTV with Tizen Studio before, the installer says it has to remove that copy first, because it was signed with a different certificate. Removing it resets YingTV's settings, so you'll set them again once.
 
 ---
@@ -116,7 +111,8 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 
 | Problem | What to do |
 |---|---|
-| The installer finds no TV, or says it "isn't ready" | Make sure the TV is on and on the same network, and that Developer Mode is on with **your computer's** address as Host PC IP (Part 2). Restart the TV after changing it. If you know the TV's IP address, you can type it instead. |
+| Typing 1 2 3 4 5 on the Apps screen does nothing | You have to type all five within about 1–2 seconds. On a remote without number buttons, press **123** first, then click the numbers on the on-screen pad as fast as you can. If that's too hard, use the number pad in the **SmartThings** app on your phone or a Bluetooth keyboard. |
+| The installer finds no TV, or says it "isn't ready" | Make sure the TV is on and on the same network, and that Developer Mode is on with the address the installer shows as Host PC IP (Part 2). Restart the TV after changing it. If you know the TV's IP address, you can type it instead. |
 | "No Samsung TV answers at …" | The TV is off, asleep, or its IP address changed. Turn it on and run the installer again. |
 | The Samsung sign-in page doesn't open, or the installer keeps waiting | Finish the sign-in in the browser window, then come back to the installer. If no browser window opened, run the installer again. A browser extension that blocks pop-ups or local pages can get in the way. |
 | Windows blocks `apps2samsung-cli.exe` | Windows **Smart App Control** can block tools that aren't signed yet. Use a Mac or Linux computer, or turn Smart App Control off (Windows Security → App & browser control). It can't be turned back on afterwards without resetting Windows, so only do this if you're comfortable with that. |
@@ -130,7 +126,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 
 ## Advanced: install with Tizen Studio
 
-If you prefer Samsung's own developer tools (or are developing YingTV), you can sign and install with **Tizen Studio** instead. This is how YingTV was originally installed. It's Mac-focused and takes 30–45 minutes the first time. Do Part 2 first.
+If you prefer Samsung's own developer tools (or are developing YingTV), you can sign and install with **Tizen Studio** instead. This is how YingTV was originally installed. It's Mac-focused and takes 30–45 minutes the first time. Do Part 2 first, using your computer's own address as Host PC IP. To find it: on a Mac, **System Settings → Wi‑Fi → Details…**; on Windows, **Settings → Network & internet → Properties** (the **IPv4 address**).
 
 **Install Samsung's developer tools (one time only)**
 1. Go to **developer.tizen.org**, open **Tizen Studio**, and download the **macOS installer**.
