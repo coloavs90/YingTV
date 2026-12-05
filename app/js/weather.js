@@ -7,7 +7,7 @@
 
   var REFRESH_MS = 30 * 60 * 1000;
   var RETRY_MS = 5 * 60 * 1000;     // after a failed fetch, try again sooner
-  var CACHE_KEY = 'yingtv.weather.v2';   // settings.js load() checks it too: change both together
+  var CACHE_KEY = 'yingtv.weather.v3';   // settings.js load() checks it too: change both together
   var DAY_MS = 24 * 60 * 60 * 1000;
   var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -30,6 +30,7 @@
       '&longitude=' + list.map(function (c) { return c.lon; }).join(',') +
       '&current=temperature_2m,weather_code,is_day' +
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset' +
+      '&hourly=temperature_2m,precipitation_probability,weather_code' +
       '&timezone=auto&forecast_days=5';
   }
 
@@ -116,6 +117,47 @@
     return { name: isToday ? 'Today' : WEEKDAYS[d.getUTCDay()], date: MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() };
   }
 
+  /* ---------- Rain and snow coming soon ---------- */
+
+  var HOUR_MS = 60 * 60 * 1000;
+  var RAIN_WINDOW_MS = 12 * HOUR_MS;
+  var RAIN_CHANCE = 50;   // percent: the first hour at or above this, with a precipitation code, is "the start"
+
+  function isPrecip(code) {
+    return (code >= 51 && code <= 67) || (code >= 71 && code <= 77) || (code >= 80 && code <= 86) || code >= 95;
+  }
+
+  function precipWord(code) {
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'Snow';
+    return code >= 95 ? 'Storms' : 'Rain';
+  }
+
+  // When it is dry now but precipitation is likely within 12 hours: { word, at (ms), now }.
+  // `now` means the hour has already started. Hours are read in the city's own time zone.
+  function rainSoon(city, nowMs) {
+    var r = city && data[cityKey(city)];
+    if (!r || !r.hourly || !r.hourly.time || !r.current || isPrecip(r.current.weather_code)) return null;
+    var off = r.utc_offset_seconds || 0, now = typeof nowMs === 'number' ? nowMs : Date.now();
+    var hr = r.hourly;
+    for (var i = 0; i < hr.time.length; i++) {
+      var t = localToEpoch(hr.time[i], off);
+      if (!isFinite(t) || t + HOUR_MS <= now) continue;
+      if (t >= now + RAIN_WINDOW_MS) break;
+      if (hr.precipitation_probability[i] >= RAIN_CHANCE && isPrecip(hr.weather_code[i])) {
+        return { word: precipWord(hr.weather_code[i]), at: t, now: t <= now };
+      }
+    }
+    return null;
+  }
+
+  function rainText(city, nowMs) {
+    var rs = rainSoon(city, nowMs);
+    if (!rs) return '';
+    if (rs.now) return rs.word + ' soon';
+    var d = new Date(rs.at + (data[cityKey(city)].utc_offset_seconds || 0) * 1000);
+    return rs.word + ' at ' + S.timeText(d.getUTCHours(), d.getUTCMinutes());
+  }
+
   /* ---------- Cards ---------- */
 
   // The time right now in a city with the given UTC offset, as the clock setting writes it.
@@ -129,6 +171,9 @@
     if (!cardsEl) return;
     [].forEach.call(cardsEl.querySelectorAll('.local'), function (el) {
       if (typeof el.yingOffset === 'number') el.textContent = localNow(el.yingOffset);
+    });
+    [].forEach.call(cardsEl.querySelectorAll('.cond'), function (el) {
+      if (typeof el.yingIdx === 'number') el.textContent = rainText(cities()[el.yingIdx]) || el.yingBase;
     });
   }
 
@@ -180,7 +225,9 @@
       } else {
         var d = describe(r.current.weather_code);
         card.appendChild(h('div', { class: 'mid' }, [tempEl(r.current.temperature_2m), h('span', { html: icon(d[1], r.current.is_day) })]));
-        card.appendChild(h('div', { class: 'meta' }, [h('span', { class: 'cond', text: d[0] }), hiLo(r, todayIndex(r))]));
+        var condEl = h('span', { class: 'cond', text: rainText(city) || d[0] });
+        condEl.yingIdx = i; condEl.yingBase = d[0];   // tickLocal keeps the rain text current
+        card.appendChild(h('div', { class: 'meta' }, [condEl, hiLo(r, todayIndex(r))]));
       }
       // One card per row: Up and Down move between them.
       cardsEl.appendChild(h('div', { class: 'wx-row nav-row' }, card));
@@ -377,6 +424,9 @@
     },
     sun: sun,
     tick: tickLocal,
+    cityKey: cityKey,
+    rainSoon: rainSoon,
+    rainText: rainText,
     PAGE_SIZE: PAGE_SIZE,
     page: function () { return page; },
     setPage: function (n) { setPage(n); onRender(); }

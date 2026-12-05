@@ -1939,6 +1939,99 @@ check('ambient: the next-event line is not cut by the left column', async (page)
   if (r[0] > r[1] + 1) throw new Error('cut: ' + r);
 });
 
+/* ---------- Rain timing ---------- */
+
+// One Open-Meteo answer. offset: the city's UTC offset in seconds; code: the weather now;
+// start: the local hour the hourly list begins at; hours: [probability, weather code] per hour
+// from there (omit for an answer with no hourly data at all).
+function wxFixture(o) {
+  const r = {
+    latitude: 39.7, utc_offset_seconds: o.offset, current: { temperature_2m: 5, weather_code: o.code || 0, is_day: 1 },
+    daily: { time: ['2026-12-05'], weather_code: [0], temperature_2m_max: [8], temperature_2m_min: [-2], precipitation_probability_max: [0], sunrise: ['2026-12-05T07:06'], sunset: ['2026-12-05T16:37'] }
+  };
+  if (o.hours) {
+    const t0 = Date.parse(o.start + ':00Z'), pad = (n) => (n < 10 ? '0' : '') + n;
+    r.hourly = { time: [], temperature_2m: [], precipitation_probability: [], weather_code: [] };
+    for (let i = 0; i < 48; i++) {
+      const d = new Date(t0 + i * 3600000), h = o.hours[i] || [0, 0];
+      r.hourly.time.push(d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + 'T' + pad(d.getUTCHours()) + ':00');
+      r.hourly.temperature_2m.push(5 + i);
+      r.hourly.precipitation_probability.push(h[0]);
+      r.hourly.weather_code.push(h[1]);
+    }
+  }
+  return r;
+}
+
+// Loads the page at 2026-12-05 11:00 in Denver (18:00 UTC) with every city answering with `fix`.
+async function loadWx(page, fix, settings) {
+  await page.unroute(/open-meteo\.com/);
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([fix, fix, fix]) }));
+  await page.addInitScript((s) => { if (s) localStorage.setItem('yingtv.settings.v1', s); }, settings ? JSON.stringify(settings) : null);
+  await page.clock.install({ time: new Date('2026-12-05T18:00:00Z') });
+  await page.goto(URL);
+  await page.waitForFunction(() => /Updated/.test(document.getElementById('weather-status').textContent));
+}
+
+const cond = (page) => page.evaluate(() => document.querySelector('.wx .cond').textContent);
+const DEN = -25200;   // Denver in December; the TV's zone in these tests
+const at3h = (p, c) => [[0, 0], [0, 0], [0, 0], [p, c]];   // from 11:00: the 14:00 hour carries the chance
+
+check('rain: dry now, 50% rain three hours out -> "Rain at 2:00 PM"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(50, 61) }));
+  const t = await cond(page);
+  if (t !== 'Rain at 2:00 PM') throw new Error('cond: ' + t);
+});
+
+check('rain: 49% does not trigger', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(49, 61) }));
+  const t = await cond(page);
+  if (t !== 'Clear') throw new Error('cond: ' + t);
+});
+
+check('rain: already raining -> the condition is unchanged', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, code: 61, start: '2026-12-05T11:00', hours: at3h(90, 61) }));
+  const t = await cond(page);
+  if (t !== 'Rain') throw new Error('cond: ' + t);
+});
+
+check('rain: the current hour already 60% and dry now -> "Rain soon"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: [[60, 61]] }));
+  const t = await cond(page);
+  if (t !== 'Rain soon') throw new Error('cond: ' + t);
+});
+
+check('rain: snow code 73 -> "Snow at"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(70, 73) }));
+  const t = await cond(page);
+  if (t !== 'Snow at 2:00 PM') throw new Error('cond: ' + t);
+});
+
+check('rain: thunderstorm code 95 -> "Storms at"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(70, 95) }));
+  const t = await cond(page);
+  if (t !== 'Storms at 2:00 PM') throw new Error('cond: ' + t);
+});
+
+check('rain: 24-hour clock -> "Rain at 14:00"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(80, 61) }), { clock: '24' });
+  const t = await cond(page);
+  if (t !== 'Rain at 14:00') throw new Error('cond: ' + t);
+});
+
+check('rain: a city three hours ahead of the TV shows its own local hour', async (page) => {
+  // 18:00 UTC is 14:00 in a UTC-4 city; the rain is in its 17:00 hour (10 AM would be the TV's wrong reading).
+  await loadWx(page, wxFixture({ offset: -14400, start: '2026-12-05T14:00', hours: at3h(80, 61) }));
+  const t = await cond(page);
+  if (t !== 'Rain at 5:00 PM') throw new Error('cond: ' + t);
+});
+
+check('rain: no hourly data in the answer -> the card is unchanged', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN }));
+  const t = await cond(page);
+  if (t !== 'Clear') throw new Error('cond: ' + t);
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
