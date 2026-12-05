@@ -145,7 +145,122 @@
   var parts = null;   // the SVG pieces whose colors change during the day
   var skyMode = 'auto', lastKey = '';
 
+  /* ---------- Dithering ----------
+     The sky is a large, gentle gradient. With 256 levels per color channel, a dark night sky
+     only changes by about 10 levels over 500 pixels, so a TV shows wide bands. Newer browsers
+     dither gradients themselves; the older ones in TVs don't. So the picture is put together
+     here in a canvas: the sky, its glow and the darkening behind the clock are computed in
+     full precision, the rest of the SVG (stars, mountains, haze) is drawn by the browser and
+     blended on top, and every pixel gets a tiny random nudge (under one level) before it is
+     rounded. That turns the bands into a smooth fade.
+     It runs only when the colors change (about once a minute around sunrise and sunset), a
+     strip at a time so the remote stays responsive, and the finished picture is swapped in
+     at once. If anything fails, the plain SVG stays on screen. */
+  var canvas = null, svgEl = null, ditherGen = 0, ditherTimer = 0, noise = null, palette = null;
+  var NOISE = 256;
+
+  function noiseTile() {
+    // Triangular noise between -1 and +1 levels, independently for R, G and B.
+    var rand = rng(7), n = new Float32Array(NOISE * NOISE * 3);
+    for (var i = 0; i < n.length; i++) n[i] = rand() - rand();
+    return n;
+  }
+
+  function scheduleDither() {
+    if (!canvas) return;
+    clearTimeout(ditherTimer);
+    ditherTimer = setTimeout(dither, 50);
+  }
+
+  // The sky gradient's color for each row, as floats, and the scrim's opacity for each row.
+  function skyRows(p) {
+    var stops = [[0, rgb(p.sky[0])], [0.45, rgb(p.sky[1])], [0.7, rgb(p.sky[2])], [1, rgb(p.sky[2])]];
+    var rows = new Float32Array(H * 3), scrim = new Float32Array(H);
+    for (var y = 0; y < H; y++) {
+      var t = (y + 0.5) / H, j = 0;
+      while (j < stops.length - 2 && t > stops[j + 1][0]) j++;
+      var u = Math.min(1, Math.max(0, (t - stops[j][0]) / (stops[j + 1][0] - stops[j][0])));
+      for (var k = 0; k < 3; k++) rows[y * 3 + k] = stops[j][1][k] + (stops[j + 1][1][k] - stops[j][1][k]) * u;
+      scrim[y] = y < 520 ? p.scrim * (1 - (y + 0.5) / 520) : 0;
+    }
+    return { rows: rows, scrim: scrim };
+  }
+
+  function dither() {
+    var gen = ++ditherGen, started = Date.now(), p = palette;
+    if (!p) return;
+    // Everything but the sky, glow and scrim, which are computed below.
+    var copy = svgEl.cloneNode(true);
+    Array.prototype.slice.call(copy.querySelectorAll('[data-sky]')).forEach(function (e) { e.parentNode.removeChild(e); });
+    copy.setAttribute('xmlns', NS);
+    copy.setAttribute('width', W);
+    copy.setAttribute('height', H);
+    copy.removeAttribute('id');
+    var img = new Image();
+    img.onload = function () {
+      if (gen !== ditherGen) return;
+      var off = document.createElement('canvas');
+      off.width = W; off.height = H;
+      var ctx = off.getContext('2d');
+      try { ctx.drawImage(img, 0, 0, W, H); } catch (e) { return fail(); }
+      if (!noise) noise = noiseTile();
+      var sky = skyRows(p), rows = sky.rows, SC = rgb('#04101f');
+      // The glow: a radial gradient over the whole sky, in two color stops plus a fade to clear.
+      var gcx = p.glowX * W, gcy = 0.62 * H, grx = 0.55 * W, gry = 0.55 * H;
+      var g0 = rgb(p.glow[0]), g1 = rgb(p.glow[2]), ga0 = p.glow[1], ga1 = p.glow[3];
+      var STRIP = 54, y0 = 0;   // rows per step: short enough that a slow TV still responds to the remote
+      (function strip() {
+        if (gen !== ditherGen) return;
+        var n = Math.min(STRIP, H - y0), data;
+        try { data = ctx.getImageData(0, y0, W, n); } catch (e) { return fail(); }
+        var d = data.data, i = 0;
+        for (var y = y0; y < y0 + n; y++) {
+          var nRow = (y % NOISE) * NOISE * 3, dy = (y + 0.5 - gcy) / gry, dy2 = dy * dy;
+          var sr = rows[y * 3], sg = rows[y * 3 + 1], sb = rows[y * 3 + 2], sa = sky.scrim[y];
+          for (var x = 0; x < W; x++, i += 4) {
+            var dx = (x + 0.5 - gcx) / grx, t = Math.sqrt(dx * dx + dy2), r = sr, g = sg, b = sb, ga, u;
+            if (t < 1) {
+              if (t < 0.5) { u = t * 2; ga = ga0 + (ga1 - ga0) * u; }
+              else { u = 1; ga = ga1 * (1 - (t - 0.5) * 2); }
+              r += ((g0[0] + (g1[0] - g0[0]) * u) - r) * ga;
+              g += ((g0[1] + (g1[1] - g0[1]) * u) - g) * ga;
+              b += ((g0[2] + (g1[2] - g0[2]) * u) - b) * ga;
+            }
+            if (sa > 0) { r += (SC[0] - r) * sa; g += (SC[1] - g) * sa; b += (SC[2] - b) * sa; }   // over the glow
+            var a = d[i + 3] / 255;   // the browser-drawn layer on top
+            if (a > 0) { r += (d[i] - r) * a; g += (d[i + 1] - g) * a; b += (d[i + 2] - b) * a; }
+            var k = nRow + (x % NOISE) * 3;
+            d[i] = r + noise[k]; d[i + 1] = g + noise[k + 1]; d[i + 2] = b + noise[k + 2];   // rounded and clamped by the array
+            d[i + 3] = 255;
+          }
+        }
+        ctx.putImageData(data, 0, y0);
+        y0 += n;
+        if (y0 < H) { setTimeout(strip, 0); return; }
+        canvas.getContext('2d').drawImage(off, 0, 0);
+        canvas.style.visibility = 'visible';
+        window.__ditherMs = Date.now() - started;   // for testing
+      })();
+    };
+    img.onerror = fail;
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+  }
+
+  // Can't dither here (for example, the browser won't read the drawn pixels back): show the SVG.
+  function fail() {
+    if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+    canvas = null;
+  }
+
   function draw(svg) {
+    svgEl = svg;
+    if (window.Uint8ClampedArray && window.XMLSerializer) {
+      canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      canvas.id = 'scenery-dithered';
+      canvas.style.visibility = 'hidden';
+      svg.parentNode.insertBefore(canvas, svg.nextSibling);
+    }
     var rand = rng(1994);
     var defs = el('defs', {}, svg);
     parts = { sky: [], glow: [], mist: [], layers: [] };
@@ -166,8 +281,9 @@
     parts.mist.push(el('stop', { offset: '0.5' }, mist));
     parts.mist.push(el('stop', { offset: '1', 'stop-opacity': '0' }, mist));
 
-    el('rect', { x: 0, y: 0, width: W, height: H, fill: 'url(#sky)' }, svg);
-    el('rect', { x: 0, y: 0, width: W, height: H, fill: 'url(#glow)' }, svg);
+    // data-sky: drawn by the dithering code instead when it runs (see above).
+    el('rect', { x: 0, y: 0, width: W, height: H, fill: 'url(#sky)', 'data-sky': 1 }, svg);
+    el('rect', { x: 0, y: 0, width: W, height: H, fill: 'url(#glow)', 'data-sky': 1 }, svg);
 
     // Stars in the upper sky.
     parts.stars = el('g', { fill: '#dfe7f5' }, svg);
@@ -184,7 +300,7 @@
     var scrim = el('linearGradient', { id: 'scrim', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
     el('stop', { offset: '0', 'stop-color': '#04101f', 'stop-opacity': '1' }, scrim);
     el('stop', { offset: '1', 'stop-color': '#04101f', 'stop-opacity': '0' }, scrim);
-    parts.scrim = el('rect', { x: 0, y: 0, width: W, height: 520, fill: 'url(#scrim)', opacity: 0 }, svg);
+    parts.scrim = el('rect', { x: 0, y: 0, width: W, height: 520, fill: 'url(#scrim)', opacity: 0, 'data-sky': 1 }, svg);
 
     // Mountain ranges, far to near.
     var layers = [
@@ -247,6 +363,7 @@
     var key = JSON.stringify(p);
     if (key === lastKey) return;
     lastKey = key;
+    palette = p;
 
     parts.sky[0].setAttribute('stop-color', p.sky[0]);
     parts.sky[1].setAttribute('stop-color', p.sky[1]);
@@ -278,6 +395,7 @@
       L.bottom.setAttribute('stop-color', mixColor(p.far[1], p.near[1], t));
       if (L.trees) L.trees.setAttribute('fill', top);
     });
+    scheduleDither();
   }
 
   // A fixed look for screenshots and the browser preview: index.html?sky=dawn (or day, dusk, night).

@@ -293,7 +293,7 @@
   function openAppPicker() {
     var scope, grid = h('div', { class: 'scroller grid' }, h('p', { class: 'note', text: 'Looking for apps on this TV…' }));
     var ov = overlay('Add an app', 'Back to close', [
-      h('p', { class: 'note', text: 'Everything installed on this TV. Pick one to add it to the home screen.' }), grid
+      h('p', { class: 'note', text: 'Pick an app to add it to the home screen. Popular apps come first; everything else on this TV is below, A to Z.' }), grid
     ]);
     ov.firstChild.className += ' picker';
     scope = N.openOverlay(ov, { scroller: grid });
@@ -307,13 +307,32 @@
       }
       var tiles = S.get().tiles, have = {};
       tiles.forEach(function (t) { have[S.tileKey(t)] = true; });
-      var rowEl = null;
-      apps.forEach(function (a, i) {
+      // Popular apps (in their usual order) first, then the rest A to Z (listApps sorts by name).
+      var popular = apps.filter(function (a) { return a.popular >= 0; })
+        .sort(function (a, b) { return a.popular - b.popular; });
+      var others = apps.filter(function (a) { return a.popular < 0; });
+      if (popular.length) {
+        section('Popular', popular);
+        if (others.length) section('Other apps on this TV', others);
+      } else {
+        section(null, others);
+      }
+      N.refresh(scope);
+
+      function section(title, list) {
+        if (title) grid.appendChild(h('h3', { class: 'pick-head', text: title }));
+        var rowEl = null;
+        list.forEach(function (a, i) {
+          if (i % PER_ROW === 0) { rowEl = h('div', { class: 'pick-row nav-row' }); grid.appendChild(rowEl); }
+          rowEl.appendChild(pickButton(a));
+        });
+      }
+
+      function pickButton(a) {
         var tile = a.builtin ? { key: a.builtin } : { id: a.id, name: a.name, icon: a.icon || '' };
         var info = L.tileInfo(tile) || { name: a.name, img: a.icon };
         var added = !!have[S.tileKey(tile)];
-        if (i % PER_ROW === 0) { rowEl = h('div', { class: 'pick-row nav-row' }); grid.appendChild(rowEl); }
-        rowEl.appendChild(h('button', {
+        return h('button', {
           class: 'pick nav-item' + (added ? ' added' : ''), 'data-nav-id': 'app:' + a.id,
           onselect: function () {
             if (added) { N.toast(a.name + ' is already on the home screen'); return; }
@@ -322,9 +341,8 @@
             N.pop();
             N.toast('Added ' + a.name + ' to the home screen');
           }
-        }, [L.iconEl(info), h('span', { class: 'pname', text: a.name }), added ? h('span', { class: 'badge', text: '✓ Added' }) : null]));
-      });
-      N.refresh(scope);
+        }, [L.iconEl(info), h('span', { class: 'pname', text: a.name }), added ? h('span', { class: 'badge', text: '✓ Added' }) : null]);
+      }
     });
   }
 

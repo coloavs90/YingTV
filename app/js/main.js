@@ -41,42 +41,33 @@
   }
 
   /* ---------- App tiles ---------- */
-  var appsRow, appsOffset = 0;
+  var appsRow;
 
   function renderTiles() {
-    var tiles = S.get().tiles, shown = 0;
+    var buttons = [];
     appsRow.innerHTML = '';
-    tiles.forEach(function (t) {
+    S.get().tiles.forEach(function (t) {
       var info = L.tileInfo(t);
       if (!info) return;
-      shown++;
-      appsRow.appendChild(h('button', {
+      buttons.push(h('button', {
         class: 'tile app nav-item', 'data-nav-id': 'tile:' + info.key,
         onselect: function () { L.launchTile(t); }
       }, [L.iconEl(info), h('span', { class: 'label', text: info.name })]));
     });
-    if (!shown) {
-      appsRow.appendChild(h('button', {
+    if (!buttons.length) {
+      buttons.push(h('button', {
         class: 'tile app add nav-item', 'data-nav-id': 'tile:add',
         onselect: function () { window.YingSettingsUI.openAppPicker(); }
       }, [h('span', { class: 'icon plus', text: '+' }), h('span', { class: 'label', text: 'Add an app' })]));
     }
-    // Up to 5 tiles share the row; more than that keep a fixed width and the row scrolls.
-    appsRow.className = 'row apps nav-row' + (shown > 5 ? ' scrolling' : '');
-    appsOffset = 0;
-    scrollApps(null);
-  }
-
-  // Slides the app row so the focused tile is fully visible.
-  function scrollApps(el) {
-    var view = appsRow.parentNode.clientWidth - 120;   // the viewport has 60px padding each side
-    if (el && el.parentNode === appsRow) {
-      var left = el.offsetLeft, right = left + el.offsetWidth;
-      if (left + appsOffset < 0) appsOffset = -left;
-      else if (right + appsOffset > view) appsOffset = view - right;
+    // Every tile always fits on screen: up to 6 share one row (6 at a smaller size); 7 to 12 go
+    // on two rows, the top row taking the extra one. Each row is a nav-row, so Up/Down move
+    // between them.
+    var n = buttons.length, perRow = n > 6 ? Math.ceil(n / 2) : n;
+    appsRow.className = 'apps' + (n > 6 ? ' two-rows cols-' + perRow : n === 6 ? ' size-l' : '');
+    for (var i = 0; i < n; i += perRow) {
+      appsRow.appendChild(h('div', { class: 'row nav-row' }, buttons.slice(i, i + perRow)));
     }
-    if (!appsRow.classList.contains('scrolling')) appsOffset = 0;
-    appsRow.style.webkitTransform = appsRow.style.transform = appsOffset ? 'translateX(' + appsOffset + 'px)' : '';
   }
 
   function firstTile() { return appsRow.querySelector('.nav-item'); }
@@ -161,7 +152,6 @@
       onBack: function () { N.focus(firstTile()); },
       onEdge: onEdge,
       onFocus: function (el) {
-        scrollApps(el);
         root.classList.toggle('wx-focus', el.classList.contains('wx'));
       }
     });

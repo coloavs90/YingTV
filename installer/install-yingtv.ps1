@@ -305,7 +305,17 @@ if ($jellyfin -eq 'ask') {
 $jellyfinOk = $true
 if ($jellyfin -eq 'yes') {
   Step "5. Installing Jellyfin on $Tv"
-  $jellyfinOk = InstallApp 'jellyfin' 'Jellyfin' "Jellyfin's saved servers and sign-in on this TV"
+  # The catalog has many Jellyfin apps. The official client is listed as "Jellyfin - <build date>",
+  # a name that changes with every build, so look it up; its default file is the plain Jellyfin.wgt.
+  # If it can't be found, the name 'jellyfin' makes InstallApp list the matches and ask.
+  $jfName = 'jellyfin'
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try {
+    foreach ($line in (& $Cli catalog jellyfin --plain 2>$null)) {
+      if ("$line" -match '^(Jellyfin - \d.*?)\s+\[') { $jfName = $Matches[1]; break }
+    }
+  } catch { } finally { $ErrorActionPreference = $old }
+  $jellyfinOk = InstallApp $jfName 'Jellyfin' "Jellyfin's saved servers and sign-in on this TV"
   Say ''
   if ($jellyfinOk) { Good "Jellyfin is on your TV too. Open it and enter your Jellyfin server's address." }
   else { Warn "YingTV is installed; only Jellyfin didn't. Run this again with -WithJellyfin to retry it." }

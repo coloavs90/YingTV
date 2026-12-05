@@ -375,7 +375,11 @@ fi
 JELLYFIN_OK=0
 if [ "$JELLYFIN" = yes ]; then
   step "5. Installing Jellyfin on $TV"
-  if install_app jellyfin Jellyfin "Jellyfin's saved servers and sign-in on this TV"; then
+  # The catalog has many Jellyfin apps. The official client is listed as "Jellyfin - <build date>",
+  # a name that changes with every build, so look it up; its default file is the plain Jellyfin.wgt.
+  # If it can't be found, the name "jellyfin" makes install_app list the matches and ask.
+  JF_NAME="$("$CLI" catalog jellyfin --plain 2>/dev/null | sed -n 's/^\(Jellyfin - [0-9][^[]*[^ []\)  *\[.*/\1/p' | head -1)"
+  if install_app "${JF_NAME:-jellyfin}" Jellyfin "Jellyfin's saved servers and sign-in on this TV"; then
     JELLYFIN_OK=1
     say ""
     say "${GRN}${B}Jellyfin is on your TV too.${R} Open it and enter your Jellyfin server's address."
