@@ -1,5 +1,5 @@
-# Quick checks on every pull request and push to main: the TV app's JavaScript parses,
-# and the installers pass their linters.
+# Quick checks on every pull request and push to main: the TV app's JavaScript parses, the
+# calendar reader's tests pass, and the installers pass their linters.
 name: Checks
 
 on:
@@ -18,6 +18,9 @@ jobs:
 
       - name: JavaScript parses
         run: for f in app/js/*.js; do node --check "$f"; done
+
+      - name: Calendar reader tests
+        run: node tools/test-calendar.js
 
       - name: Shell installer (bash -n, ShellCheck)
         run: |
