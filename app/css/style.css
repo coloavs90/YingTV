@@ -28,7 +28,7 @@ html, body {
   background: #0a0f17;
 }
 
-#scenery, #scenery-dithered { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+#scenery { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 
 #ui {
   position: absolute;
@@ -121,8 +121,6 @@ header {
 /* ---------- Rows & tiles ---------- */
 main { margin-top: 150px; }
 
-/* The padding leaves room for the focus glow, which would otherwise be clipped. */
-.apps-viewport { overflow: hidden; margin: -40px -60px; padding: 40px 60px; }
 
 .row { display: -webkit-flex; display: flex; }
 .row .tile + .tile { margin-left: 40px; }
