@@ -993,10 +993,45 @@ async function seasonPage(page, when, settings) {
 const capShown = (page) => page.evaluate(() => { const c = document.querySelector('#scenery .snowcap'); return !!c && c.getAttribute('display') !== 'none'; });
 const bursts = (page) => page.evaluate(() => document.querySelectorAll('#fireworks .burst').length);
 
-check('seasons: the mountains are the same shape as before snowcaps existed', async (page) => {
-  await seasonPage(page, new Date('2026-07-10T18:00:00Z'));
-  const sig = await page.evaluate(() => { let h = 0; const s = [].map.call(document.querySelectorAll('#scenery > path:not(.snowcap), #scenery > g path'), (e) => e.getAttribute('d')).join('|'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ':' + h; });
-  if (sig !== '14032:-1376542910') throw new Error('ridges changed: ' + sig);
+const mix = (a, b, t) => { const c = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const x = c(a), y = c(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+
+check('scenery: seven folded peaks, no trees, ground below the panels', async (page) => {
+  const r = await page.evaluate(() => {
+    const s = document.getElementById('scenery'), g = s.querySelector('rect.ground');
+    const low = Math.max.apply(null, ['.settings-row', '#agenda .agenda-card', '#weather-cards'].map((q) => document.querySelector(q).getBoundingClientRect().bottom));
+    return { lit: s.querySelectorAll('polygon.lit').length, dark: s.querySelectorAll('polygon.dark').length, paths: s.querySelectorAll('path').length,
+      circles: s.querySelectorAll('circle').length, ids: s.querySelectorAll('[id]').length, gy: g && +g.getAttribute('y'), gh: g && +g.getAttribute('height'), low };
+  });
+  if (r.lit !== 7 || r.dark !== 7 || r.paths !== 0 || r.circles !== 170 || r.ids !== 0) throw new Error(JSON.stringify(r));
+  if (r.gy !== 1036 || r.gh !== 44 || r.low > r.gy - 20) throw new Error('ground ' + JSON.stringify(r));
+});
+
+check('scenery: the day palette, faces lit on the left and shaded on the right', async (page) => {
+  await page.goto(URL + '?sky=day'); await page.waitForSelector('.tile.app');
+  const r = await page.evaluate(() => { const s = document.getElementById('scenery'), f = (q) => s.querySelector(q) && s.querySelector(q).getAttribute('fill');
+    const lit1 = s.querySelector('polygon.lit[data-peak="1"]');
+    return { sky: f('rect.sky'), ground: f('rect.ground'), lit1: f('polygon.lit[data-peak="1"]'), dark1: f('polygon.dark[data-peak="1"]'),
+      lit5: f('polygon.lit[data-peak="5"]'), pts: lit1 && lit1.getAttribute('points'),
+      dark: document.documentElement.classList.contains('sky-dark'), stars: +s.querySelector('g').getAttribute('opacity') }; });
+  if (r.sky !== '#5c8ccf' || r.ground !== '#1b2a42' || r.lit1 !== '#93b3dd' || r.dark1 !== mix('#93b3dd', '#16284f', 0.16)) throw new Error(JSON.stringify(r));
+  if (r.lit5 !== mix('#93b3dd', '#2d4669', 0.93) || (r.pts || '').replace(/\s+/g, ' ').trim() !== '780,1080 1380,330 1380,1080' || r.dark || r.stars !== 0) throw new Error(JSON.stringify(r));
+});
+
+check('scenery: between dawn and day every color is a real color', async (page) => {
+  // 20 minutes after sunrise: between the dawn and day palettes.
+  const fills = await page.evaluate(() => { const rise = Date.now() - 20 * 60000; YingScenery.setMode('auto'); YingScenery.update({ sunrise: rise, sunset: rise + 9 * 3600000 });
+    return [].map.call(document.querySelectorAll('#scenery > rect, #scenery polygon.lit, #scenery polygon.dark'), (e) => e.getAttribute('fill')); });
+  const bad = fills.filter((f) => !/^#[0-9a-f]{6}$/.test(f || ''));
+  if (fills.length < 16 || bad.length || fills.indexOf('#5c8ccf') >= 0 || fills.indexOf('#6a6899') >= 0) throw new Error('fills ' + fills.slice(0, 4) + ' bad ' + bad);
+});
+
+check('scenery: the Settings thumbnails show the new peaks in today\'s colors', async (page) => {
+  // Snowfall and Rain drift the live #scenery itself (the drift checks); the picker's stills clone it.
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const r = await page.evaluate(() => { const m = document.querySelector('.mini-scenery'), live = document.getElementById('scenery'), sky = (e) => e.querySelector('rect.sky');
+    return m && { n: m.querySelectorAll('polygon.lit').length, sky: sky(m) && sky(m).getAttribute('fill'), live: sky(live) && sky(live).getAttribute('fill') }; });
+  if (!r || r.n !== 7 || !r.sky || r.sky !== r.live) throw new Error(JSON.stringify(r));
 });
 
 check('seasons: in December, snow on the peaks and a countdown under the date', async (page) => {

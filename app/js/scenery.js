@@ -1,8 +1,9 @@
-/* Layered mountain landscape, drawn once as SVG at startup (deterministic, no images).
-   Flat colors only: a solid sky and five ridges, each one solid shade, lighter and hazier in
-   the distance and darker up close. Big, gentle gradients show as visible bands on TVs, so
-   there are none. The colors follow the time of day (night, dawn, daytime blue, dusk), timed
-   from the first weather city's sunrise and sunset. */
+/* "Folded paper" mountains, drawn once as SVG at startup (deterministic, no images): seven flat
+   peaks in three rows, each two triangles (a lit face on the left, a shaded one on the right),
+   with a thin flat shadow under each row, small snowcaps on the two tall peaks (more snow in
+   winter) and a ground band along the bottom. Flat colors only: big, gentle gradients show as
+   visible bands on TVs. The colors follow the time of day (night, dawn, daytime blue, dusk),
+   timed from the first weather city's sunrise and sunset. */
 (function () {
   'use strict';
   var NS = 'http://www.w3.org/2000/svg';
@@ -10,14 +11,25 @@
   var MIN = 60 * 1000;
 
   /* ---------- Palettes ----------
-     sky: the sky's color · far/near: the farthest and nearest ridges; the ones between blend
-     from one to the other · stars: how visible the stars are · snow: the line along the peaks. */
+     sky · far/near: the lit faces of the farthest and nearest peaks; the ones between blend
+     from one to the other · shade: what shaded faces lean toward · ground: the band along the
+     bottom · snow: the snow's lit color · stars: how visible the stars are. */
   var PHASES = {
-    night: { sky: '#0b1322', stars: 1, snow: ['#c9d6ea', 0.35], far: '#243048', near: '#090d14' },
-    dawn: { sky: '#565683', stars: 0.12, snow: ['#ffd6c0', 0.6], far: '#686587', near: '#10111a' },
-    day: { sky: '#3772b8', stars: 0, snow: ['#ffffff', 0.8], far: '#6883a5', near: '#101b15' },
-    dusk: { sky: '#35264d', stars: 0.25, snow: ['#ffc4a0', 0.55], far: '#4b3e5f', near: '#0f0c14' }
+    night: { sky: '#0e1829', far: '#2c3b59', near: '#0d1424', shade: '#03060c', ground: '#070b14', snow: '#aebdd6', stars: 1 },
+    dawn: { sky: '#6a6899', far: '#8f87ae', near: '#1e1d34', shade: '#1a1430', ground: '#121220', snow: '#ffdccb', stars: 0.12 },
+    day: { sky: '#5c8ccf', far: '#93b3dd', near: '#2d4669', shade: '#16284f', ground: '#1b2a42', snow: '#f4f7fc', stars: 0 },
+    dusk: { sky: '#47366a', far: '#6f5b88', near: '#1a1429', shade: '#120a22', ground: '#100c18', snow: '#ffcaa8', stars: 0.25 }
   };
+
+  /* The peaks, back row to front: [x of the summit, y of the summit, width at the bottom,
+     height, snow depth all year, snow depth in winter, where its color sits between far (0)
+     and near (1)]. A peak's number (data-peak) is its place in this list, 0 to 6. */
+  var ROWS = [
+    { shadow: 0.18, peaks: [[560, 380, 1100, 700, 95, 150, 0.02], [1380, 330, 1200, 750, 120, 185, 0]] },
+    { shadow: 0.2, peaks: [[250, 560, 900, 520, 0, 70, 0.55], [980, 600, 1000, 480, 0, 60, 0.58], [1750, 540, 900, 540, 0, 75, 0.52]] },
+    { shadow: 0.22, peaks: [[600, 760, 1300, 320, 0, 0, 0.93], [1500, 740, 1300, 340, 0, 0, 0.9]] }
+  ];
+  var GROUND_Y = 1036;
 
   // When each palette is reached, in minutes relative to sunrise / sunset. Between two of
   // these the colors blend smoothly; outside them it's night.
@@ -117,49 +129,23 @@
     return e;
   }
 
-  // Midpoint displacement ridge line: returns array of y values sampled across the width.
-  function ridge(rand, base, amp, rough, levels) {
-    var n = Math.pow(2, levels);
-    var ys = new Array(n + 1);
-    ys[0] = base - rand() * amp * 0.6;
-    ys[n] = base - rand() * amp * 0.6;
-    var step = n, scale = amp;
-    while (step > 1) {
-      var half = step / 2;
-      for (var i = half; i < n; i += step) {
-        ys[i] = (ys[i - half] + ys[i + half]) / 2 + (rand() - 0.5) * scale;
-      }
-      scale *= rough;
-      step = half;
-    }
-    return ys;
-  }
-
-  function ridgePath(ys) {
-    var dx = W / (ys.length - 1);
-    var d = 'M0 ' + H + ' L0 ' + ys[0].toFixed(1);
-    for (var i = 1; i < ys.length; i++) d += ' L' + (i * dx).toFixed(1) + ' ' + ys[i].toFixed(1);
-    return d + ' L' + W + ' ' + H + ' Z';
-  }
-
-  function yAt(ys, x) {
-    var dx = W / (ys.length - 1);
-    var i = Math.min(ys.length - 2, Math.floor(x / dx));
-    var t = (x - i * dx) / dx;
-    return ys[i] * (1 - t) + ys[i + 1] * t;
+  // A peak's two faces: the lit one left of the summit, the shaded one right of it.
+  function facePts(x, y, w, h) {
+    var l = x - w / 2, r = x + w / 2, b = y + h;
+    return [l + ',' + b + ' ' + x + ',' + y + ' ' + x + ',' + b, x + ',' + y + ' ' + r + ',' + b + ' ' + x + ',' + b];
   }
 
   var parts = null;   // the SVG pieces whose colors change during the day
   var skyMode = 'auto', lastKey = '';
 
   function draw(svg) {
-    var rand = rng(1994);
-    parts = { layers: [] };
+    var rand = rng(1994), n = 0;
+    parts = { peaks: [] };
 
-    parts.sky = el('rect', { x: 0, y: 0, width: W, height: H }, svg);
+    parts.sky = el('rect', { class: 'sky', x: 0, y: 0, width: W, height: H }, svg);
 
     // Stars in the upper sky.
-    parts.stars = el('g', { fill: '#dfe7f5' }, svg);
+    parts.stars = el('g', { class: 'stars', fill: '#dfe7f5' }, svg);
     for (var s = 0; s < 170; s++) {
       var sy = Math.pow(rand(), 1.6) * 560;
       el('circle', {
@@ -169,53 +155,26 @@
       }, parts.stars);
     }
 
-    // Mountain ranges, far to near.
-    var layers = [
-      { base: 560, amp: 320, rough: 0.56, snow: true },
-      { base: 660, amp: 230, rough: 0.55 },
-      { base: 770, amp: 150, rough: 0.52 },
-      { base: 870, amp: 110, rough: 0.5 },
-      { base: 975, amp: 70, rough: 0.48, trees: true }
-    ];
-
-    layers.forEach(function (L) {
-      var ys = ridge(rand, L.base, L.amp, L.rough, 7);
-      var part = { shape: el('path', { d: ridgePath(ys) }, svg) };
-
-      if (L.snow) {
-        // Thin highlight along the highest peaks.
-        var minY = Math.min.apply(null, ys);
-        var snowLine = minY + 55;
-        var dx = W / (ys.length - 1), d = '';
-        for (var i = 1; i < ys.length; i++) {
-          if (ys[i] < snowLine && ys[i - 1] < snowLine) {
-            d += 'M' + ((i - 1) * dx).toFixed(1) + ' ' + ys[i - 1].toFixed(1) +
-                 ' L' + (i * dx).toFixed(1) + ' ' + ys[i].toFixed(1) + ' ';
-          }
-        }
-        if (d) parts.snow = el('path', { d: d, 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }, svg);
-
-        // Winter snowcaps: everything above a ragged line near the tops, cut to the ridge's shape.
-        var clip = el('clipPath', { id: 'far-ridge' }, el('defs', {}, svg));
-        el('path', { d: ridgePath(ys) }, clip);
-        // Its own random numbers, so the ridges after it keep their shapes.
-        var capRand = rng(2026), capLine = minY + 85, cap = 'M0 0 L' + W + ' 0';
-        for (var cx = W; cx >= 0; cx -= 24) cap += ' L' + cx + ' ' + (capLine + (capRand() - 0.5) * 26 + (yAt(ys, cx) - minY) * 0.35).toFixed(1);
-        parts.cap = el('path', { class: 'snowcap', d: cap + ' Z', 'clip-path': 'url(#far-ridge)', display: 'none' }, svg);
-      }
-
-      if (L.trees) {
-        part.trees = el('g', {}, svg);
-        var x = 0;
-        while (x < W) {
-          var th = 22 + rand() * 46, w = th * (0.32 + rand() * 0.12);
-          var y = yAt(ys, x) + 6;
-          el('path', { d: 'M' + (x - w / 2).toFixed(1) + ' ' + y.toFixed(1) + ' L' + x.toFixed(1) + ' ' + (y - th).toFixed(1) + ' L' + (x + w / 2).toFixed(1) + ' ' + y.toFixed(1) + ' Z' }, part.trees);
-          x += 7 + rand() * 22;
-        }
-      }
-      parts.layers.push(part);
+    // Each row: a flat shadow just below it, then its peaks.
+    ROWS.forEach(function (row) {
+      var shadow = el('g', { class: 'shadow', transform: 'translate(0,8)', fill: '#000', opacity: row.shadow }, svg);
+      row.peaks.forEach(function (g) {
+        var f = facePts(g[0], g[1], g[2], g[3]);
+        el('polygon', { points: f[0] }, shadow);
+        el('polygon', { points: f[1] }, shadow);
+      });
+      row.peaks.forEach(function (g) {
+        var f = facePts(g[0], g[1], g[2], g[3]);
+        parts.peaks.push({
+          t: g[6],
+          lit: el('polygon', { class: 'lit', 'data-peak': n, points: f[0] }, svg),
+          dark: el('polygon', { class: 'dark', 'data-peak': n, points: f[1] }, svg)
+        });
+        n++;
+      });
     });
+
+    parts.ground = el('rect', { class: 'ground', x: 0, y: GROUND_Y, width: W, height: H - GROUND_Y }, svg);
 
     apply(PHASES.night);
   }
@@ -231,19 +190,13 @@
     var k = rgb(p.sky);
     document.documentElement.classList.toggle('sky-dark', k[0] * 0.3 + k[1] * 0.59 + k[2] * 0.11 < 26);
     parts.stars.setAttribute('opacity', p.stars.toFixed(3));
-    if (parts.snow) {
-      parts.snow.setAttribute('stroke', p.snow[0]);
-      parts.snow.setAttribute('stroke-opacity', p.snow[1].toFixed(3));
-    }
+    parts.ground.setAttribute('fill', p.ground);
 
-    if (parts.cap) parts.cap.setAttribute('fill', mixColor(p.far, p.snow[0], Math.min(1, p.snow[1] * 0.9)));
-
-    // Atmospheric perspective: far ridges take the haze color, near ones stay dark.
-    var n = parts.layers.length;
-    parts.layers.forEach(function (L, i) {
-      var c = mixColor(p.far, p.near, Math.pow(i / (n - 1), 0.8));
-      L.shape.setAttribute('fill', c);
-      if (L.trees) L.trees.setAttribute('fill', c);
+    // Atmospheric perspective: far peaks take the haze color, near ones stay dark.
+    parts.peaks.forEach(function (pk) {
+      var lit = mixColor(p.far, p.near, pk.t);
+      pk.lit.setAttribute('fill', lit);
+      pk.dark.setAttribute('fill', mixColor(lit, p.shade, 0.16));
     });
   }
 
@@ -262,6 +215,6 @@
     update: update,
     estimate: estimate,
     setMode: function (mode) { skyMode = mode; },
-    setSnowcaps: function (on) { if (parts && parts.cap) parts.cap.setAttribute('display', on ? 'inline' : 'none'); }
+    setSnowcaps: function (on) {}
   };
 })();
