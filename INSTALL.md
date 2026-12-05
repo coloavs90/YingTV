@@ -19,7 +19,12 @@ Make sure the TV is **on**. Then get YingTV onto your computer: on the [YingTV G
 
 **On a Mac**
 1. In the **YingTV** folder, double-click **Install on TV.command**.
-   - If the Mac says it can't be opened, right-click the file, choose **Open**, then click **Open** again.
+   - **The first time, the Mac will probably block it** with a security warning (for example, "Apple could not verify…" or "can't be opened"). Click **Done** (or **OK**), then:
+     1. Open **System Settings** (from the Apple menu) and click **Privacy & Security**.
+     2. Scroll down to the **Security** section. Next to the message about **Install on TV.command**, click **Open Anyway**.
+     3. Enter your Mac password if asked, and click **Open Anyway** again in the window that appears.
+
+     You only need to do this once. (On older macOS versions you can instead right-click the file, choose **Open**, then click **Open**.)
 
 **On Windows**
 1. In the **YingTV** folder, double-click **Install on TV (Windows).bat**.
@@ -112,6 +117,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 | Problem | What to do |
 |---|---|
 | Typing 1 2 3 4 5 on the Apps screen does nothing | You have to type all five within about 1–2 seconds. On a remote without number buttons, press **123** first, then click the numbers on the on-screen pad as fast as you can. If that's too hard, use the number pad in the **SmartThings** app on your phone or a Bluetooth keyboard. |
+| The Mac won't open **Install on TV.command** ("Apple could not verify…" or "can't be opened") | Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about the file. Then open it again (Part 1). |
 | The installer finds no TV, or says it "isn't ready" | Make sure the TV is on and on the same network, and that Developer Mode is on with the address the installer shows as Host PC IP (Part 2). Restart the TV after changing it. If you know the TV's IP address, you can type it instead. |
 | "No Samsung TV answers at …" | The TV is off, asleep, or its IP address changed. Turn it on and run the installer again. |
 | The Samsung sign-in page doesn't open, or the installer keeps waiting | Finish the sign-in in the browser window, then come back to the installer. If no browser window opened, run the installer again. A browser extension that blocks pop-ups or local pages can get in the way. |
@@ -158,7 +164,7 @@ If you prefer Samsung's own developer tools (or are developing YingTV), you can 
 For several TVs, add every TV in Device Manager **before** making the certificate; all connected TVs are included. If you already made one, delete the `YingTV` profile in Certificate Manager and make it again.
 
 **Install**
-1. In the **YingTV** folder, double-click **Install with Tizen Studio.command**.
+1. In the **YingTV** folder, double-click **Install with Tizen Studio.command**. If the Mac blocks it, allow it in **System Settings → Privacy & Security → Open Anyway**, as in Part 1.
 2. Type the **TV's** IP address and press Return.
 3. When it asks for the certificate profile name, just press Return (it uses `YingTV`).
 4. When you see **"Done!"**, YingTV is on your TV. To update later, run it again.

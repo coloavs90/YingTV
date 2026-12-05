@@ -47,7 +47,7 @@ Download this repository (green **Code** button → **Download ZIP**), open the 
 
 | Mac | Windows | Linux |
 |---|---|---|
-| **`Install on TV.command`**<br><sub>Blocked? Right-click → **Open** → **Open**</sub> | **`Install on TV (Windows).bat`**<br><sub>Blocked? **More info** → **Run anyway**</sub> | `bash installer/install-yingtv.sh --source` |
+| **`Install on TV.command`**<br><sub>Security warning? Open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**, then double-click it again</sub> | **`Install on TV (Windows).bat`**<br><sub>Blocked? **More info** → **Run anyway**</sub> | `bash installer/install-yingtv.sh --source` |
 
 It shows **your computer's address** (like `192.168.1.20`). Leave it open.
 
