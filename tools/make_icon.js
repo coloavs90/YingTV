@@ -1,16 +1,20 @@
 // Draws app/icon.png (512×512): the YingTV name standing in the same daytime mountain scene
 // the app opens to (sky, snow-edged ridge and pine forest colors come from app/js/scenery.js).
 // The ridge sits on the letters' baseline, so only the tail of the "g" goes behind it.
+// Also writes app/icon-128.png, drawn at that size so diagonal edges (the Y and V) stay smooth
+// where a TV shows a small icon; config.xml lists both and the TV can pick the closer size.
 // Needs Playwright with Chromium. Run from the repository root:  node tools/make_icon.js
-// Optional: node tools/make_icon.js out.png 1024   (another file name and size, for previews)
+// Optional: node tools/make_icon.js out.png 1024   (one file at another size, for previews)
 // Wordmark font: Antonio Bold (SIL Open Font License, see tools/fonts/OFL-Antonio.txt).
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const out = process.argv[2] || path.join(__dirname, '..', 'app', 'icon.png');
-const size = Number(process.argv[3]) || 512;
+const APP = path.join(__dirname, '..', 'app');
+const targets = process.argv[2]
+  ? [[process.argv[2], Number(process.argv[3]) || 512]]
+  : [[path.join(APP, 'icon.png'), 512], [path.join(APP, 'icon-128.png'), 128]];
 const font = fs.readFileSync(path.join(__dirname, 'fonts', 'antonio-latin-700-normal.woff2')).toString('base64');
 
 const BASELINE = 304;     // wordmark baseline; the snow ridge's peaks rise just above it
@@ -31,7 +35,7 @@ function pines(y0) {
   return d;
 }
 
-const svg = `
+const svg = size => `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${size}" height="${size}">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
@@ -54,17 +58,20 @@ const svg = `
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
-  await page.setContent(`<style>
-    @font-face { font-family: Antonio; src: url(data:font/woff2;base64,${font}) format('woff2'); }
-    html, body { margin: 0; } svg { display: block; }
-  </style>${svg}`);
-  await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(w => {
-    const t = document.getElementById('word');
-    t.setAttribute('font-size', (200 * w / t.getBBox().width).toFixed(2));
-  }, WORD_WIDTH);
-  await page.screenshot({ path: out });
+  for (const [out, size] of targets) {
+    const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
+    await page.setContent(`<style>
+      @font-face { font-family: Antonio; src: url(data:font/woff2;base64,${font}) format('woff2'); }
+      html, body { margin: 0; } svg { display: block; }
+    </style>${svg(size)}`);
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(w => {
+      const t = document.getElementById('word');
+      t.setAttribute('font-size', (200 * w / t.getBBox().width).toFixed(2));
+    }, WORD_WIDTH);
+    await page.screenshot({ path: out });
+    await page.close();
+    console.log('Wrote ' + out);
+  }
   await browser.close();
-  console.log('Wrote ' + out);
 })();
