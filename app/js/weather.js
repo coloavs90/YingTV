@@ -545,6 +545,7 @@
     rainText: rainText,
     hours: hours,
     untilText: untilText,
+    offsetFor: function (city) { var r = city && data[cityKey(city)]; return r && typeof r.utc_offset_seconds === 'number' ? r.utc_offset_seconds : null; },
     warningLine: warningLine,
     PAGE_SIZE: PAGE_SIZE,
     page: function () { return page; },

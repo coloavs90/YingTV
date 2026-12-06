@@ -872,6 +872,21 @@ html, body {
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5);
 }
 
+/* ---------- World clock ---------- */
+.scene-world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0c1424; box-shadow: 0 0 0 24px #0c1424; }
+.world-rings { position: absolute; -webkit-animation: world-turn 480s linear infinite; animation: world-turn 480s linear infinite; }
+.world-grid { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; align-items: center; }
+.world-row { display: -webkit-flex; display: flex; margin-bottom: 40px; }
+.world-row:last-child { margin-bottom: 0; }
+.world-card { width: 520px; height: 280px; margin: 0 20px; padding: 26px 36px; box-sizing: border-box; border-radius: 28px; background: #172131; border: 1px solid rgba(255, 255, 255, 0.08); }
+.world-name { font-size: 40px; color: #c3cddb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.world-time { font-size: 104px; font-weight: 300; line-height: 124px; color: #eef2f7; white-space: nowrap; letter-spacing: -1px; }
+.world-day { font-size: 30px; color: #95a3b6; line-height: 36px; }
+.world-ico { width: 32px; height: 32px; margin-right: 12px; vertical-align: -6px; }
+.world-empty { position: absolute; left: 0; top: 480px; width: 1920px; text-align: center; font-size: 40px; color: #95a3b6; }
+@-webkit-keyframes world-turn { from { -webkit-transform: rotate(0deg); transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); transform: rotate(360deg); } }
+@keyframes world-turn { from { -webkit-transform: rotate(0deg); transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); transform: rotate(360deg); } }
+
 /* A Warning in force (alerts.js), under the corner clock of every scene. */
 .scene-alert {
   position: absolute;

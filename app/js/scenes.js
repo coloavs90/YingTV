@@ -6,11 +6,12 @@
   var NS = 'http://www.w3.org/2000/svg';
   var LIST = [
     { id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }, { id: 'rain', name: 'Rain' },
-    { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' }
+    { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' },
+    { id: 'worldclock', name: 'World clock' }
   ];
   // id -> function (root, still) that fills the scene. Every animated element carries the
   // class 'anim', so one CSS rule can pause them all.
-  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora };
+  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock };
   var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
   var showing = null, exitCb = null, timers = [], stopBuilt = null;
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
@@ -323,6 +324,50 @@
       svgEl('path', { d: d + ' Z', fill: '#050810' }, fg);
     });
     if (!still) addClock(a);
+  }
+
+  /* ---------- World clock: the weather cities' own times ---------- */
+  function buildWorldClock(root, still) {
+    var w = div('scene-world', root);
+    var rings = svgBox('world-rings anim', w, 360, -60, 1200, 1200);   // faint globe lines, turning very slowly
+    var k;
+    for (k = 1; k <= 4; k++) svgEl('circle', { cx: 600, cy: 600, r: 130 * k, fill: 'none', stroke: '#1a2744', 'stroke-width': 3 }, rings.svg);
+    for (k = 0; k < 4; k++) svgEl('ellipse', { cx: 600, cy: 600, rx: 130 + k * 130, ry: 520, fill: 'none', stroke: '#16213b', 'stroke-width': 3, transform: 'rotate(' + k * 45 + ' 600 600)' }, rings.svg);
+
+    var S = window.YingSettings, cities = S.get().cities;
+    if (!cities.length) {
+      div('world-empty', w).textContent = 'Add cities in Settings to see their times here.';
+      if (!still) addClock(w);
+      return;
+    }
+    var grid = div('world-grid', w), row = null, cards = [];
+    cities.forEach(function (c, i) {
+      if (i % 3 === 0) row = div('world-row', grid);
+      var card = div('world-card', row);
+      div('world-name', card).textContent = c.name.split(',')[0];
+      var time = div('world-time', card), day = div('world-day', card);
+      var ico = svgEl('svg', { viewBox: '0 0 32 32', 'class': 'world-ico', 'aria-hidden': 'true' }, day);
+      var label = document.createTextNode('');
+      day.appendChild(label);
+      cards.push({ city: c, time: time, ico: ico, label: label });
+    });
+
+    function update() {
+      var now = Date.now(), tvOff = -new Date().getTimezoneOffset() * 60;
+      cards.forEach(function (c) {
+        var off = window.YingWeather ? window.YingWeather.offsetFor(c.city) : null;
+        c.ico.innerHTML = '';
+        if (off === null) { c.time.textContent = '--:--'; c.label.nodeValue = ''; return; }   // no data: never a wrong time
+        var d = new Date(now + off * 1000), hr = d.getUTCHours();
+        c.time.textContent = S.timeText(hr, d.getUTCMinutes());
+        var diff = Math.floor((now + off * 1000) / 86400000) - Math.floor((now + tvOff * 1000) / 86400000);
+        c.label.nodeValue = diff > 0 ? 'Tomorrow' : diff < 0 ? 'Yesterday' : 'Today';
+        if (hr >= 6 && hr < 18) svgEl('circle', { cx: 16, cy: 16, r: 9, fill: '#f4c27a' }, c.ico);
+        else svgEl('path', { d: 'M20 5a12 12 0 1 0 8 20A10 10 0 0 1 20 5z', fill: '#dfe7f5' }, c.ico);
+      });
+    }
+    update();
+    if (!still) { timers.push(setInterval(update, 10000)); addClock(w); }
   }
 
   /* ---------- Engine ---------- */

@@ -128,11 +128,12 @@ check('scenes button', async (page) => {
   const f = await page.evaluate(() => (document.querySelector('.focused') || {}).id);
   if (f !== 'scenes-btn') throw new Error('focus on ' + f);
   await page.keyboard.press('Enter');
-  const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"]'), (e) => e.textContent));
-  const want = ['Snowfall', 'Fireplace', 'Rain', 'Aquarium', 'Northern lights'];
+  const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"] .pname'), (e) => e.textContent));
+  const want = ['Snowfall', 'Fireplace', 'Rain', 'Aquarium', 'Northern lights', 'World clock'];
   if (t.join('|') !== want.join('|')) throw new Error('cards: ' + t.join('|'));
   const rows = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay .scene-row'), (r) => r.children.length));
-  if (rows.join() !== '3,2') throw new Error('rows: ' + rows.join());
+  const n = t.length, want3 = []; for (let left = n; left > 0; left -= 3) want3.push(Math.min(3, left));   // three to a row
+  if (rows.join() !== want3.join()) throw new Error('rows: ' + rows.join());
 });
 
 async function openPicker(page) {
@@ -336,7 +337,7 @@ check('no weather: one status line says so, cards stay blank with no icon', asyn
 });
 
 check('new scenes start, flat, one animation per element', async (page) => {
-  for (const id of ['rain', 'aquarium', 'aurora']) {
+  for (const id of ['rain', 'aquarium', 'aurora', 'worldclock']) {
     const r = await page.evaluate((i) => {
       YingScenes.start(i);
       const sc = document.getElementById('scene');
@@ -397,7 +398,8 @@ check('ambient mode shows: one button opens the picker, with Clock first', async
     names: [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"] .pname'), (e) => e.textContent),
     focus: (document.querySelector('.focused') || {}).getAttribute('data-nav-id')
   }));
-  if (r.names[0] !== '✓ Clock' || r.names.length !== 6) throw new Error('cards: ' + r.names.join('|'));
+  const scenes = await page.evaluate(() => YingScenes.list().filter((x) => !x.interactive).length);
+  if (r.names[0] !== '✓ Clock' || r.names.length !== 1 + scenes) throw new Error('cards: ' + r.names.join('|'));
   if (r.focus !== 'scene:clock') throw new Error('focus on ' + r.focus);
   await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="scene:rain"]')));
   await page.keyboard.press('Enter');
@@ -1476,7 +1478,7 @@ check('albums: albums are scenes in the picker and in ambient mode, which scroll
   await page.evaluate(() => YingSettingsUI.openScenePicker());
   const r = await page.evaluate(() => ({ names: [].map.call(document.querySelectorAll('.scene-card .pname'), (e) => e.textContent),
     thumb: (document.querySelector('.scene-card[data-nav-id^="scene:album:"] img.photo') || {}).src || '', tall: !!document.querySelector('.panel.scenes.tall .scroller') }));
-  if (r.names.slice(5).join() !== 'Beach & Mountains,Photo album,Photo album,Photo album,Photo album') throw new Error(r.names.join());
+  if (r.names.slice(6).join() !== 'Beach & Mountains,Photo album,Photo album,Photo album,Photo album') throw new Error(r.names.join());
   if (!/AP1GczP0=w480-h270$/.test(r.thumb) || !r.tall) throw new Error(JSON.stringify(r));
   await page.keyboard.press('Escape');
   await page.evaluate(() => YingNav.pop());
@@ -2441,6 +2443,79 @@ check('hourly data with missing or empty arrays never breaks the cards or the fo
   await openFc(page);
   const n = await page.evaluate(() => document.querySelectorAll('.fc-hours .fc-hour').length);
   if (n !== 2) throw new Error('strip columns (the null hour is skipped): ' + n);
+});
+
+/* ---------- More scenes: world clock ---------- */
+
+// Loads with each of the first cities answering with its own UTC offset (seconds), at 11:00 in Denver.
+async function loadOffsets(page, offsets, settings) {
+  await page.unroute(/open-meteo\.com/);
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(offsets.map((o) => wxFixture({ offset: o }))) }));
+  if (settings) await page.addInitScript(([k, v]) => { localStorage.setItem(k, v); }, [IDLE_KEY, JSON.stringify(settings)]);
+  await page.clock.install({ time: new Date('2026-12-05T18:00:00Z') });
+  await page.goto(URL);
+  if (offsets.length) await page.waitForFunction(() => document.querySelectorAll('.wx .ico').length > 0);
+  else await page.waitForSelector('.tile.app');
+}
+const worldCards = (page) => page.evaluate(() => [].map.call(document.querySelectorAll('#scene .world-card'), (c) => ({
+  name: c.querySelector('.world-name').textContent, time: c.querySelector('.world-time').textContent, day: c.querySelector('.world-day').textContent })));
+
+check('world clock: each city shows its own local time and whether it is today, tomorrow or yesterday', async (page) => {
+  await loadOffsets(page, [-25200, -18000, 46800]);
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const c = await worldCards(page);
+  const want = [['Golden', '11:00 AM', 'Today'], ['The Villages', '1:00 PM', 'Today'], ['Cincinnati', '7:00 AM', 'Tomorrow']];
+  if (JSON.stringify(c.map((x) => [x.name, x.time, x.day])) !== JSON.stringify(want)) throw new Error('cards: ' + JSON.stringify(c));
+});
+
+check('world clock: 24-hour clock, and yesterday for a city behind the TV', async (page) => {
+  await loadOffsets(page, [-25200, -43200, 0], { clock: '24' });   // 11:00 here; UTC-12 is 06:00 the same day; UTC is 18:00
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const c = await worldCards(page);
+  if (c[0].time !== '11:00' || c[1].time !== '06:00' || c[2].time !== '18:00') throw new Error('times: ' + JSON.stringify(c));
+});
+
+check('world clock: yesterday', async (page) => {
+  await page.clock.install({ time: new Date('2026-12-05T08:00:00Z') });   // 01:00 in Denver; UTC-12 is 20:00 the day before
+  await page.unroute(/open-meteo\.com/);
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([wxFixture({ offset: -25200 }), wxFixture({ offset: -43200 }), wxFixture({ offset: 0 })]) }));
+  await page.goto(URL);
+  await page.waitForFunction(() => document.querySelectorAll('.wx .ico').length > 0);
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const c = await worldCards(page);
+  if (c[1].day !== 'Yesterday' || c[1].time !== '8:00 PM') throw new Error('card: ' + JSON.stringify(c[1]));
+});
+
+check('world clock: a city with no weather data shows no time rather than a wrong one', async (page) => {
+  await page.evaluate(() => YingScenes.start('worldclock'));   // the default test setup has no weather
+  const c = await worldCards(page);
+  if (c.length !== 3 || c.some((x) => x.time !== '--:--')) throw new Error('cards: ' + JSON.stringify(c));
+});
+
+check('world clock: six cities fit the screen with text at least 24px', async (page) => {
+  await loadOffsets(page, [-25200, -18000, -21600, -25200, -28800, -18000], { cities: CITIES6 });
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const r = await page.evaluate(() => {
+    const cards = [].slice.call(document.querySelectorAll('#scene .world-card'));
+    const small = [].filter.call(document.querySelectorAll('#scene .world-card *'), (e) => e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24).length;
+    return { n: cards.length, out: cards.filter((c) => { const b = c.getBoundingClientRect(); return b.left < 0 || b.top < 0 || b.right > 1920 || b.bottom > 1080; }).length, small };
+  });
+  if (r.n !== 6 || r.out || r.small) throw new Error(JSON.stringify(r));
+});
+
+check('world clock: no cities -> a message, not a blank screen', async (page) => {
+  await loadOffsets(page, [], { cities: [] });
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const t = await page.evaluate(() => document.querySelector('#scene .scene-world').textContent);
+  if (!/Add cities/.test(t)) throw new Error('text: ' + t);
+});
+
+check('world clock: the times move on with the minute', async (page) => {
+  await loadOffsets(page, [-25200, -18000, 46800]);
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  await page.clock.fastForward(61 * 1000);
+  const c = await worldCards(page);
+  if (c[0].time !== '11:01 AM') throw new Error('time: ' + c[0].time);
 });
 
 (async () => {
