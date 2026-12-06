@@ -109,7 +109,7 @@ html, body {
 .weather-cards { -webkit-flex: 1; flex: 1; }
 .wx-row { margin-bottom: 16px; }
 .weather-foot { font-size: 24px; height: 28px; line-height: 28px; color: #ffffff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.7), 0 1px 10px rgba(0, 0, 0, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.weather-foot .dots { margin-right: 18px; }
+.weather-foot .dots { margin-right: 12px; letter-spacing: 2px; }
 .weather-hint { display: none; color: #d8ecff; }
 .wx-focus .weather-hint { display: inline; }
 .wx-focus .weather-status { display: none; }
@@ -388,6 +388,9 @@ html, body {
   -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 84%, rgba(0, 0, 0, 0) 100%);
   mask-image: linear-gradient(to bottom, #000 0, #000 84%, rgba(0, 0, 0, 0) 100%);
 }
+
+/* "More below" cue under a scrolling list (nav.js). */
+.scroll-hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 26px; color: #f4c27a; pointer-events: none; }
 
 /* ---------- Settings ---------- */
 .sec { margin-bottom: 40px; }

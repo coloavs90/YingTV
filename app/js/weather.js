@@ -185,6 +185,7 @@
   var TIER_WORD = { warning: 'Warning', watch: 'Watch', advisory: 'Advisory' };
   var shownSig = '';   // which alerts the cards were last drawn with
 
+  function anyAlerts() { return cities().some(function (c) { return alertsFor(c).length > 0; }); }
   function alertsFor(city) { return window.YingAlerts ? window.YingAlerts.forCity(city) : []; }
 
   function alertSig() {
@@ -265,7 +266,7 @@
     [].forEach.call(cardsEl.children, function (row, i) {
       row.classList.toggle('pg-off', Math.floor(i / PAGE_SIZE) !== page);
     });
-    dotsEl.textContent = pages() > 1 ? (page ? '\u25cb \u25cf' : '\u25cf \u25cb') : '';
+    dotsEl.textContent = pages() > 1 ? (page ? '\u25cb \u25cf \u25b2' : '\u25cf \u25cb \u25bc') : '';   // the arrow: Up/Down changes page
     if (statusEl) renderStatus();
   }
 
@@ -366,7 +367,8 @@
         h('span', { class: 'fc-sun', text: 'Sunrise ' + localClock(r.daily.sunrise[t]) + '  ·  Sunset ' + localClock(r.daily.sunset[t]) })
       ]));
       var al = alertsFor(city);
-      panel.classList.toggle('with-alerts', al.length > 0);
+      // The panel's top is the same for every city, so paging between them never makes it jump.
+      panel.classList.toggle('with-alerts', anyAlerts());
       if (al.length) {
         var box = h('div', { class: 'fc-alerts' });
         al.slice(0, 3).forEach(function (a) {
@@ -405,7 +407,7 @@
         })));
       }
     }
-    if (!r || !r.daily || !r.current) panel.classList.remove('with-alerts');
+    if (!r || !r.daily || !r.current) panel.classList.toggle('with-alerts', anyAlerts());
     var YA = window.YingAlerts, foot = (many ? '◀ ▶ other cities  ·  ' : '') + 'Back to close';
     if (YA && YA.stale()) foot += '  ·  Alerts not checked' + (YA.lastOk() ? ' since ' + S.dateTimeText(new Date(YA.lastOk())) : '');
     panel.appendChild(h('p', { class: 'fc-foot', text: foot }));

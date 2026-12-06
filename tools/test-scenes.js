@@ -1654,7 +1654,10 @@ check('home: fewer than 6 apps keep the 2-column grid; 7 to 12 make a second pag
   t = await shown(page, '#apps-row .tile');
   if (t.map((b) => b.id).join() !== 'tile:id:a0,tile:id:a1,tile:id:a2,tile:id:a3,tile:id:a4,tile:id:a5') throw new Error('page 1: ' + t.map((b) => b.id));
   if (!(await page.evaluate(() => document.getElementById('apps-dots').textContent.trim()))) throw new Error('no dots with 9 apps');
+  const dots = () => page.evaluate(() => document.getElementById('apps-dots').textContent);
+  if (!/\u25bc/.test(await dots()) || /\u25b2/.test(await dots())) throw new Error('page 1 should point down only: ' + await dots());
   await page.evaluate(() => YingHome.setAppPage(1));
+  if (!/\u25b2/.test(await dots()) || /\u25bc/.test(await dots())) throw new Error('page 2 should point up only: ' + await dots());
   t = await shown(page, '#apps-row .tile');
   if (t.map((b) => b.id).join() !== 'tile:id:a6,tile:id:a7,tile:id:a8') throw new Error('page 2: ' + t.map((b) => b.id));
 });
@@ -1689,7 +1692,10 @@ check('home: more than 3 cities make a second page of weather with dots', async 
   const ids = async () => (await shown(page, '.wx')).map((b) => b.id).join();
   if (await ids() !== 'wx0,wx1,wx2') throw new Error('page 1: ' + await ids());
   if (!(await page.evaluate(() => document.getElementById('weather-dots').textContent.trim()))) throw new Error('no dots');
+  const wd = () => page.evaluate(() => document.getElementById('weather-dots').textContent);
+  if (!/\u25bc/.test(await wd()) || /\u25b2/.test(await wd())) throw new Error('page 1 should point down only: ' + await wd());
   await page.evaluate(() => YingWeather.setPage(1));
+  if (!/\u25b2/.test(await wd()) || /\u25bc/.test(await wd())) throw new Error('page 2 should point up only: ' + await wd());
   if (await ids() !== 'wx3,wx4') throw new Error('page 2: ' + await ids());
   const wx = await shown(page, '.wx');
   if (wx[0].t > 400) throw new Error('page 2 starts at ' + wx[0].t);
@@ -2288,6 +2294,17 @@ check('forecast screen: a calm city shows no alert block and the panel stays whe
   if (r.n || r.top !== 190) throw new Error(JSON.stringify(r));
 });
 
+check('forecast screen: paging between a city with an alert and one without keeps the panel in the same place', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Winter Weather Advisory', 'Minor', END)] : []);
+  await openFc(page);
+  const tops = [];
+  for (let i = 0; i < 3; i++) {
+    tops.push(await page.evaluate(() => Math.round(document.querySelector('.panel.fc').getBoundingClientRect().top)));
+    await page.keyboard.press('ArrowRight');
+  }
+  if (tops[0] !== tops[1] || tops[1] !== tops[2]) throw new Error('tops ' + tops.join(','));
+});
+
 check('forecast screen: the footer says alerts were not checked only when they are stale', async (page) => {
   await loadWxA(page, calm(), () => [], { idleMinutes: 0 });   // no ambient mode while the clock runs ahead
   await openFc(page);
@@ -2765,6 +2782,20 @@ check('timer: Back closes it, and so does any other button; the countdown stops 
   await page.evaluate(() => YingScenes.start('snow'));
   await page.keyboard.press('ArrowUp');
   if (await page.evaluate(() => YingScenes.current()) !== null) throw new Error('arrow should still close other scenes');
+});
+
+check('scroll cue: a list with more below shows "More below" in 24px+ type, and it goes away at the end', async (page) => {
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const st = () => page.evaluate(() => {
+    const h = document.querySelector('.scroll-hint');
+    return h && { shown: getComputedStyle(h).display !== 'none', text: h.textContent, size: parseFloat(getComputedStyle(h).fontSize) };
+  });
+  const a = await st();
+  if (!a || !a.shown || !/More below/.test(a.text) || a.size < 24) throw new Error('at top: ' + JSON.stringify(a));
+  await page.evaluate(() => { const sc = document.querySelector('.panel.scenes .scroller'); sc.scrollTop = sc.scrollHeight; });
+  await page.waitForTimeout(200);
+  const z = await st();
+  if (z.shown) throw new Error('still shown at the bottom');
 });
 
 check('timer: the picker still shows ten minutes on the face', async (page) => {

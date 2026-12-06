@@ -97,7 +97,19 @@
 
   // Marks a scrolling list that has more below its bottom edge (.more fades the last rows).
   function markMore(scroller) {
-    scroller.classList.toggle('more', scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 4);
+    var more = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 4;
+    scroller.classList.toggle('more', more);
+    // A plain "more below" cue, since the fade alone is easy to miss. It lives beside the list, in
+    // its panel, so the fade's mask doesn't touch it.
+    var hint = scroller.yingHint, host = scroller.parentNode;
+    if (!hint && host) {
+      hint = scroller.yingHint = document.createElement('div');
+      hint.className = 'scroll-hint';
+      hint.setAttribute('aria-hidden', 'true');
+      hint.textContent = '\u25bc  More below';
+      host.appendChild(hint);
+    }
+    if (hint) hint.style.display = more ? 'block' : 'none';
   }
   function markAll(root) {
     if (root) [].forEach.call(root.querySelectorAll('.scroller'), markMore);
