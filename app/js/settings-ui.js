@@ -115,11 +115,13 @@
       choiceRow('Temperature', 'units', [['F', '°F'], ['C', '°C']], s.units, function (x, v) { x.units = v; }),
       choiceRow('Clock', 'clock', [['12', '12-hour'], ['24', '24-hour']], s.clock, function (x, v) { x.clock = v; }),
       choiceRow('Seasonal touches', 'seasonal', [[true, 'On'], [false, 'Off']], s.seasonal, function (x, v) { x.seasonal = v; }),
+      choiceRow('Weather alerts', 'alerts', [[true, 'On'], [false, 'Off']], s.alerts, function (x, v) { x.alerts = v; }),
       choiceRow('Sky', 'sky', [['auto', 'Follows the sun'], ['night', 'Always night']], s.sky, function (x, v) { x.sky = v; }),
       choiceRow('Ambient mode', 'idle', S.IDLE_CHOICES.map(function (m) { return [m, m ? m + ' min' : 'Off']; }),
         s.idleMinutes, function (x, v) { x.idleMinutes = v; }),
       row('Ambient mode shows', [btn(showName(s.ambientShows), 'ambshow', function () { openScenePicker(true); })])
     ]));
+    scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Weather alerts: US National Weather Service alerts for your cities, shown on their weather cards. Not an emergency system: keep NOAA Weather Radio or your phone\'s emergency alerts on.' }));
     scroller.lastChild.appendChild(h('p', { class: 'note after', text: 'Ambient mode: after this long without a button press, the screen shows just the clock and the mountains, or the scene you pick. Any button brings everything back.' }));
 
     var cityRows = s.cities.map(function (c, i) {
@@ -756,7 +758,7 @@
      starting a scene, and offers the plain clock first. */
   function openScenePicker(forAmbient) {
     var current = S.get().ambientShows;
-    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.list());
+    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.list().filter(function (x) { return !(forAmbient && x.interactive); }));
     var initial = null, rows = [], i;
     var cards = items.map(function (sc) {
       var chosen = forAmbient && sc.id === current;

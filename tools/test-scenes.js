@@ -128,11 +128,13 @@ check('scenes button', async (page) => {
   const f = await page.evaluate(() => (document.querySelector('.focused') || {}).id);
   if (f !== 'scenes-btn') throw new Error('focus on ' + f);
   await page.keyboard.press('Enter');
-  const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"]'), (e) => e.textContent));
-  const want = ['Snowfall', 'Fireplace', 'Rain', 'Aquarium', 'Northern lights'];
+  const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"] .pname'), (e) => e.textContent));
+  const want = await page.evaluate(() => YingScenes.LIST.map((x) => x.name));
+  if (want.slice(0, 5).join() !== 'Snowfall,Fireplace,Rain,Aquarium,Northern lights') throw new Error('built-in order: ' + want);
   if (t.join('|') !== want.join('|')) throw new Error('cards: ' + t.join('|'));
   const rows = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay .scene-row'), (r) => r.children.length));
-  if (rows.join() !== '3,2') throw new Error('rows: ' + rows.join());
+  const n = t.length, want3 = []; for (let left = n; left > 0; left -= 3) want3.push(Math.min(3, left));   // three to a row
+  if (rows.join() !== want3.join()) throw new Error('rows: ' + rows.join());
 });
 
 async function openPicker(page) {
@@ -336,7 +338,7 @@ check('no weather: one status line says so, cards stay blank with no icon', asyn
 });
 
 check('new scenes start, flat, one animation per element', async (page) => {
-  for (const id of ['rain', 'aquarium', 'aurora']) {
+  for (const id of ['rain', 'aquarium', 'aurora', 'worldclock', 'moon', 'sunrise', 'lofi']) {
     const r = await page.evaluate((i) => {
       YingScenes.start(i);
       const sc = document.getElementById('scene');
@@ -397,7 +399,8 @@ check('ambient mode shows: one button opens the picker, with Clock first', async
     names: [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"] .pname'), (e) => e.textContent),
     focus: (document.querySelector('.focused') || {}).getAttribute('data-nav-id')
   }));
-  if (r.names[0] !== '✓ Clock' || r.names.length !== 6) throw new Error('cards: ' + r.names.join('|'));
+  const scenes = await page.evaluate(() => YingScenes.list().filter((x) => !x.interactive).length);
+  if (r.names[0] !== '✓ Clock' || r.names.length !== 1 + scenes) throw new Error('cards: ' + r.names.join('|'));
   if (r.focus !== 'scene:clock') throw new Error('focus on ' + r.focus);
   await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="scene:rain"]')));
   await page.keyboard.press('Enter');
@@ -1476,7 +1479,8 @@ check('albums: albums are scenes in the picker and in ambient mode, which scroll
   await page.evaluate(() => YingSettingsUI.openScenePicker());
   const r = await page.evaluate(() => ({ names: [].map.call(document.querySelectorAll('.scene-card .pname'), (e) => e.textContent),
     thumb: (document.querySelector('.scene-card[data-nav-id^="scene:album:"] img.photo') || {}).src || '', tall: !!document.querySelector('.panel.scenes.tall .scroller') }));
-  if (r.names.slice(5).join() !== 'Beach & Mountains,Photo album,Photo album,Photo album,Photo album') throw new Error(r.names.join());
+  const builtIn = await page.evaluate(() => YingScenes.LIST.length);
+  if (r.names.slice(builtIn).join() !== 'Beach & Mountains,Photo album,Photo album,Photo album,Photo album') throw new Error(r.names.join());
   if (!/AP1GczP0=w480-h270$/.test(r.thumb) || !r.tall) throw new Error(JSON.stringify(r));
   await page.keyboard.press('Escape');
   await page.evaluate(() => YingNav.pop());
@@ -1939,6 +1943,836 @@ check('ambient: the next-event line is not cut by the left column', async (page)
   if (r[0] > r[1] + 1) throw new Error('cut: ' + r);
 });
 
+/* ---------- Rain timing ---------- */
+
+// One Open-Meteo answer. offset: the city's UTC offset in seconds; code: the weather now;
+// start: the local hour the hourly list begins at; hours: [probability, weather code] per hour
+// from there (omit for an answer with no hourly data at all).
+function wxFixture(o) {
+  const r = {
+    latitude: 39.7, utc_offset_seconds: o.offset, current: { temperature_2m: 5, weather_code: o.code || 0, is_day: 1 },
+    daily: { time: ['2026-12-05'], weather_code: [0], temperature_2m_max: [8], temperature_2m_min: [-2], precipitation_probability_max: [0], sunrise: ['2026-12-05T07:06'], sunset: ['2026-12-05T16:37'] }
+  };
+  if (o.hours) {
+    const t0 = Date.parse(o.start + ':00Z'), pad = (n) => (n < 10 ? '0' : '') + n;
+    r.hourly = { time: [], temperature_2m: [], precipitation_probability: [], weather_code: [] };
+    for (let i = 0; i < 48; i++) {
+      const d = new Date(t0 + i * 3600000), h = o.hours[i] || [0, 0];
+      r.hourly.time.push(d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + 'T' + pad(d.getUTCHours()) + ':00');
+      r.hourly.temperature_2m.push(5 + i);
+      r.hourly.precipitation_probability.push(h[0]);
+      r.hourly.weather_code.push(h[1]);
+    }
+  }
+  return r;
+}
+
+// Loads the page at 2026-12-05 11:00 in Denver (18:00 UTC) with every city answering with `fix`.
+async function loadWx(page, fix, settings) {
+  await page.unroute(/open-meteo\.com/);
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([fix, fix, fix]) }));
+  await page.addInitScript((s) => { if (s) localStorage.setItem('yingtv.settings.v1', s); }, settings ? JSON.stringify(settings) : null);
+  await page.clock.install({ time: new Date('2026-12-05T18:00:00Z') });
+  await page.goto(URL);
+  await page.waitForFunction(() => document.querySelectorAll('.wx .ico').length > 0);   // the cards have their weather
+}
+
+const cond = (page) => page.evaluate(() => document.querySelector('.wx .cond').textContent);
+const DEN = -25200;   // Denver in December; the TV's zone in these tests
+const at3h = (p, c) => [[0, 0], [0, 0], [0, 0], [p, c]];   // from 11:00: the 14:00 hour carries the chance
+
+check('rain: dry now, 50% rain three hours out -> "Rain at 2:00 PM"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(50, 61) }));
+  const t = await cond(page);
+  if (t !== 'Rain at 2:00 PM') throw new Error('cond: ' + t);
+});
+
+check('rain: 49% does not trigger', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(49, 61) }));
+  const t = await cond(page);
+  if (t !== 'Clear') throw new Error('cond: ' + t);
+});
+
+check('rain: already raining -> the condition is unchanged', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, code: 61, start: '2026-12-05T11:00', hours: at3h(90, 61) }));
+  const t = await cond(page);
+  if (t !== 'Rain') throw new Error('cond: ' + t);
+});
+
+check('rain: the current hour already 60% and dry now -> "Rain soon"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: [[60, 61]] }));
+  const t = await cond(page);
+  if (t !== 'Rain soon') throw new Error('cond: ' + t);
+});
+
+check('rain: snow code 73 -> "Snow at"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(70, 73) }));
+  const t = await cond(page);
+  if (t !== 'Snow at 2:00 PM') throw new Error('cond: ' + t);
+});
+
+check('rain: thunderstorm code 95 -> "Storms at"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(70, 95) }));
+  const t = await cond(page);
+  if (t !== 'Storms at 2:00 PM') throw new Error('cond: ' + t);
+});
+
+check('rain: 24-hour clock -> "Rain at 14:00"', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(80, 61) }), { clock: '24' });
+  const t = await cond(page);
+  if (t !== 'Rain at 14:00') throw new Error('cond: ' + t);
+});
+
+check('rain: a city three hours ahead of the TV shows its own local hour', async (page) => {
+  // 18:00 UTC is 14:00 in a UTC-4 city; the rain is in its 17:00 hour (10 AM would be the TV's wrong reading).
+  await loadWx(page, wxFixture({ offset: -14400, start: '2026-12-05T14:00', hours: at3h(80, 61) }));
+  const t = await cond(page);
+  if (t !== 'Rain at 5:00 PM') throw new Error('cond: ' + t);
+});
+
+check('rain: no hourly data in the answer -> the card is unchanged', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN }));
+  const t = await cond(page);
+  if (t !== 'Clear') throw new Error('cond: ' + t);
+});
+
+/* ---------- Hourly strip ---------- */
+
+const hoursFix = () => wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(80, 61) });
+const openFc = async (page) => {
+  await page.evaluate(() => YingNav.focus(document.querySelector('.wx')));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.panel.fc');
+};
+
+check('hours: 12 entries from the current local hour, converted to °F', async (page) => {
+  await loadWx(page, hoursFix());
+  const r = await page.evaluate(() => YingWeather.hours(YingSettings.get().cities[0], Date.now(), 12));
+  if (r.length !== 12) throw new Error('length ' + r.length);
+  if (r[0].label !== '11 AM' || r[1].label !== '12 PM' || r[11].label !== '10 PM') throw new Error('labels: ' + r.map((x) => x.label));
+  if (r[0].temp !== 41 || r[1].temp !== 43) throw new Error('temps (5C, 6C): ' + r[0].temp + ', ' + r[1].temp);
+  if (r[3].rain !== 80 || r[0].rain !== 0) throw new Error('rain: ' + r[0].rain + ', ' + r[3].rain);
+});
+
+check('hours: 24-hour labels', async (page) => {
+  await loadWx(page, hoursFix(), { clock: '24' });
+  const r = await page.evaluate(() => YingWeather.hours(YingSettings.get().cities[0], Date.now(), 3));
+  if (r.map((x) => x.label).join() !== '11:00,12:00,13:00') throw new Error('labels: ' + r.map((x) => x.label));
+});
+
+check('hours: no hourly data -> []', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN }));
+  const r = await page.evaluate(() => YingWeather.hours(YingSettings.get().cities[0], Date.now(), 12));
+  if (r.length) throw new Error('length ' + r.length);
+});
+
+check('forecast screen: the hourly strip has 12 columns, text at least 24px, and fits the stage', async (page) => {
+  await loadWx(page, hoursFix());
+  await openFc(page);
+  const r = await page.evaluate(() => {
+    const cols = document.querySelectorAll('.fc-hours .fc-hour'), small = [];
+    [].forEach.call(document.querySelectorAll('.fc-hours *'), (e) => {
+      if (e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24) small.push(e.className);
+    });
+    const p = document.querySelector('.panel.fc').getBoundingClientRect();
+    return { n: cols.length, small: small, bottom: p.bottom, first: cols[0].textContent, hot: cols[3] && cols[3].textContent };
+  });
+  if (r.n !== 12) throw new Error('columns ' + r.n);
+  if (r.small.length) throw new Error('text under 24px: ' + r.small);
+  if (r.bottom > 1040) throw new Error('panel bottom ' + r.bottom);
+  if (!/11 AM/.test(r.first) || !/80%/.test(r.hot)) throw new Error('text: ' + r.first + ' | ' + r.hot);
+});
+
+check('forecast screen without hourly data: no strip, the five days still show', async (page) => {
+  await loadWx(page, wxFixture({ offset: DEN }));
+  await openFc(page);
+  const r = await page.evaluate(() => ({ strip: document.querySelectorAll('.fc-hours').length, days: document.querySelectorAll('.fc-day').length }));
+  if (r.strip || r.days < 1) throw new Error(JSON.stringify(r));
+});
+
+/* ---------- Weather alerts: setting and requests ---------- */
+
+// Loads the page with these saved settings and an NWS stand-in that records every request.
+async function loadAlerts(page, settings, answer) {
+  const seen = [];
+  await page.route(/api\.weather\.gov/, (r) => {
+    seen.push({ url: r.request().url(), accept: r.request().headers()['accept'] });
+    r.fulfill({ contentType: 'application/geo+json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(answer || { features: [] }) });
+  });
+  if (settings) await page.addInitScript(([k, v]) => { localStorage.setItem(k, v); }, [IDLE_KEY, JSON.stringify(settings)]);
+  await page.goto(URL);
+  await page.waitForSelector('.tile.app');
+  await page.waitForTimeout(300);
+  return seen;
+}
+
+check('alerts off: nothing is sent to api.weather.gov', async (page) => {
+  const seen = await loadAlerts(page, { alerts: false });
+  if (seen.length) throw new Error(seen.length + ' requests: ' + seen[0].url);
+});
+
+check('alerts on: one request per city, 4-decimal coordinates, geo+json Accept', async (page) => {
+  const seen = await loadAlerts(page, { cities: [{ name: 'Austin, TX', lat: 30.26716, lon: -97.74306 }, { name: 'Denver, CO', lat: 39.7392, lon: -104.9903 }] });
+  const urls = seen.map((x) => x.url).sort();
+  if (urls.join() !== 'https://api.weather.gov/alerts/active?point=30.2672,-97.7431,https://api.weather.gov/alerts/active?point=39.7392,-104.9903') throw new Error('urls: ' + urls);
+  if (seen.some((x) => x.accept !== 'application/geo+json')) throw new Error('accept: ' + seen.map((x) => x.accept));
+});
+
+check('alerts: settings saved before this existed load as on', async (page) => {
+  await loadAlerts(page, { idleMinutes: 2 });
+  const v = await page.evaluate(() => YingSettings.get().alerts);
+  if (v !== true) throw new Error('alerts is ' + v);
+});
+
+check('alerts: Reset defaults turns them back on', async (page) => {
+  await loadAlerts(page, { alerts: false });
+  await page.evaluate(() => YingSettings.reset());
+  const v = await page.evaluate(() => YingSettings.get().alerts);
+  if (v !== true) throw new Error('alerts is ' + v);
+});
+
+check('alerts: the Settings switch turns them off and stops requests', async (page) => {
+  const seen = await loadAlerts(page, null);
+  const n = seen.length;
+  if (!n) throw new Error('no request with alerts on');
+  await page.evaluate(() => { YingSettingsUI.open(); });
+  await page.waitForSelector('[data-nav-id="alerts:false"]');
+  await page.evaluate(() => YingNav.focus(document.querySelector('[data-nav-id="alerts:false"]')));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => YingSettings.get().alerts === false);
+  await page.waitForTimeout(200);
+  if (seen.length !== n) throw new Error('requests after switching off: ' + (seen.length - n));
+});
+
+/* ---------- Weather alerts on the cards and in the forecast screen ---------- */
+
+const GOLDEN = '39.7555,-105.2211', PHOENIX = '33.4484,-112.0740';
+const CITIES6 = [{ name: 'Golden, CO', lat: 39.7555, lon: -105.2211 }, { name: 'The Villages, FL', lat: 28.9342, lon: -81.9598 },
+  { name: 'Cincinnati, OH', lat: 39.1031, lon: -84.512 }, { name: 'Phoenix, AZ', lat: 33.4484, lon: -112.074 },
+  { name: 'Seattle, WA', lat: 47.6062, lon: -122.3321 }, { name: 'Boston, MA', lat: 42.3601, lon: -71.0589 }];
+const END = '2026-12-05T23:00:00Z';   // 4:00 PM in Denver
+const nwsFeat = (event, severity, ends, headline) => ({ id: 'urn:' + event, properties: { event, severity, status: 'Actual', messageType: 'Alert', ends, headline: headline || (event + ' issued December 5 at 10:45AM MST until December 5 at 4:00PM MST by NWS') } });
+
+// Loads at 11:00 Denver with the weather fixture and the NWS answering per point: nws(point) -> features, or 'abort'.
+async function loadWxA(page, fix, nws, settings) {
+  await page.route(/api\.weather\.gov/, (r) => {
+    const f = nws(decodeURIComponent(/point=([^&]+)/.exec(r.request().url())[1]));
+    if (f === 'abort') return r.abort();
+    r.fulfill({ contentType: 'application/geo+json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ features: f }) });
+  });
+  await loadWx(page, fix, settings);
+  await page.waitForTimeout(300);
+}
+const calm = () => wxFixture({ offset: DEN });
+const chipOf = (page, i) => page.evaluate((i) => {
+  const c = document.querySelectorAll('.wx')[i].querySelector('.wx-chip');
+  return c && { text: c.textContent, cls: c.className, bg: getComputedStyle(c).backgroundColor, size: parseFloat(getComputedStyle(c).fontSize) };
+}, i);
+
+check('chip: a Tornado Warning replaces the condition text with a red chip that names it', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : []);
+  const c = await chipOf(page, 0);
+  if (!c || c.text !== 'Tornado Warning' || !/warning/.test(c.cls) || c.bg !== 'rgb(200, 50, 58)') throw new Error('chip: ' + JSON.stringify(c));
+  if (c.size < 24) throw new Error('chip font ' + c.size);
+  if (await chipOf(page, 1) || await chipOf(page, 2)) throw new Error('chips on calm cities');
+});
+
+check('chip: watch is orange, advisory is yellow', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Flash Flood Watch', 'Severe', END)] : [nwsFeat('Heat Advisory', 'Minor', END)]);
+  const a = await chipOf(page, 0), b = await chipOf(page, 1);
+  if (a.bg !== 'rgb(224, 138, 46)') throw new Error('watch ' + a.bg);
+  if (b.bg !== 'rgb(244, 194, 122)') throw new Error('advisory ' + b.bg);
+});
+
+check('chip: two alerts show the top one and "+1"', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Heat Advisory', 'Minor', END), nwsFeat('Tornado Warning', 'Extreme', END)] : []);
+  const c = await chipOf(page, 0);
+  if (!c || c.text !== 'Tornado Warning +1') throw new Error('chip: ' + JSON.stringify(c));
+});
+
+check('chip: an alert beats the rain line', async (page) => {
+  await loadWxA(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(80, 61) }), (pt) => pt === GOLDEN ? [nwsFeat('Heat Advisory', 'Minor', END)] : []);
+  const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.wx .meta'), (m) => m.textContent));
+  if (/Rain/.test(t[0]) || !/Heat Advisory/.test(t[0])) throw new Error('first card: ' + t[0]);
+  if (!/Rain at 2:00 PM/.test(t[1])) throw new Error('second card: ' + t[1]);
+});
+
+check('chip: cards keep their size and place; a long name is cut inside the card', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Hurricane Force Wind Warning', 'Extreme', END), nwsFeat('Heat Advisory', 'Minor', END)] : []);
+  const more = await page.evaluate(() => { const c = document.querySelector('.wx'), m = c.querySelector('.wx-chip-more'); if (!m) return null; const r = m.getBoundingClientRect(); return { text: m.textContent.trim(), w: r.width, inside: r.right <= c.getBoundingClientRect().right }; });
+  if (!more || more.text !== '+1' || !more.w || !more.inside) throw new Error('the +1 is lost on a long name: ' + JSON.stringify(more));
+  const rects = () => page.evaluate(() => [].map.call(document.querySelectorAll('.wx'), (c) => { const r = c.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); }));
+  const inside = await page.evaluate(() => { const c = document.querySelector('.wx'), k = c.querySelector('.wx-chip'); return k.getBoundingClientRect().right <= c.getBoundingClientRect().right; });
+  if (!inside) throw new Error('chip sticks out of the card');
+  const withA = await rects();
+  await page.evaluate(() => YingSettings.change((s) => { s.alerts = false; }));
+  const without = await rects();
+  if (withA.join('|') !== without.join('|')) throw new Error('layout moved: ' + withA + ' vs ' + without);
+  if (await chipOf(page, 0)) throw new Error('chip still there with alerts off');
+});
+
+check('status line: a warning on a city on page two is announced on page one, and goes with the alert', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === PHOENIX ? [nwsFeat('Flash Flood Warning', 'Severe', '2026-12-05T18:30:00Z')] : [], { cities: CITIES6 });
+  const read = () => page.evaluate(() => { const e = document.getElementById('weather-status'); return { t: e.textContent, c: e.className }; });
+  let st = await read();
+  if (st.t !== 'Warning in Phoenix' || !/alert-warning/.test(st.c)) throw new Error('status: ' + JSON.stringify(st));
+  // No network from here on: the alert still leaves at its end time.
+  await page.unroute(/api\.weather\.gov/);
+  await page.route(/api\.weather\.gov/, (r) => r.abort());
+  await page.clock.fastForward(31 * 60 * 1000);
+  st = await read();
+  if (/Phoenix/.test(st.t)) throw new Error('alert outlived its end: ' + st.t);
+});
+
+const footFit = (page) => page.evaluate(() => { const f = document.querySelector('.weather-foot'), s = document.getElementById('weather-status'); return { t: s.textContent, sw: f.scrollWidth, cw: f.clientWidth, ellipsis: getComputedStyle(f).textOverflow }; });
+const citiesNamed = (name) => CITIES6.map((c) => c.name === 'Phoenix, AZ' ? { name, lat: 33.4484, lon: -112.074 } : c);
+
+check('status line: "Warning in Colorado Springs" fits the footer beside the page dots', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === PHOENIX ? [nwsFeat('Severe Thunderstorm Warning', 'Severe', END)] : [], { cities: citiesNamed('Colorado Springs, CO') });
+  const r = await footFit(page);
+  if (r.t !== 'Warning in Colorado Springs') throw new Error('text: ' + r.t);
+  if (r.sw > r.cw + 1) throw new Error('does not fit: ' + JSON.stringify(r));
+});
+
+check('status line: a very long city name is cut with an ellipsis, not mid-letter', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === PHOENIX ? [nwsFeat('Severe Thunderstorm Warning', 'Severe', END)] : [], { cities: citiesNamed('Winston-Salem-Greensboro Triad, NC') });
+  const r = await footFit(page);
+  if (r.t !== 'Warning in Winston-Salem-Greensboro Triad') throw new Error('text: ' + r.t);
+  if (r.ellipsis !== 'ellipsis') throw new Error('no ellipsis: ' + JSON.stringify(r));
+});
+
+check('status line: no announcement when the warning is on the visible page, or alerts are off', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : [], { cities: CITIES6 });
+  if (/Tornado/.test(await page.evaluate(() => document.getElementById('weather-status').textContent))) throw new Error('announced for a visible card');
+});
+
+check('status line: alerts off hides the page-two announcement', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === PHOENIX ? [nwsFeat('Flash Flood Warning', 'Severe', END)] : [], { cities: CITIES6 });
+  await page.evaluate(() => YingSettings.change((s) => { s.alerts = false; }));
+  if (/Phoenix/.test(await page.evaluate(() => document.getElementById('weather-status').textContent))) throw new Error('still announced');
+});
+
+check('untilText: same day, another day, in the city\'s own time zone', async (page) => {
+  await loadWxA(page, calm(), () => []);
+  const r = await page.evaluate(() => {
+    const c = YingSettings.get().cities[0], now = Date.parse('2026-12-05T18:00:00Z');
+    return [YingWeather.untilText(c, Date.parse('2026-12-05T23:00:00Z'), now), YingWeather.untilText(c, Date.parse('2026-12-07T01:00:00Z'), now)];
+  });
+  if (r[0] !== 'until 4:00 PM' || r[1] !== 'until Sun 6:00 PM') throw new Error(r.join(' | '));
+});
+
+check('forecast screen: alerts above the days with event, headline and end; a fourth is "+1 more"', async (page) => {
+  await loadWxA(page, wxFixture({ offset: DEN, start: '2026-12-05T11:00', hours: at3h(80, 61) }), (pt) => pt === GOLDEN ? [
+    nwsFeat('Heat Advisory', 'Minor', END), nwsFeat('Tornado Warning', 'Extreme', END), nwsFeat('Flash Flood Watch', 'Severe', END), nwsFeat('Wind Advisory', 'Minor', END)] : []);
+  await openFc(page);
+  const r = await page.evaluate(() => {
+    const rows = [].map.call(document.querySelectorAll('.fc-alerts .fc-alert'), (e) => e.textContent);
+    const more = document.querySelector('.fc-alerts .fc-alert-more');
+    const p = document.querySelector('.panel.fc').getBoundingClientRect();
+    const small = [].filter.call(document.querySelectorAll('.fc-alerts *'), (e) => e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24).length;
+    const before = document.querySelector('.fc-alerts').compareDocumentPosition(document.querySelector('.fc-days')) & 4;
+    return { rows, more: more && more.textContent, bottom: p.bottom, top: p.top, small, before };
+  });
+  if (r.rows.length !== 3) throw new Error('rows ' + r.rows.length);
+  if (!/^Tornado Warning/.test(r.rows[0]) || !/Tornado Warning issued/.test(r.rows[0]) || !/until 4:00 PM/.test(r.rows[0])) throw new Error('first row: ' + r.rows[0]);
+  if (r.more !== '+1 more') throw new Error('more: ' + r.more);
+  if (!r.before) throw new Error('alerts are not above the days');
+  if (r.small) throw new Error('text under 24px');
+  if (r.bottom > 1040 || r.top < 0) throw new Error('panel ' + r.top + '..' + r.bottom);
+});
+
+check('forecast screen: a calm city shows no alert block and the panel stays where it was', async (page) => {
+  await loadWxA(page, calm(), () => []);
+  await openFc(page);
+  const r = await page.evaluate(() => ({ n: document.querySelectorAll('.fc-alerts').length, top: document.querySelector('.panel.fc').getBoundingClientRect().top }));
+  if (r.n || r.top !== 190) throw new Error(JSON.stringify(r));
+});
+
+check('forecast screen: the footer says alerts were not checked only when they are stale', async (page) => {
+  await loadWxA(page, calm(), () => [], { idleMinutes: 0 });   // no ambient mode while the clock runs ahead
+  await openFc(page);
+  const foot = () => page.evaluate(() => document.querySelector('.fc-foot').textContent);
+  if (/not checked/.test(await foot())) throw new Error('fresh: ' + await foot());
+  await page.keyboard.press('Escape');
+  await page.unroute(/api\.weather\.gov/);
+  await page.route(/api\.weather\.gov/, (r) => r.abort());
+  await page.clock.fastForward(21 * 60 * 1000);
+  await openFc(page);
+  const f = await foot();
+  if (!/Alerts not checked since 11:0\d AM/.test(f)) throw new Error('stale: ' + f);
+});
+
+check('no alerts anywhere: the weather column reads exactly as it does with alerts off', async (page) => {
+  await loadWxA(page, calm(), () => []);
+  const read = () => page.evaluate(() => document.querySelector('.weather').innerText);
+  const on = await read();
+  await page.evaluate(() => YingSettings.change((s) => { s.alerts = false; }));
+  if (on !== await read()) throw new Error('differs: ' + JSON.stringify(on));
+});
+
+/* ---------- Weather alerts in ambient mode ---------- */
+
+// Loads with alerts, then lets the idle timer put the screen into ambient mode.
+async function ambientWith(page, nws, minutesAfter) {
+  await loadWxA(page, calm(), nws, { idleMinutes: 2 });
+  await page.clock.fastForward((minutesAfter || 3) * 60 * 1000);
+  await page.waitForFunction(() => document.documentElement.classList.contains('ambient'));
+}
+const alertLine = (page) => page.evaluate(() => { const e = document.getElementById('alert-line'); return e && { text: e.textContent, shown: e.offsetHeight > 0, color: getComputedStyle(e).color, inClock: !!document.querySelector('.clock').contains(e), above: e.compareDocumentPosition(document.getElementById('next-line')) & 4 }; });
+
+check('ambient: a warning shows one red line above the next-event line, inside the drifting clock', async (page) => {
+  await ambientWith(page, (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : []);
+  const l = await alertLine(page);
+  if (!l || l.text !== 'Tornado Warning · Golden · until 4:00 PM') throw new Error('line: ' + JSON.stringify(l));
+  if (!l.shown || !l.inClock || !l.above) throw new Error('placement: ' + JSON.stringify(l));
+  if (l.color === 'rgb(255, 255, 255)') throw new Error('not coloured: ' + l.color);
+});
+
+check('ambient: several warnings -> the most severe plus "+N more"', async (page) => {
+  await ambientWith(page, (pt) => pt === GOLDEN ? [nwsFeat('Flood Warning', 'Severe', END), nwsFeat('Tornado Warning', 'Extreme', END)] : /28\.9342/.test(pt) ? [nwsFeat('Severe Thunderstorm Warning', 'Severe', END)] : []);
+  const l = await alertLine(page);
+  if (!l || l.text !== 'Tornado Warning · Golden · until 4:00 PM · +2 more') throw new Error('line: ' + JSON.stringify(l));
+});
+
+check('ambient: watches and advisories alone show no line', async (page) => {
+  await ambientWith(page, (pt) => pt === GOLDEN ? [nwsFeat('Flash Flood Watch', 'Severe', END), nwsFeat('Heat Advisory', 'Minor', END)] : []);
+  const l = await alertLine(page);
+  if (!l || l.text || l.shown) throw new Error('line: ' + JSON.stringify(l));
+});
+
+check('ambient: the line leaves at the alert\'s end minute with no network', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', '2026-12-05T18:30:00Z')] : [], { idleMinutes: 2 });
+  await page.unroute(/api\.weather\.gov/);
+  await page.route(/api\.weather\.gov/, (r) => r.abort());
+  await page.clock.fastForward(3 * 60 * 1000);
+  await page.waitForFunction(() => document.documentElement.classList.contains('ambient'));
+  if (!(await alertLine(page)).text) throw new Error('no line before the end');
+  await page.clock.fastForward(28 * 60 * 1000);
+  const l = await alertLine(page);
+  if (l.text || l.shown) throw new Error('still there: ' + JSON.stringify(l));
+});
+
+check('ambient: a warning that arrives while ambient appears, and alerts off clears it', async (page) => {
+  let on = false;
+  await loadWxA(page, calm(), (pt) => on && pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : [], { idleMinutes: 2 });
+  await page.clock.fastForward(3 * 60 * 1000);
+  await page.waitForFunction(() => document.documentElement.classList.contains('ambient'));
+  if ((await alertLine(page)).text) throw new Error('line with no alert');
+  on = true;
+  await page.clock.fastForward(6 * 60 * 1000);   // past the next five-minute check
+  await page.waitForFunction(() => /Tornado/.test(document.getElementById('alert-line').textContent));
+  await page.evaluate(() => YingSettings.change((s) => { s.alerts = false; }));
+  if ((await alertLine(page)).text) throw new Error('line stayed after switching alerts off');
+});
+
+check('the alert line is not visible outside ambient mode', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : []);
+  await page.evaluate(() => { document.getElementById('alert-line').textContent = 'Tornado Warning · Golden · until 4:00 PM'; });
+  const l = await alertLine(page);
+  if (l.shown) throw new Error('shown on the home screen');
+});
+
+check('ambient: the longest line fits without being cut', async (page) => {
+  await loadWxA(page, calm(), () => []);
+  const r = await page.evaluate(() => {
+    document.documentElement.classList.add('ambient');
+    const l = document.getElementById('alert-line');
+    l.textContent = 'Severe Thunderstorm Warning · The Villages · until Sun 11:59 PM · +2 more';
+    return [l.scrollWidth, l.clientWidth];
+  });
+  if (r[0] > r[1] + 1) throw new Error('cut: ' + r);
+});
+
+/* ---------- Review fixes: end times, scenes, start-up and bad data ---------- */
+
+check('an alert with no NWS end time shows no "until" (its expiry only decides when it goes)', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [{ id: 'f', properties: { event: 'Flood Warning', severity: 'Severe', status: 'Actual', messageType: 'Alert', ends: null, expires: END, headline: 'Flood Warning until further notice' } }] : []);
+  if (!await chipOf(page, 0)) throw new Error('no chip');
+  const line = await page.evaluate(() => YingWeather.warningLine());
+  if (line !== 'Flood Warning \u00b7 Golden') throw new Error('line: ' + line);
+  await openFc(page);
+  const w = await page.evaluate(() => document.querySelector('.fc-awhen').textContent);
+  if (w) throw new Error('until shown: ' + w);
+});
+
+check('scene: a warning shows under the corner clock, in any scene', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : []);
+  await page.evaluate(() => YingScenes.start('snow'));
+  const r = await page.evaluate(() => { const e = document.querySelector('#scene .scene-alert'); if (!e) return null; const b = e.getBoundingClientRect(); return { t: e.textContent, size: parseFloat(getComputedStyle(e).fontSize), right: b.right, bottom: b.bottom, shown: e.offsetHeight > 0 }; });
+  if (!r || r.t !== 'Tornado Warning \u00b7 Golden \u00b7 until 4:00 PM' || !r.shown) throw new Error('scene alert: ' + JSON.stringify(r));
+  if (r.size < 24 || r.right > 1920 || r.bottom > 1080) throw new Error('layout: ' + JSON.stringify(r));
+});
+
+check('scene: no warning, no line', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Heat Advisory', 'Minor', END)] : []);
+  await page.evaluate(() => YingScenes.start('snow'));
+  const r = await page.evaluate(() => { const e = document.querySelector('#scene .scene-alert'); return e && { t: e.textContent, shown: e.offsetHeight > 0 }; });
+  if (r && (r.t || r.shown)) throw new Error('line with no warning: ' + JSON.stringify(r));
+});
+
+check('ambient set to a scene: the warning still shows', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : [], { idleMinutes: 2, ambientShows: 'fire' });
+  await page.clock.fastForward(3 * 60 * 1000);
+  await page.waitForFunction(() => YingScenes.current() === 'fire');
+  const t = await page.evaluate(() => { const e = document.querySelector('#scene .scene-alert'); return e && e.textContent; });
+  if (!/Tornado Warning/.test(t || '')) throw new Error('scene alert: ' + t);
+});
+
+check('cached alerts are on the cards at start-up, before any request answers', async (page) => {
+  const city = { name: 'Golden, CO', lat: 39.75, lon: -105.25 }, key = '39.750,-105.250';
+  const wx = wxFixture({ offset: DEN });
+  const ts = Date.parse('2026-12-05T17:55:00Z');
+  await page.addInitScript(([w, a, s]) => {
+    localStorage.setItem('yingtv.settings.v1', s);
+    localStorage.setItem('yingtv.weather.v3', w);
+    localStorage.setItem('yingtv.alerts.v1', a);
+  }, [JSON.stringify({ ts, data: { [key]: wx } }),
+    JSON.stringify({ ts, okAt: { [key]: ts }, byCity: { [key]: [{ id: 'a', event: 'Tornado Warning', tier: 'warning', severity: 4, headline: 'h', ends: Date.parse(END), until: Date.parse(END) }] } }),
+    JSON.stringify({ cities: [city], idleMinutes: 0 })]);
+  await page.unroute(/open-meteo\.com/);
+  await page.route(/open-meteo\.com|api\.weather\.gov/, () => {});   // nothing ever answers
+  await page.clock.install({ time: new Date('2026-12-05T18:00:00Z') });
+  await page.goto(URL);
+  await page.waitForFunction(() => document.querySelector('.wx .wx-chip'), null, { timeout: 3000 });
+});
+
+check('hourly data with missing or empty arrays never breaks the cards or the forecast screen', async (page) => {
+  const fix = wxFixture({ offset: DEN });
+  fix.hourly = { time: ['2026-12-05T11:00', '2026-12-05T12:00', '2026-12-05T13:00'], temperature_2m: [null, 5, 6] };   // no probability, no codes, one null
+  await loadWx(page, fix);
+  const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.wx'), (c) => c.querySelector('.temp').textContent + '|' + c.querySelector('.cond').textContent));
+  if (t.length !== 3 || t.some((x) => !/^\d+°?F?\|Clear$/.test(x.replace('°', '')))) throw new Error('cards: ' + t);
+  await openFc(page);
+  const n = await page.evaluate(() => document.querySelectorAll('.fc-hours .fc-hour').length);
+  if (n !== 2) throw new Error('strip columns (the null hour is skipped): ' + n);
+});
+
+/* ---------- More scenes: world clock ---------- */
+
+// Loads with each of the first cities answering with its own UTC offset (seconds), at 11:00 in Denver.
+async function loadOffsets(page, offsets, settings) {
+  await page.unroute(/open-meteo\.com/);
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(offsets.map((o) => wxFixture({ offset: o }))) }));
+  if (settings) await page.addInitScript(([k, v]) => { localStorage.setItem(k, v); }, [IDLE_KEY, JSON.stringify(settings)]);
+  await page.clock.install({ time: new Date('2026-12-05T18:00:00Z') });
+  await page.goto(URL);
+  if (offsets.length) await page.waitForFunction(() => document.querySelectorAll('.wx .ico').length > 0);
+  else await page.waitForSelector('.tile.app');
+}
+const worldCards = (page) => page.evaluate(() => [].map.call(document.querySelectorAll('#scene .world-card'), (c) => ({
+  name: c.querySelector('.world-name').textContent, time: c.querySelector('.world-time').textContent, day: c.querySelector('.world-day').textContent })));
+
+check('world clock: each city shows its own local time and whether it is today, tomorrow or yesterday', async (page) => {
+  await loadOffsets(page, [-25200, -18000, 46800]);
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const c = await worldCards(page);
+  const want = [['Golden', '11:00 AM', 'Today'], ['The Villages', '1:00 PM', 'Today'], ['Cincinnati', '7:00 AM', 'Tomorrow']];
+  if (JSON.stringify(c.map((x) => [x.name, x.time, x.day])) !== JSON.stringify(want)) throw new Error('cards: ' + JSON.stringify(c));
+});
+
+check('world clock: 24-hour clock, and yesterday for a city behind the TV', async (page) => {
+  await loadOffsets(page, [-25200, -43200, 0], { clock: '24' });   // 11:00 here; UTC-12 is 06:00 the same day; UTC is 18:00
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const c = await worldCards(page);
+  if (c[0].time !== '11:00' || c[1].time !== '06:00' || c[2].time !== '18:00') throw new Error('times: ' + JSON.stringify(c));
+});
+
+check('world clock: yesterday', async (page) => {
+  await page.clock.install({ time: new Date('2026-12-05T08:00:00Z') });   // 01:00 in Denver; UTC-12 is 20:00 the day before
+  await page.unroute(/open-meteo\.com/);
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([wxFixture({ offset: -25200 }), wxFixture({ offset: -43200 }), wxFixture({ offset: 0 })]) }));
+  await page.goto(URL);
+  await page.waitForFunction(() => document.querySelectorAll('.wx .ico').length > 0);
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const c = await worldCards(page);
+  if (c[1].day !== 'Yesterday' || c[1].time !== '8:00 PM') throw new Error('card: ' + JSON.stringify(c[1]));
+});
+
+check('world clock: a city with no weather data shows no time rather than a wrong one', async (page) => {
+  await page.evaluate(() => YingScenes.start('worldclock'));   // the default test setup has no weather
+  const c = await worldCards(page);
+  if (c.length !== 3 || c.some((x) => x.time !== '--:--')) throw new Error('cards: ' + JSON.stringify(c));
+});
+
+check('world clock: six cities fit the screen with text at least 24px', async (page) => {
+  await loadOffsets(page, [-25200, -18000, -21600, -25200, -28800, -18000], { cities: CITIES6 });
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const r = await page.evaluate(() => {
+    const cards = [].slice.call(document.querySelectorAll('#scene .world-card'));
+    const small = [].filter.call(document.querySelectorAll('#scene .world-card *'), (e) => e.children.length === 0 && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 24).length;
+    return { n: cards.length, out: cards.filter((c) => { const b = c.getBoundingClientRect(); return b.left < 0 || b.top < 0 || b.right > 1920 || b.bottom > 1080; }).length, small };
+  });
+  if (r.n !== 6 || r.out || r.small) throw new Error(JSON.stringify(r));
+});
+
+check('world clock: no cities -> a message, not a blank screen', async (page) => {
+  await loadOffsets(page, [], { cities: [] });
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  const t = await page.evaluate(() => document.querySelector('#scene .scene-world').textContent);
+  if (!/Add cities/.test(t)) throw new Error('text: ' + t);
+});
+
+check('world clock: the times move on with the minute', async (page) => {
+  await loadOffsets(page, [-25200, -18000, 46800]);
+  await page.evaluate(() => YingScenes.start('worldclock'));
+  await page.clock.fastForward(61 * 1000);
+  const c = await worldCards(page);
+  if (c[0].time !== '11:01 AM') throw new Error('time: ' + c[0].time);
+});
+
+/* ---------- More scenes: moon phase ---------- */
+
+check('moon: the phase for known dates (a mean-cycle estimate, good to about a day)', async (page) => {
+  const r = await page.evaluate(() => {
+    const P = (iso) => YingScenes.moonPhase(Date.parse(iso));
+    return { full: P('2026-12-24T01:28:00Z'), nw: P('2026-12-09T23:51:00Z'), q1: P('2026-12-17T00:00:00Z'), q3: P('2026-12-31T12:00:00Z'),
+      a: P('2026-12-17T00:00:00Z').fraction, b: P('2027-01-15T12:41:00Z').fraction };
+  });
+  if (r.full.fraction < 0.98 || r.full.name !== 'Full moon') throw new Error('full: ' + JSON.stringify(r.full));
+  if (r.nw.fraction > 0.02 || r.nw.name !== 'New moon') throw new Error('new: ' + JSON.stringify(r.nw));
+  if (!r.q1.waxing || r.q1.name !== 'First quarter' || Math.abs(r.q1.fraction - 0.5) > 0.1) throw new Error('first quarter: ' + JSON.stringify(r.q1));
+  if (r.q3.waxing || r.q3.name !== 'Last quarter') throw new Error('last quarter: ' + JSON.stringify(r.q3));
+  if (r.q1.daysToFull < 6 || r.q1.daysToFull > 8) throw new Error('days to full from the 17th: ' + r.q1.daysToFull);
+});
+
+check('moon: the eight names, in order, across one cycle', async (page) => {
+  const names = await page.evaluate(() => { const o = []; for (let d = 0; d < 29.53; d += 0.25) { const n = YingScenes.moonPhase(Date.parse('2026-12-09T23:51:00Z') + d * 86400000).name; if (o[o.length - 1] !== n) o.push(n); } return o; });
+  const want = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+  if (names[names.length - 1] === 'New moon') names.pop();   // the cycle comes round to the new moon again
+  if (names.join() !== want.join()) throw new Error(names.join());
+});
+
+async function moonAt(page, iso) {
+  await page.clock.install({ time: new Date(iso) });
+  await page.reload();
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingScenes.start('moon'));
+}
+const moonLook = (page) => page.evaluate(() => {
+  const sc = document.getElementById('scene'), disc = sc.querySelector('.moon-disc'), lit = sc.querySelector('.moon-lit');
+  const d = disc.getBBox(), l = lit && lit.getAttribute('d') ? lit.getBBox() : null;
+  return { name: sc.querySelector('.moon-name').textContent, info: sc.querySelector('.moon-info').textContent,
+    cx: d.x + d.width / 2, litCx: l && l.width > 1 ? l.x + l.width / 2 : null, litW: l ? l.width : 0, discW: d.width };
+});
+
+check('moon: a waxing moon is lit on the right, a waning one on the left; full is whole, new is dark', async (page) => {
+  await moonAt(page, '2026-12-14T00:00:00Z');   // waxing crescent
+  let m = await moonLook(page);
+  if (m.name !== 'Waxing crescent' || !(m.litCx > m.cx) || !(m.litW <= m.discW * 0.5 + 1)) throw new Error('waxing: ' + JSON.stringify(m));
+  await moonAt(page, '2026-12-21T00:00:00Z');   // waxing gibbous
+  m = await moonLook(page);
+  if (m.name !== 'Waxing gibbous' || !(m.litCx > m.cx) || !(m.litW > m.discW * 0.5 + 1)) throw new Error('gibbous: ' + JSON.stringify(m));
+  await moonAt(page, '2026-12-28T00:00:00Z');   // waning gibbous
+  m = await moonLook(page);
+  if (m.name !== 'Waning gibbous' || !(m.litCx < m.cx) || !(m.litW > m.discW * 0.5 + 1)) throw new Error('waning gibbous: ' + JSON.stringify(m));
+  await moonAt(page, '2027-01-04T00:00:00Z');   // waning crescent
+  m = await moonLook(page);
+  if (m.name !== 'Waning crescent' || !(m.litCx < m.cx) || !(m.litW <= m.discW * 0.5 + 1)) throw new Error('waning: ' + JSON.stringify(m));
+  await moonAt(page, '2026-12-24T01:28:00Z');
+  m = await moonLook(page);
+  if (m.name !== 'Full moon' || Math.abs(m.litW - m.discW) > 4) throw new Error('full: ' + JSON.stringify(m));
+  await moonAt(page, '2026-12-09T23:51:00Z');
+  m = await moonLook(page);
+  if (m.name !== 'New moon' || m.litCx !== null) throw new Error('new: ' + JSON.stringify(m));
+});
+
+check('moon: the info line says how lit it is and when the next full or new moon comes', async (page) => {
+  await moonAt(page, '2026-12-17T00:00:00Z');
+  let m = await moonLook(page);
+  if (!/^\d+% lit · Full moon in 7 days$/.test(m.info)) throw new Error('waxing info: ' + m.info);
+  await moonAt(page, '2026-12-28T00:00:00Z');
+  m = await moonLook(page);
+  if (!/^\d+% lit · New moon in \d+ days$/.test(m.info)) throw new Error('waning info: ' + m.info);
+  await moonAt(page, '2026-12-23T12:00:00Z');
+  m = await moonLook(page);
+  if (!/Full moon (tomorrow|today)$/.test(m.info)) throw new Error('near info: ' + m.info);
+});
+
+check('moon: text is at least 24px, and the scene moves on to the next phase while it runs', async (page) => {
+  await moonAt(page, '2026-12-17T00:00:00Z');
+  const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#scene .moon-name, #scene .moon-info'), (e) => parseFloat(getComputedStyle(e).fontSize) < 24).length);
+  if (small) throw new Error('small text');
+  await page.clock.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+  await page.clock.fastForward(11 * 60 * 1000);
+  const m = await moonLook(page);
+  if (m.name !== 'Last quarter') throw new Error('still ' + m.name);
+});
+
+/* ---------- More scenes: sunrise timelapse ---------- */
+
+check('sunrise: every layer runs the same slow cycle, back and forth, so sky, sun and clouds stay in step', async (page) => {
+  await page.evaluate(() => YingScenes.start('sunrise'));
+  const r = await page.evaluate(() => [].map.call(document.querySelectorAll('#scene .anim'), (e) => {
+    const c = getComputedStyle(e); return [c.animationDuration || c.webkitAnimationDuration, c.animationDirection || c.webkitAnimationDirection, c.animationIterationCount, c.animationDelay];
+  }));
+  if (r.length < 6) throw new Error('only ' + r.length + ' animated layers');
+  const durations = new Set(r.map((x) => x[0])), dirs = new Set(r.map((x) => x[1])), delays = new Set(r.map((x) => x[3]));
+  if (durations.size !== 1 || parseFloat([...durations][0]) < 60) throw new Error('durations: ' + [...durations]);
+  if (dirs.size !== 1 || [...dirs][0] !== 'alternate') throw new Error('directions: ' + [...dirs]);
+  if (delays.size !== 1 || parseFloat([...delays][0]) !== 0) throw new Error('delays differ: ' + [...delays]);
+  if (r.some((x) => x[2] !== 'infinite')) throw new Error('not looping');
+});
+
+check('sunrise: the sun is drawn behind the ridges, and the ridges behind nothing but the clock', async (page) => {
+  await page.evaluate(() => YingScenes.start('sunrise'));
+  const r = await page.evaluate(() => {
+    const kids = [].slice.call(document.querySelector('#scene .scene-sunrise').children);
+    const at = (cls) => kids.findIndex((e) => e.classList.contains(cls));
+    return { sun: at('sun-sun'), back: at('sun-ridge-back'), front: at('sun-ridge-front'), clock: at('scene-clock'), sky: at('sun-sky-day') };
+  });
+  if (!(r.sky >= 0 && r.sky < r.sun && r.sun < r.back && r.back < r.front)) throw new Error('order: ' + JSON.stringify(r));
+});
+
+check('sunrise: the picker still shows a dawn, not a black night', async (page) => {
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const r = await page.evaluate(() => {
+    const card = document.querySelector('[data-nav-id="scene:sunrise"]');
+    const dawn = card.querySelector('.sun-sky-dawn'), day = card.querySelector('.sun-sky-day');
+    return { dawn: parseFloat(getComputedStyle(dawn).opacity), day: parseFloat(getComputedStyle(day).opacity) };
+  });
+  if (!(r.dawn > 0.8 && r.day < 0.2)) throw new Error(JSON.stringify(r));
+});
+
+check('lofi: the window frame sits over the city, and the room items move on their own', async (page) => {
+  await page.evaluate(() => YingScenes.start('lofi'));
+  const r = await page.evaluate(() => {
+    const root = document.querySelector('#scene .scene-lofi');
+    if (!root) return { missing: true };
+    const kids = [].slice.call(root.children);
+    const at = (cls) => kids.findIndex((e) => e.classList.contains(cls));
+    const anims = [].slice.call(root.querySelectorAll('.anim')).map((e) => e.className.baseVal || e.className);
+    const has = (c) => anims.some((a) => a.indexOf(c) >= 0);
+    return { city: at('lofi-city'), rain: at('lofi-rain'), frame: at('lofi-frame'), clock: at('scene-clock'),
+      n: anims.length, lamp: has('lofi-lamp'), steam: has('lofi-steam'), plant: has('lofi-plant'), lights: has('lofi-lights'), rainAnim: has('lofi-rain') };
+  });
+  if (r.missing) throw new Error('no .scene-lofi');
+  if (!(r.city >= 0 && r.city < r.rain && r.rain < r.frame)) throw new Error('order: ' + JSON.stringify(r));
+  if (!(r.n >= 5 && r.lamp && r.steam && r.plant && r.lights && r.rainAnim && r.clock >= 0)) throw new Error(JSON.stringify(r));
+});
+
+check('lofi: the animations are slow, none under two seconds', async (page) => {
+  await page.evaluate(() => YingScenes.start('lofi'));
+  const d = await page.evaluate(() => [].slice.call(document.querySelectorAll('#scene .scene-lofi .anim')).map((e) =>
+    parseFloat(getComputedStyle(e).animationDuration)));
+  if (!d.length || d.some((x) => !(x >= 2))) throw new Error(JSON.stringify(d));
+});
+
+check('lofi: the picker still shows the room lamp lit', async (page) => {
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const r = await page.evaluate(() => {
+    const card = document.querySelector('[data-nav-id="scene:lofi"]');
+    const lamp = card && card.querySelector('.lofi-lamp');
+    return lamp ? parseFloat(getComputedStyle(lamp).opacity) : -1;
+  });
+  if (!(r > 0.5)) throw new Error('lamp opacity ' + r);
+});
+
+const timerText = (page) => page.evaluate(() => document.querySelector('#scene .timer-time').textContent);
+const fakeNow = (page) => page.evaluate(() => {
+  window.__t = Date.now();
+  Date.now = () => window.__t;
+  window.__adv = (ms) => { window.__t += ms; };
+});
+
+check('timer: starts at ten minutes with a corner clock, and is in the Scenes picker but not the ambient one', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  const r = await page.evaluate(() => ({ t: document.querySelector('#scene .timer-time').textContent, clock: !!document.querySelector('#scene .scene-clock') }));
+  if (r.t !== '10:00' || !r.clock) throw new Error(JSON.stringify(r));
+  await page.evaluate(() => { YingScenes.stop(); YingSettingsUI.openScenePicker(); });
+  if (!(await page.$('[data-nav-id="scene:timer"]'))) throw new Error('not in the Scenes picker');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => YingSettingsUI.open());
+  await page.evaluate(() => document.querySelector('[data-nav-id="ambshow"]').click());
+  await page.waitForTimeout(200);
+  const amb = await page.evaluate(() => [].slice.call(document.querySelectorAll('[data-nav-id^="scene:"]')).map((e) => e.getAttribute('data-nav-id')));
+  if (amb.indexOf('scene:snow') < 0) throw new Error('ambient picker did not open: ' + JSON.stringify(amb));
+  if (amb.indexOf('scene:timer') >= 0) throw new Error('ambient picker has the timer');
+});
+
+check('timer: Up/Down change minutes by one, Left/Right by five, within 1 to 99', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  const press = async (k, n) => { for (let i = 0; i < (n || 1); i++) await page.keyboard.press(k); };
+  await press('ArrowUp');
+  if (await timerText(page) !== '11:00') throw new Error('up: ' + await timerText(page));
+  await press('ArrowDown', 2);
+  if (await timerText(page) !== '9:00') throw new Error('down: ' + await timerText(page));
+  await press('ArrowRight');
+  if (await timerText(page) !== '14:00') throw new Error('right: ' + await timerText(page));
+  await press('ArrowLeft', 2);
+  if (await timerText(page) !== '4:00') throw new Error('left: ' + await timerText(page));
+  await press('ArrowLeft');
+  if (await timerText(page) !== '1:00') throw new Error('floor: ' + await timerText(page));
+  await press('ArrowDown');
+  if (await timerText(page) !== '1:00') throw new Error('floor holds: ' + await timerText(page));
+  await press('ArrowRight', 30);
+  if (await timerText(page) !== '99:00') throw new Error('ceiling: ' + await timerText(page));
+  if (await page.evaluate(() => YingScenes.current()) !== 'timer') throw new Error('a key closed the timer');
+});
+
+check('timer: OK starts, counts down, pauses and resumes from where it stopped', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  await fakeNow(page);
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => window.__adv(61000));
+  await page.waitForTimeout(500);
+  if (await timerText(page) !== '8:59') throw new Error('running: ' + await timerText(page));
+  await page.keyboard.press('Enter');   // pause
+  await page.evaluate(() => window.__adv(120000));
+  await page.waitForTimeout(500);
+  if (await timerText(page) !== '8:59') throw new Error('paused moved: ' + await timerText(page));
+  await page.keyboard.press('Enter');   // resume
+  await page.evaluate(() => window.__adv(60000));
+  await page.waitForTimeout(500);
+  if (await timerText(page) !== '7:59') throw new Error('resumed: ' + await timerText(page));
+});
+
+check('timer: while it runs, the arrow keys leave the time alone', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  await fakeNow(page);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(400);
+  if (await timerText(page) !== '10:00') throw new Error(await timerText(page));
+  if (await page.evaluate(() => YingScenes.current()) !== 'timer') throw new Error('closed');
+});
+
+check("timer: at zero it says Time's up, flashes, survives a failing beep, and OK sets it again", async (page) => {
+  await page.evaluate(() => { window.AudioContext = window.webkitAudioContext = function () { throw new Error('no audio'); }; });
+  await page.evaluate(() => YingScenes.start('timer'));
+  await fakeNow(page);
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown');   // 1:00
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => window.__adv(60500));
+  await page.waitForTimeout(500);
+  const r = await page.evaluate(() => ({ t: document.querySelector('#scene .timer-time').textContent, flash: !!document.querySelector('#scene .timer-flash.anim') }));
+  if (!/Time.s up/.test(r.t) || !r.flash) throw new Error(JSON.stringify(r));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  const r2 = await page.evaluate(() => ({ t: document.querySelector('#scene .timer-time').textContent, flash: !!document.querySelector('#scene .timer-flash') }));
+  if (r2.t !== '1:00' || r2.flash) throw new Error('reset: ' + JSON.stringify(r2));
+  if (errs.length) throw new Error(errs.join('; '));
+});
+
+check('timer: Back closes it, and so does any other button; the countdown stops with it', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  await page.keyboard.press('Escape');
+  if (await page.evaluate(() => YingScenes.current()) !== null) throw new Error('Back left it open');
+  await page.evaluate(() => YingScenes.start('timer'));
+  await page.keyboard.press('Digit1');
+  if (await page.evaluate(() => YingScenes.current()) !== null) throw new Error('another key left it open');
+  await page.evaluate(() => YingScenes.start('snow'));
+  await page.keyboard.press('ArrowUp');
+  if (await page.evaluate(() => YingScenes.current()) !== null) throw new Error('arrow should still close other scenes');
+});
+
+check('timer: the picker still shows ten minutes on the face', async (page) => {
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const t = await page.evaluate(() => { const c = document.querySelector('[data-nav-id="scene:timer"] .timer-time'); return c && c.textContent; });
+  if (t !== '10:00') throw new Error(String(t));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
@@ -1947,6 +2781,7 @@ check('ambient: the next-event line is not cut by the left column', async (page)
     const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, timezoneId: 'America/Denver' });
     const page = await ctx.newPage();
     await page.route(/open-meteo\.com/, (r) => r.abort());
+    await page.route(/api\.weather\.gov/, (r) => r.abort());   // nothing in the suite may reach the real NWS
     try {
       await page.goto(URL);
       await page.waitForSelector('.tile.app');

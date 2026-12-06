@@ -6,13 +6,17 @@
   var NS = 'http://www.w3.org/2000/svg';
   var LIST = [
     { id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }, { id: 'rain', name: 'Rain' },
-    { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' }
+    { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' },
+    { id: 'worldclock', name: 'World clock' }, { id: 'moon', name: 'Moon phase' },
+    { id: 'sunrise', name: 'Sunrise' },
+    { id: 'lofi', name: 'Rainy window' },
+    { id: 'timer', name: 'Kitchen timer', interactive: true }   // takes the arrow keys and OK; not for ambient mode
   ];
   // id -> function (root, still) that fills the scene. Every animated element carries the
   // class 'anim', so one CSS rule can pause them all.
-  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora };
+  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon, sunrise: buildSunrise, lofi: buildLofi, timer: buildTimer };
   var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
-  var showing = null, exitCb = null, timers = [], stopBuilt = null;
+  var showing = null, exitCb = null, timers = [], stopBuilt = null, keyHandler = null;
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
   var DRIFT_PX = 12;
 
@@ -34,10 +38,11 @@
 
   /* ---------- Corner clock ---------- */
   function addClock(root) {
-    var c = div('scene-clock', root);
+    var c = div('scene-clock', root), a = div('scene-alert', root);   // a Warning in force shows under the clock
     function update() {
       var d = new Date();
       c.textContent = window.YingSettings.timeText(d.getHours(), d.getMinutes());
+      a.textContent = window.YingWeather ? window.YingWeather.warningLine() : '';
     }
     update();
     timers.push(setInterval(update, 10000));
@@ -324,6 +329,289 @@
     if (!still) addClock(a);
   }
 
+  /* ---------- World clock: the weather cities' own times ---------- */
+  function buildWorldClock(root, still) {
+    var w = div('scene-world', root);
+    var rings = svgBox('world-rings anim', w, 360, -60, 1200, 1200);   // faint globe lines, turning very slowly
+    var k;
+    for (k = 1; k <= 4; k++) svgEl('circle', { cx: 600, cy: 600, r: 130 * k, fill: 'none', stroke: '#1a2744', 'stroke-width': 3 }, rings.svg);
+    for (k = 0; k < 4; k++) svgEl('ellipse', { cx: 600, cy: 600, rx: 130 + k * 130, ry: 520, fill: 'none', stroke: '#16213b', 'stroke-width': 3, transform: 'rotate(' + k * 45 + ' 600 600)' }, rings.svg);
+
+    var S = window.YingSettings, cities = S.get().cities;
+    if (!cities.length) {
+      div('world-empty', w).textContent = 'Add cities in Settings to see their times here.';
+      if (!still) addClock(w);
+      return;
+    }
+    var grid = div('world-grid', w), row = null, cards = [];
+    cities.forEach(function (c, i) {
+      if (i % 3 === 0) row = div('world-row', grid);
+      var card = div('world-card', row);
+      div('world-name', card).textContent = c.name.split(',')[0];
+      var time = div('world-time', card), day = div('world-day', card);
+      var ico = svgEl('svg', { viewBox: '0 0 32 32', 'class': 'world-ico', 'aria-hidden': 'true' }, day);
+      var label = document.createTextNode('');
+      day.appendChild(label);
+      cards.push({ city: c, time: time, ico: ico, label: label });
+    });
+
+    function update() {
+      var now = Date.now(), tvOff = -new Date().getTimezoneOffset() * 60;
+      cards.forEach(function (c) {
+        var off = window.YingWeather ? window.YingWeather.offsetFor(c.city) : null;
+        c.ico.innerHTML = '';
+        if (off === null) { c.time.textContent = '--:--'; c.label.nodeValue = ''; return; }   // no data: never a wrong time
+        var d = new Date(now + off * 1000), hr = d.getUTCHours();
+        c.time.textContent = S.timeText(hr, d.getUTCMinutes());
+        var diff = Math.floor((now + off * 1000) / 86400000) - Math.floor((now + tvOff * 1000) / 86400000);
+        c.label.nodeValue = diff > 0 ? 'Tomorrow' : diff < 0 ? 'Yesterday' : 'Today';
+        if (hr >= 6 && hr < 18) svgEl('circle', { cx: 16, cy: 16, r: 9, fill: '#f4c27a' }, c.ico);
+        else svgEl('path', { d: 'M20 5a12 12 0 1 0 8 20A10 10 0 0 1 20 5z', fill: '#dfe7f5' }, c.ico);
+      });
+    }
+    update();
+    if (!still) { timers.push(setInterval(update, 10000)); addClock(w); }
+  }
+
+  /* ---------- Moon phase: worked out from the date, so it needs no network ---------- */
+  var SYNODIC = 29.530588853;                 // days from new moon to new moon
+  var NEW_MOON_REF = Date.UTC(2000, 0, 6, 18, 14);   // a known new moon; the mean cycle is good to about a day
+  var PHASE_NAMES = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+
+  // ms -> { p (0 new .. 0.5 full .. 1), fraction lit (0..1), waxing, name, daysToFull, daysToNew }
+  function moonPhase(ms) {
+    var age = (((ms - NEW_MOON_REF) / 86400000) % SYNODIC + SYNODIC) % SYNODIC, p = age / SYNODIC;
+    return {
+      p: p,
+      fraction: (1 - Math.cos(2 * Math.PI * p)) / 2,
+      waxing: p < 0.5,
+      name: PHASE_NAMES[Math.floor(p * 8 + 0.5) % 8],
+      daysToFull: ((0.5 - p + 1) % 1) * SYNODIC,
+      daysToNew: ((1 - p) % 1) * SYNODIC
+    };
+  }
+
+  // The lit part of a disc at (cx, cy) with radius r, as an SVG path ('' when it is new moon):
+  // the outer half-circle on the lit side, then the terminator, an ellipse half as wide as the phase says.
+  function moonLitPath(m, cx, cy, r) {
+    if (m.fraction < 0.004) return '';
+    var rx = r * Math.abs(Math.cos(2 * Math.PI * m.p)), crescent = m.p < 0.25 || m.p > 0.75;
+    var top = cx + ' ' + (cy - r), bottom = cx + ' ' + (cy + r);
+    var outerSweep = m.waxing ? 1 : 0;
+    var termSweep = m.waxing ? (crescent ? 0 : 1) : (crescent ? 1 : 0);
+    return 'M' + top + ' A' + r + ' ' + r + ' 0 0 ' + outerSweep + ' ' + bottom + ' A' + rx.toFixed(1) + ' ' + r + ' 0 0 ' + termSweep + ' ' + top + ' Z';
+  }
+
+  var moonClipId = 0;
+  function buildMoon(root, still) {
+    var m = div('scene-moon', root), CX = 960, CY = 380, R = 240;
+    var bg = svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'moon-bg' }, m);
+    svgEl('rect', { x: -24, y: -24, width: 1968, height: 1128, fill: '#070b17' }, bg);
+    var r = rng(41), i;
+    for (i = 0; i < 150; i++) svgEl('circle', { cx: r() * 1968 - 24, cy: r() * 1128 - 24, r: 0.8 + r() * 1.4, fill: '#ffffff', opacity: 0.25 + r() * 0.5 }, bg);
+    ['twinkle-a', 'twinkle-b'].forEach(function (cls, n) {
+      var b = svgBox('stars anim ' + cls, m, 0, 0, 1920, 1080), rr = rng(90 + n);
+      for (i = 0; i < 28; i++) svgEl('circle', { cx: rr() * 1920, cy: rr() * 1060, r: 1.8 + rr() * 1.4, fill: '#ffffff' }, b.svg);
+    });
+    var halo = svgBox('moon-halo anim', m, CX - 340, CY - 340, 680, 680);
+    svgEl('circle', { cx: 340, cy: 340, r: 330, fill: '#141e38' }, halo.svg);
+    var art = svgEl('svg', { viewBox: '0 0 1920 1080', 'aria-hidden': 'true', 'class': 'moon-art' }, m);
+    svgEl('circle', { cx: CX, cy: CY, r: R, fill: '#1b2538', 'class': 'moon-disc' }, art);   // the dark side, faintly there
+    var clipId = 'moon-clip-' + (++moonClipId);
+    var clip = svgEl('clipPath', { id: clipId }, art), clipPath = svgEl('path', { d: '' }, clip);
+    var lit = svgEl('path', { d: '', fill: '#ece7d3', 'class': 'moon-lit' }, art);
+    var marks = svgEl('g', { 'clip-path': 'url(#' + clipId + ')' }, art);
+    [[-90, -70, 62], [70, -120, 44], [40, 40, 78], [-110, 90, 40], [120, 110, 36], [-30, 150, 30], [-160, -10, 28]].forEach(function (c) {
+      svgEl('circle', { cx: CX + c[0], cy: CY + c[1], r: c[2], fill: '#cfc8ae' }, marks);
+    });
+    var name = div('moon-name', m), info = div('moon-info', m);
+
+    function update() {
+      var ph = moonPhase(Date.now()), d = moonLitPath(ph, CX, CY, R);
+      lit.setAttribute('d', d); clipPath.setAttribute('d', d);
+      name.textContent = ph.name;
+      var days = Math.round(ph.waxing ? ph.daysToFull : ph.daysToNew);
+      info.textContent = Math.round(ph.fraction * 100) + '% lit \u00b7 ' + (ph.waxing ? 'Full moon ' : 'New moon ') +
+        (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days');
+    }
+    update();
+    if (!still) { timers.push(setInterval(update, 10 * 60 * 1000)); addClock(m); }
+  }
+
+  /* ---------- Sunrise timelapse: night to day and back, forever, every layer on the same slow cycle ---------- */
+  function buildSunrise(root, still) {
+    var s = div('scene-sunrise', root), i, r;
+    // Stars: fade out as the sky brightens.
+    var stars = svgBox('sun-stars anim', s, -24, -24, 1968, 1128);
+    r = rng(23);
+    for (i = 0; i < 170; i++) svgEl('circle', { cx: r() * 1968, cy: r() * 800, r: 0.9 + r() * 1.6, fill: '#ffffff', opacity: 0.35 + r() * 0.55 }, stars.svg);
+    // The dawn: flat bands of colour rising from the horizon.
+    var dawn = svgBox('sun-sky-dawn anim', s, -24, -24, 1968, 1128);
+    [[330, 100, '#3b3a7a'], [430, 100, '#8a5a9c'], [530, 110, '#e0705f'], [640, 488, '#f3a36b']].forEach(function (b) {
+      svgEl('rect', { x: 0, y: b[0] + 24, width: 1968, height: b[1], fill: b[2] }, dawn.svg);
+    });
+    // The day: blue, with a paler band of haze at the horizon.
+    var day = svgBox('sun-sky-day anim', s, -24, -24, 1968, 1128);
+    svgEl('rect', { x: 0, y: 0, width: 1968, height: 1128, fill: '#5f93d8' }, day.svg);
+    svgEl('rect', { x: 0, y: 624, width: 1968, height: 504, fill: '#8dbdee' }, day.svg);
+    // The sun climbs from behind the ridges.
+    var sun = svgBox('sun-sun anim', s, 980, 0, 240, 240);
+    svgEl('circle', { cx: 120, cy: 120, r: 112, fill: '#fff0b8', opacity: 0.3 }, sun.svg);
+    svgEl('circle', { cx: 120, cy: 120, r: 70, fill: '#ffe08a' }, sun.svg);
+    // Two clouds that come in with the day.
+    [['a', 300, 230, 420, 120, [[60, 80, 50], [150, 60, 62], [250, 78, 54], [330, 84, 38]]],
+     ['b', 1250, 360, 360, 100, [[50, 66, 40], [130, 50, 52], [220, 66, 44], [290, 70, 30]]]].forEach(function (c) {
+      var b = svgBox('sun-cloud sun-cloud-' + c[0] + ' anim', s, c[1], c[2], c[3], c[4]);
+      c[5].forEach(function (k) { svgEl('circle', { cx: k[0], cy: k[1], r: k[2], fill: '#f4f8ff' }, b.svg); });
+    });
+    // Ridges: dark at night, warmed at dawn, lit by day (a copy per light, faded in over the dark one).
+    var back = 'M-24 830 L180 700 L360 780 L620 640 L900 770 L1180 660 L1460 790 L1700 690 L1944 790 L1944 1104 L-24 1104 Z';
+    var front = 'M-24 910 L260 840 L520 900 L820 820 L1100 915 L1400 850 L1700 925 L1944 870 L1944 1104 L-24 1104 Z';
+    svgEl('path', { d: back, fill: '#1d2850' }, svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'sun-ridge-back' }, s));
+    [['sun-ridge-warm', '#c9785f'], ['sun-ridge-day', '#6f8fb5']].forEach(function (o) {
+      var b = svgBox(o[0] + ' anim', s, -24, -24, 1968, 1128);
+      svgEl('path', { d: back, fill: o[1], transform: 'translate(24 24)' }, b.svg);
+    });
+    svgEl('path', { d: front, fill: '#0e1330' }, svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'sun-ridge-front' }, s));
+    var fd = svgBox('sun-front-day anim', s, -24, -24, 1968, 1128);
+    svgEl('path', { d: front, fill: '#2f4d4a', transform: 'translate(24 24)' }, fd.svg);
+    if (!still) addClock(s);
+  }
+
+  /* ---------- Rainy window: a quiet night room, rain on the glass, a warm lamp, a mug and a plant ---------- */
+  function buildLofi(root, still) {
+    var s = div('scene-lofi', root), i, r = rng(41), k;
+    var WX = 460, WY = 150, WW = 1000, WH = 550;
+    // The night city beyond the glass (static).
+    var city = svgBox('lofi-city', s, WX, WY, WW, WH);
+    svgEl('rect', { x: 0, y: 0, width: WW, height: WH, fill: '#1b2350' }, city.svg);
+    var far = [[0, 330, 120], [110, 280, 90], [190, 350, 140], [320, 250, 100], [410, 320, 130], [530, 270, 110], [630, 340, 120], [740, 260, 100], [830, 310, 170]];
+    far.forEach(function (b) { svgEl('rect', { x: b[0], y: b[1], width: b[2], height: WH - b[1], fill: '#262f66' }, city.svg); });
+    var near = [[-10, 400, 170], [150, 360, 130], [270, 430, 150], [410, 380, 120], [520, 440, 160], [670, 370, 140], [800, 420, 210]];
+    near.forEach(function (b) { svgEl('rect', { x: b[0], y: b[1], width: b[2], height: WH - b[1], fill: '#141a3d' }, city.svg); });
+    // Lit windows in two groups that flicker out of step.
+    ['a', 'b'].forEach(function (g) {
+      var L = svgBox('lofi-lights lofi-lights-' + g + ' anim', s, WX, WY, WW, WH);
+      for (i = 0; i < 26; i++) {
+        var nb = near[Math.floor(r() * near.length)], fb = far[Math.floor(r() * far.length)], pick = r() < 0.5 ? nb : fb;
+        svgEl('rect', { x: pick[0] + 14 + Math.floor(r() * Math.max(1, (pick[2] - 40) / 24)) * 24, y: pick[1] + 18 + Math.floor(r() * 5) * 28, width: 12, height: 16, fill: r() < 0.7 ? '#ffd98a' : '#9fd0ff' }, L.svg);
+      }
+    });
+    // Rain running down the glass: tall strip that slides one window-height, then repeats.
+    var rain = svgBox('lofi-rain', s, WX, WY, WW, WH);   // the pane: clips the strip that slides inside it
+    rain.div.removeChild(rain.svg);
+    var fall = div('lofi-rain-fall anim', rain.div);
+    var strip = svgEl('svg', { viewBox: '0 0 ' + WW + ' ' + (WH * 2), 'aria-hidden': 'true' }, fall);
+    strip.style.width = WW + 'px'; strip.style.height = (WH * 2) + 'px';
+    for (i = 0; i < 60; i++) {
+      var x = Math.floor(r() * WW), y = r() * WH, len = 30 + r() * 60;
+      [0, WH].forEach(function (o) { svgEl('line', { x1: x, y1: y + o, x2: x - 6, y2: y + o + len, stroke: '#cfe3ff', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: 0.25 + r() * 0.3 }, strip); });
+    }
+    // Window frame, sill, desk, lamp, mug, plant pot (one static svg over the glass).
+    var room = svgBox('lofi-frame', s, 0, 0, 1920, 1080);
+    var f = room.svg;
+    [[WX - 40, WY - 40, WW + 80, 40], [WX - 40, WY + WH, WW + 80, 40], [WX - 40, WY, 40, WH], [WX + WW, WY, 40, WH], [WX + WW / 2 - 12, WY, 24, WH]].forEach(function (b) {
+      svgEl('rect', { x: b[0], y: b[1], width: b[2], height: b[3], fill: '#3a2c3f' }, f);
+    });
+    svgEl('rect', { x: WX - 80, y: WY + WH + 40, width: WW + 160, height: 24, fill: '#4a3a4d' }, f);
+    svgEl('rect', { x: 0, y: 830, width: 1920, height: 250, fill: '#2b1f2e' }, f);
+    svgEl('rect', { x: 0, y: 822, width: 1920, height: 12, fill: '#41304a' }, f);
+    // Lamp
+    svgEl('rect', { x: 1595, y: 600, width: 12, height: 226, fill: '#5a4660' }, f);
+    svgEl('rect', { x: 1560, y: 812, width: 82, height: 14, fill: '#5a4660' }, f);
+    svgEl('path', { d: 'M1540 600 L1662 600 L1630 530 L1572 530 Z', fill: '#e9b45c' }, f);
+    // Mug
+    svgEl('rect', { x: 880, y: 770, width: 84, height: 66, fill: '#e8dccb' }, f);
+    svgEl('path', { d: 'M964 785 L990 785 L990 815 L964 815', fill: 'none', stroke: '#e8dccb', 'stroke-width': 9 }, f);
+    // Pot on the sill
+    svgEl('path', { d: 'M520 700 L600 700 L588 634 L532 634 Z'.replace('700', '694').replace('700', '694'), fill: '#a8604a' }, f);
+    // Lamp glow (breathes), steam, plant leaves.
+    var glow = svgBox('lofi-lamp anim', s, 1351, 400, 500, 500);
+    svgEl('circle', { cx: 250, cy: 250, r: 240, fill: '#ffcf7a', opacity: 0.16 }, glow.svg);
+    svgEl('circle', { cx: 250, cy: 250, r: 130, fill: '#ffcf7a', opacity: 0.2 }, glow.svg);
+    [['a', 893], ['b', 925]].forEach(function (o) {
+      var st = svgBox('lofi-steam lofi-steam-' + o[0] + ' anim', s, o[1], 660, 40, 110);
+      svgEl('path', { d: 'M20 108 C4 84 36 64 20 40 C8 22 28 10 20 0', fill: 'none', stroke: '#f1e6d8', 'stroke-width': 7, 'stroke-linecap': 'round' }, st.svg);
+    });
+    var plant = svgBox('lofi-plant anim', s, 480, 480, 160, 220);
+    [[80, 200, 80, 40, '#4f8a5f'], [80, 200, 20, 90, '#3f7550'], [80, 200, 140, 90, '#5c9a6b'], [80, 200, 50, 20, '#3f7550'], [80, 200, 112, 28, '#4f8a5f']].forEach(function (l) {
+      svgEl('path', { d: 'M' + l[0] + ' ' + l[1] + ' Q' + ((l[0] + l[2]) / 2 + 14) + ' ' + ((l[1] + l[3]) / 2 - 10) + ' ' + l[2] + ' ' + l[3] + ' Q' + ((l[0] + l[2]) / 2 - 14) + ' ' + ((l[1] + l[3]) / 2 + 10) + ' ' + l[0] + ' ' + l[1] + ' Z', fill: l[4] }, plant.svg);
+    });
+    if (!still) addClock(s);
+  }
+
+  /* ---------- Kitchen timer: the one scene you drive (arrows set minutes, OK starts), Back closes it ---------- */
+  function buildTimer(root, still) {
+    var t = div('scene-timer', root);
+    var CIRC = 2 * Math.PI * 300;
+    var ring = svgBox('timer-ring', t, 660, 160, 600, 600);
+    svgEl('circle', { cx: 300, cy: 300, r: 300 - 14, fill: 'none', stroke: '#2a3552', 'stroke-width': 28 }, ring.svg);
+    var arc = svgEl('circle', { cx: 300, cy: 300, r: 300 - 14, fill: 'none', stroke: '#f3a36b', 'stroke-width': 28, 'stroke-linecap': 'round',
+      transform: 'rotate(-90 300 300)', 'stroke-dasharray': CIRC, 'stroke-dashoffset': 0 }, ring.svg);
+    var face = div('timer-time', t);
+    var hint = div('timer-hint', t);
+    var setMs = 10 * 60000, left = setMs, endAt = 0, running = false, done = false;
+
+    function fmt(ms) {
+      var sec = Math.ceil(ms / 1000), m = Math.floor(sec / 60), r = sec % 60;
+      return m + ':' + (r < 10 ? '0' : '') + r;
+    }
+    function beep() {
+      try {   // best effort: some TVs have no WebAudio, or block it until a keypress
+        var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 880; g.gain.value = 0.2;
+        o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.4);
+        setTimeout(function () { try { ctx.close(); } catch (e) {} }, 800);
+      } catch (e) { /* silent: the flashing says it */ }
+    }
+    function paint() {
+      face.textContent = done ? "Time's up" : fmt(left);
+      face.className = 'timer-time' + (done ? ' done' : '');
+      arc.setAttribute('stroke-dashoffset', String(CIRC * (1 - (done ? 0 : left / setMs))));
+      hint.textContent = done ? 'OK to set it again · Back to close'
+        : running ? 'OK to pause · Back to close'
+        : left < setMs ? 'OK to continue · Back to close'
+        : 'Up/Down: minutes · Left/Right: 5 minutes · OK to start';
+    }
+    function flash(on) {
+      var f = t.querySelector('.timer-flash');
+      if (on && !f) div('timer-flash anim', t);
+      if (!on && f) t.removeChild(f);
+    }
+    function tick() {
+      if (!running) return;
+      left = endAt - Date.now();
+      if (left <= 0) {
+        left = 0; running = false; done = true; flash(true); beep();
+      }
+      paint();
+    }
+    function nowSet(ms) { setMs = ms; left = ms; paint(); }
+
+    if (!still) keyHandler = function (code) {
+      var idle = !running && !done && left === setMs, min = Math.round(setMs / 60000);
+      if (code === 13) {
+        if (done) { done = false; flash(false); nowSet(setMs); }
+        else if (running) { left = endAt - Date.now(); running = false; paint(); }
+        else { endAt = Date.now() + left; running = true; paint(); }
+        return true;
+      }
+      if (code >= 37 && code <= 40) {
+        if (idle) {
+          var d = code === 38 ? 1 : code === 40 ? -1 : code === 39 ? 5 : -5;
+          nowSet(Math.max(1, Math.min(99, min + d)) * 60000);
+        }
+        return true;
+      }
+      return false;   // Back and everything else close the scene
+    };
+    paint();
+    if (!still) {
+      timers.push(setInterval(tick, 250));
+      addClock(t);
+    }
+  }
+
   /* ---------- Engine ---------- */
   function screenSaver(on) {   // keep the TV's own screensaver off while a scene shows
     try {
@@ -386,6 +674,7 @@
     showing = null; exitCb = null;
     while (timers.length) clearInterval(timers.pop());
     if (stopBuilt) { stopBuilt(); stopBuilt = null; }
+    keyHandler = null;
     document.removeEventListener('visibilitychange', onVisibility);
     screenSaver(true);
     root.className = '';
@@ -404,6 +693,7 @@
     window.YingScenes.lastChange = Date.now();
     var root = document.getElementById('scene');
     root.innerHTML = '';
+    keyHandler = null;
     var stopper = build(root);
     stopBuilt = typeof stopper === 'function' ? stopper : null;
     root.className = 'on';
@@ -439,10 +729,13 @@
 
   window.YingScenes = {
     still: still,
+    moonPhase: moonPhase,
     LIST: LIST,
     list: list,
     start: start,
     stop: stop,
+    // A scene that is driven by keys (the timer) takes them here; false means close the scene.
+    key: function (e) { return !!(showing && keyHandler && keyHandler(e.keyCode)); },
     lastChange: 0,   // ms timestamp of the last start/stop; main uses it to ignore held keys
     current: function () { return showing; }
   };

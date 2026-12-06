@@ -10,6 +10,7 @@
     ambientShows: 'clock', // what ambient mode shows: 'clock' or a scene id (scenes.js)
     sky: 'auto',       // 'auto' follows sunrise and sunset; 'night' keeps the starry night sky
     seasonal: true,    // winter snowcaps, holiday fireworks, the countdown to the next holiday
+    alerts: true,      // US National Weather Service alerts for the cities (alerts.js); off = never contacted
     // Up to six, three on screen at a time. The first city also sets sunrise and sunset for the sky.
     cities: [
       { name: 'Golden, CO', lat: 39.7555, lon: -105.2211 },
@@ -38,7 +39,7 @@
   var MAX_CALENDARS = 8;
   var MAX_PRIVATE_CALENDARS = 3;
   var MAX_ALBUMS = 6;
-  var SCENES = ['snow', 'fire', 'rain', 'aquarium', 'aurora'];   // scenes.js LIST
+  var SCENES = ['snow', 'fire', 'rain', 'aquarium', 'aurora', 'worldclock', 'moon', 'sunrise', 'lofi'];   // scenes.js LIST
   var IDLE_CHOICES = [0, 2, 5, 10, 15];
   var STORE_KEY = 'yingtv.settings.v1';
 
@@ -102,6 +103,7 @@
       idleMinutes: pick(s.idleMinutes, IDLE_CHOICES, d.idleMinutes),
       sky: pick(s.sky, ['auto', 'night'], d.sky),
       seasonal: pick(s.seasonal, [true, false], d.seasonal),
+      alerts: pick(s.alerts, [true, false], d.alerts),
       tilesFilled: s.tilesFilled !== false
     };
 
@@ -148,8 +150,9 @@
     current = clean(DEFAULTS);
     // Settings are only saved once something changes, so a TV that has run YingTV before may
     // have none. The weather cache it saves on every run marks it: keep its tiles as they are.
-    // Keep in step with CACHE_KEY in weather.js: a new key would make every old TV look new.
-    try { if (localStorage.getItem('yingtv.weather.v2')) current.tilesFilled = true; } catch (e) { /* ignore */ }
+    // Keep in step with CACHE_KEY in weather.js: a new key would make every old TV look new, so the
+    // previous key (v2) still counts too.
+    try { if (localStorage.getItem('yingtv.weather.v3') || localStorage.getItem('yingtv.weather.v2')) current.tilesFilled = true; } catch (e) { /* ignore */ }
   }
 
   function save() {

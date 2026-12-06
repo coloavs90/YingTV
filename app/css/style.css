@@ -108,7 +108,7 @@ html, body {
 }
 .weather-cards { -webkit-flex: 1; flex: 1; }
 .wx-row { margin-bottom: 16px; }
-.weather-foot { font-size: 24px; height: 28px; line-height: 28px; color: #ffffff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.7), 0 1px 10px rgba(0, 0, 0, 0.6); white-space: nowrap; overflow: hidden; }
+.weather-foot { font-size: 24px; height: 28px; line-height: 28px; color: #ffffff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.7), 0 1px 10px rgba(0, 0, 0, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .weather-foot .dots { margin-right: 18px; }
 .weather-hint { display: none; color: #d8ecff; }
 .wx-focus .weather-hint { display: inline; }
@@ -150,6 +150,17 @@ html, body {
   font-size: 24px; color: #b9c4d2; white-space: nowrap;
 }
 .wx .meta .cond { overflow: hidden; text-overflow: ellipsis; margin-right: 12px; }
+/* An alert's chip: the event's name on its tier's color; text is never the only signal here (the name is always there). */
+.wx-chip { display: -webkit-inline-flex; display: inline-flex; max-width: 100%; vertical-align: top; box-sizing: border-box; padding: 0 12px; border-radius: 15px; font-size: 24px; line-height: 30px; white-space: nowrap; overflow: hidden; }
+.wx-chip-name { -webkit-flex: 0 1 auto; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wx-chip-more { -webkit-flex: none; flex: none; }
+.wx-chip.warning { background-color: #c8323a; color: #ffffff; }
+.wx-chip.watch { background-color: #e08a2e; color: #1a1206; }
+.wx-chip.advisory { background-color: #f4c27a; color: #1a1206; }
+.wx .meta .cond.has-chip { -webkit-flex: 0 1 auto; flex: 0 1 auto; min-width: 0; }
+.weather-status.alert-warning { color: #ff9a9e; font-weight: 600; }
+.weather-status.alert-watch { color: #ffbe73; font-weight: 600; }
+.weather-status.alert-advisory { color: #f4c27a; }
 .wx .hi { color: #f4c27a; }
 .wx .lo { color: #9ccaff; }
 .wx .sep { color: #6b788a; margin: 0 6px; }
@@ -270,6 +281,10 @@ html, body {
 .next-line { display: none; margin-top: 14px; font-size: 34px; font-weight: 300; color: #ffffff; max-width: 1100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ambient .next-line { display: block; }
 .next-line:empty { display: none; }
+/* A Warning in force for any city (alerts.js), in ambient mode only: above the next event, in red. */
+.alert-line { display: none; margin-top: 14px; font-size: 30px; font-weight: 600; color: #ff9a9e; text-shadow: 0 0 2px rgba(0, 0, 0, 0.7), 0 1px 10px rgba(0, 0, 0, 0.6); max-width: 1100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ambient .alert-line { display: block; }
+.alert-line:empty { display: none; }
 
 /* The next 7 days: the same day groups, larger */
 .week .daygrp { margin-bottom: 18px; }
@@ -517,6 +532,13 @@ html, body {
 
 /* ---------- 5-day forecast ---------- */
 .panel.fc { left: 200px; right: 200px; top: 190px; bottom: auto; }
+.panel.fc.with-alerts { top: 56px; }
+.fc-alerts { margin: 0 10px 14px; }
+.fc-alert { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: 8px; }
+.fc-alert .wx-chip { -webkit-flex: none; flex: none; max-width: 420px; }
+.fc-ahead { -webkit-flex: 1 1 0%; flex: 1 1 0%; min-width: 0; margin: 0 18px; font-size: 24px; color: #c3cddb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-awhen { -webkit-flex: none; flex: none; font-size: 24px; color: #95a3b6; }
+.fc-alert-more { font-size: 24px; color: #95a3b6; }
 .fc-head {
   display: -webkit-flex; display: flex;
   -webkit-align-items: center; align-items: center;
@@ -552,6 +574,18 @@ html, body {
 .fc-day .lo { color: #8fc3ff; }
 .fc-day .sep { color: #6b788a; margin: 0 8px; }
 .fc-rain { margin-top: 12px; font-size: 24px; color: #7fb8ff; min-height: 26px; }
+.fc-hours { display: -webkit-flex; display: flex; margin-top: 22px; }
+.fc-hour {
+  -webkit-flex: 1 1 0%; flex: 1 1 0%;
+  padding: 12px 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+}
+.fc-hour + .fc-hour { margin-left: 8px; }
+.fc-hlabel { font-size: 24px; color: #95a3b6; white-space: nowrap; }
+.fc-htemp { font-size: 34px; color: #f4c27a; margin-top: 4px; }
+.fc-hrain { font-size: 24px; color: #7fb8ff; margin-top: 4px; min-height: 28px; }
 .fc-empty { padding: 120px 0; text-align: center; font-size: 28px; color: #95a3b6; }
 .fc-foot { margin-top: 22px; text-align: center; font-size: 24px; color: #95a3b6; }
 
@@ -837,6 +871,237 @@ html, body {
   color: #eef2f7;
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5);
 }
+
+/* ---------- World clock ---------- */
+.scene-world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0c1424; box-shadow: 0 0 0 24px #0c1424; }
+.world-rings { position: absolute; -webkit-animation: world-turn 480s linear infinite; animation: world-turn 480s linear infinite; }
+.world-grid { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; align-items: center; }
+.world-row { display: -webkit-flex; display: flex; margin-bottom: 40px; }
+.world-row:last-child { margin-bottom: 0; }
+.world-card { width: 520px; height: 280px; margin: 0 20px; padding: 26px 36px; box-sizing: border-box; border-radius: 28px; background: #172131; border: 1px solid rgba(255, 255, 255, 0.08); }
+.world-name { font-size: 40px; color: #c3cddb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.world-time { font-size: 104px; font-weight: 300; line-height: 124px; color: #eef2f7; white-space: nowrap; letter-spacing: -1px; }
+.world-day { font-size: 30px; color: #95a3b6; line-height: 36px; }
+.world-ico { width: 32px; height: 32px; margin-right: 12px; vertical-align: -6px; }
+.world-empty { position: absolute; left: 0; top: 480px; width: 1920px; text-align: center; font-size: 40px; color: #95a3b6; }
+@-webkit-keyframes world-turn { from { -webkit-transform: rotate(0deg); transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); transform: rotate(360deg); } }
+@keyframes world-turn { from { -webkit-transform: rotate(0deg); transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); transform: rotate(360deg); } }
+
+/* ---------- Moon phase ---------- */
+.scene-moon { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #070b17; box-shadow: 0 0 0 24px #070b17; }
+.moon-bg { position: absolute; left: -24px; top: -24px; width: 1968px; height: 1128px; }
+.moon-art { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.scene-moon svg { display: block; }
+.moon-halo { position: absolute; -webkit-animation: moon-halo 9s ease-in-out infinite alternate; animation: moon-halo 9s ease-in-out infinite alternate; }
+.moon-name { position: absolute; left: 0; top: 690px; width: 1920px; text-align: center; font-size: 68px; font-weight: 300; color: #eef2f7; }
+.moon-info { position: absolute; left: 0; top: 790px; width: 1920px; text-align: center; font-size: 38px; color: #95a3b6; }
+@-webkit-keyframes moon-halo { from { opacity: 0.35; } to { opacity: 0.9; } }
+@keyframes moon-halo { from { opacity: 0.35; } to { opacity: 0.9; } }
+
+/* ---------- Sunrise ---------- */
+.scene-sunrise { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0b1230; }
+.scene-sunrise svg { display: block; }
+.sun-cloud svg, .sun-sun svg { overflow: visible; }
+.sun-stars, .sun-sky-dawn, .sun-sky-day, .sun-cloud, .sun-ridge-warm, .sun-ridge-day, .sun-front-day, .sun-sun { position: absolute; }
+.scene-sunrise > svg { position: absolute; left: -24px; top: -24px; width: 1968px; height: 1128px; }
+/* With animations off (the picker's still) they sit at a dawn; the cycle below overrides them. */
+.sun-stars { opacity: 0.5; }
+.sun-sky-dawn { opacity: 1; }
+.sun-sky-day { opacity: 0; }
+.sun-sun { -webkit-transform: translateY(560px); transform: translateY(560px); }
+.sun-cloud { opacity: 0.55; }
+.sun-ridge-warm { opacity: 0.7; }
+.sun-ridge-day, .sun-front-day { opacity: 0; }
+.scene-sunrise .anim {
+  -webkit-animation-duration: 120s; animation-duration: 120s;
+  -webkit-animation-iteration-count: infinite; animation-iteration-count: infinite;
+  -webkit-animation-direction: alternate; animation-direction: alternate;
+  -webkit-animation-timing-function: linear; animation-timing-function: linear;
+}
+.sun-stars { -webkit-animation-name: sun-stars; animation-name: sun-stars; }
+.sun-sky-dawn { -webkit-animation-name: sun-dawn; animation-name: sun-dawn; }
+.sun-sky-day { -webkit-animation-name: sun-day; animation-name: sun-day; }
+.sun-sun { -webkit-animation-name: sun-climb; animation-name: sun-climb; -webkit-animation-timing-function: ease-in-out; animation-timing-function: ease-in-out; }
+.sun-cloud-a { -webkit-animation-name: sun-cloud-a; animation-name: sun-cloud-a; }
+.sun-cloud-b { -webkit-animation-name: sun-cloud-b; animation-name: sun-cloud-b; }
+.sun-ridge-warm { -webkit-animation-name: sun-warm; animation-name: sun-warm; }
+.sun-ridge-day { -webkit-animation-name: sun-day; animation-name: sun-day; }
+.sun-front-day { -webkit-animation-name: sun-day-soft; animation-name: sun-day-soft; }
+@-webkit-keyframes sun-stars {
+  0% { opacity: 1; }
+  30% { opacity: 0; }
+  100% { opacity: 0; }
+}
+@keyframes sun-stars {
+  0% { opacity: 1; }
+  30% { opacity: 0; }
+  100% { opacity: 0; }
+}
+@-webkit-keyframes sun-dawn {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  62% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
+@keyframes sun-dawn {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  62% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
+@-webkit-keyframes sun-day {
+  0% { opacity: 0; }
+  35% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes sun-day {
+  0% { opacity: 0; }
+  35% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@-webkit-keyframes sun-day-soft {
+  0% { opacity: 0; }
+  35% { opacity: 0; }
+  100% { opacity: 0.85; }
+}
+@keyframes sun-day-soft {
+  0% { opacity: 0; }
+  35% { opacity: 0; }
+  100% { opacity: 0.85; }
+}
+@-webkit-keyframes sun-warm {
+  0% { opacity: 0; }
+  30% { opacity: 0.8; }
+  62% { opacity: 0.3; }
+  100% { opacity: 0; }
+}
+@keyframes sun-warm {
+  0% { opacity: 0; }
+  30% { opacity: 0.8; }
+  62% { opacity: 0.3; }
+  100% { opacity: 0; }
+}
+@-webkit-keyframes sun-climb {
+  0% { -webkit-transform: translateY(880px); transform: translateY(880px); }
+  100% { -webkit-transform: translateY(250px); transform: translateY(250px); }
+}
+@keyframes sun-climb {
+  0% { -webkit-transform: translateY(880px); transform: translateY(880px); }
+  100% { -webkit-transform: translateY(250px); transform: translateY(250px); }
+}
+@-webkit-keyframes sun-cloud-a {
+  0% { opacity: 0; -webkit-transform: translateX(0); transform: translatetranslateX(0)(0); }
+  35% { opacity: 0; -webkit-transform: translateX(60px); transform: translatetranslateX(60px)(60px); }
+  70% { opacity: 0.95; -webkit-transform: translateX(160px); transform: translatetranslateX(160px)(160px); }
+  100% { opacity: 0.95; -webkit-transform: translateX(240px); transform: translatetranslateX(240px)(240px); }
+}
+@keyframes sun-cloud-a {
+  0% { opacity: 0; -webkit-transform: translateX(0); transform: translatetranslateX(0)(0); }
+  35% { opacity: 0; -webkit-transform: translateX(60px); transform: translatetranslateX(60px)(60px); }
+  70% { opacity: 0.95; -webkit-transform: translateX(160px); transform: translatetranslateX(160px)(160px); }
+  100% { opacity: 0.95; -webkit-transform: translateX(240px); transform: translatetranslateX(240px)(240px); }
+}
+@-webkit-keyframes sun-cloud-b {
+  0% { opacity: 0; -webkit-transform: translateX(0); transform: translatetranslateX(0)(0); }
+  45% { opacity: 0; -webkit-transform: translateX(-60px); transform: translatetranslateX(-60px)(-60px); }
+  75% { opacity: 0.9; -webkit-transform: translateX(-140px); transform: translatetranslateX(-140px)(-140px); }
+  100% { opacity: 0.9; -webkit-transform: translateX(-220px); transform: translatetranslateX(-220px)(-220px); }
+}
+@keyframes sun-cloud-b {
+  0% { opacity: 0; -webkit-transform: translateX(0); transform: translatetranslateX(0)(0); }
+  45% { opacity: 0; -webkit-transform: translateX(-60px); transform: translatetranslateX(-60px)(-60px); }
+  75% { opacity: 0.9; -webkit-transform: translateX(-140px); transform: translatetranslateX(-140px)(-140px); }
+  100% { opacity: 0.9; -webkit-transform: translateX(-220px); transform: translatetranslateX(-220px)(-220px); }
+}
+
+/* ---------- Rainy window ---------- */
+.scene-lofi { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #1a1424; }
+.scene-lofi svg { display: block; }
+.scene-lofi > div { position: absolute; }
+.lofi-city, .lofi-lights, .lofi-rain { overflow: hidden; }
+.lofi-lamp { opacity: 0.8; }
+.lofi-plant { -webkit-transform-origin: 50% 100%; transform-origin: 50% 100%; }
+.lofi-steam { opacity: 0.5; }
+.lofi-lights-a { -webkit-animation: lofi-twinkle 7s ease-in-out infinite alternate; animation: lofi-twinkle 7s ease-in-out infinite alternate; }
+.lofi-lights-b { -webkit-animation: lofi-twinkle 11s ease-in-out infinite alternate; animation: lofi-twinkle 11s ease-in-out infinite alternate; -webkit-animation-delay: -4s; animation-delay: -4s; }
+.lofi-rain-fall { -webkit-animation: lofi-rain 3.4s linear infinite; animation: lofi-rain 3.4s linear infinite; }
+.lofi-lamp.anim { -webkit-animation: lofi-glow 6s ease-in-out infinite alternate; animation: lofi-glow 6s ease-in-out infinite alternate; }
+.lofi-steam-a { -webkit-animation: lofi-steam 5s ease-in-out infinite; animation: lofi-steam 5s ease-in-out infinite; }
+.lofi-steam-b { -webkit-animation: lofi-steam 7s ease-in-out infinite; animation: lofi-steam 7s ease-in-out infinite; -webkit-animation-delay: -3s; animation-delay: -3s; }
+.lofi-plant.anim { -webkit-animation: lofi-sway 9s ease-in-out infinite alternate; animation: lofi-sway 9s ease-in-out infinite alternate; }
+@-webkit-keyframes lofi-twinkle {
+  0% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+@keyframes lofi-twinkle {
+  0% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+@-webkit-keyframes lofi-rain {
+  0% { -webkit-transform: translateY(-550px); transform: translateY(-550px); }
+  100% { -webkit-transform: translateY(0); transform: translateY(0); }
+}
+@keyframes lofi-rain {
+  0% { -webkit-transform: translateY(-550px); transform: translateY(-550px); }
+  100% { -webkit-transform: translateY(0); transform: translateY(0); }
+}
+@-webkit-keyframes lofi-glow {
+  0% { opacity: 0.6; }
+  100% { opacity: 1; }
+}
+@keyframes lofi-glow {
+  0% { opacity: 0.6; }
+  100% { opacity: 1; }
+}
+@-webkit-keyframes lofi-steam {
+  0% { opacity: 0; -webkit-transform: translateY(24px); transform: translateY(24px); }
+  30% { opacity: 0.6; }
+  100% { opacity: 0; -webkit-transform: translateY(-30px); transform: translateY(-30px); }
+}
+@keyframes lofi-steam {
+  0% { opacity: 0; -webkit-transform: translateY(24px); transform: translateY(24px); }
+  30% { opacity: 0.6; }
+  100% { opacity: 0; -webkit-transform: translateY(-30px); transform: translateY(-30px); }
+}
+@-webkit-keyframes lofi-sway {
+  0% { -webkit-transform: rotate(-2.5deg); transform: rotate(-2.5deg); }
+  100% { -webkit-transform: rotate(2.5deg); transform: rotate(2.5deg); }
+}
+@keyframes lofi-sway {
+  0% { -webkit-transform: rotate(-2.5deg); transform: rotate(-2.5deg); }
+  100% { -webkit-transform: rotate(2.5deg); transform: rotate(2.5deg); }
+}
+
+/* ---------- Kitchen timer ---------- */
+.scene-timer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #141a2e; }
+.scene-timer > div { position: absolute; }
+.scene-timer svg { display: block; }
+.timer-time { left: 0; width: 1920px; top: 370px; text-align: center; font-size: 190px; font-weight: 300; line-height: 230px; color: #f4efe6; }
+.timer-time.done { font-size: 120px; color: #f3a36b; }
+.timer-hint { left: 0; width: 1920px; top: 850px; text-align: center; font-size: 34px; color: #aab4cc; }
+.timer-flash { left: 0; top: 0; width: 1920px; height: 1080px; background: #f3a36b; opacity: 0;
+  -webkit-animation: timer-flash 1.2s ease-in-out infinite alternate; animation: timer-flash 1.2s ease-in-out infinite alternate; }
+@-webkit-keyframes timer-flash {
+  0% { opacity: 0; }
+  100% { opacity: 0.3; }
+}
+@keyframes timer-flash {
+  0% { opacity: 0; }
+  100% { opacity: 0.3; }
+}
+
+/* A Warning in force (alerts.js), under the corner clock of every scene. */
+.scene-alert {
+  position: absolute;
+  right: 72px; bottom: 6px;
+  max-width: 1100px;
+  padding: 0 26px;
+  font-size: 28px; font-weight: 600; line-height: 36px;
+  color: #ff9a9e;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8);
+}
+.scene-alert:empty { display: none; }
 
 /* ---------- Calendar address (a real text box for the TV's keyboard) ---------- */
 .panel.cal { top: 150px; bottom: auto; }
