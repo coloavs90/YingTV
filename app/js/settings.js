@@ -39,7 +39,7 @@
   var MAX_CALENDARS = 8;
   var MAX_PRIVATE_CALENDARS = 3;
   var MAX_ALBUMS = 6;
-  var SCENES = ['snow', 'fire', 'rain', 'aquarium', 'aurora', 'worldclock', 'moon'];   // scenes.js LIST
+  var SCENES = ['snow', 'fire', 'rain', 'aquarium', 'aurora', 'worldclock', 'moon', 'sunrise'];   // scenes.js LIST
   var IDLE_CHOICES = [0, 2, 5, 10, 15];
   var STORE_KEY = 'yingtv.settings.v1';
 

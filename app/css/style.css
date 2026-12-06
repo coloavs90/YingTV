@@ -898,6 +898,122 @@ html, body {
 @-webkit-keyframes moon-halo { from { opacity: 0.35; } to { opacity: 0.9; } }
 @keyframes moon-halo { from { opacity: 0.35; } to { opacity: 0.9; } }
 
+/* ---------- Sunrise ---------- */
+.scene-sunrise { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0b1230; }
+.scene-sunrise svg { display: block; }
+.sun-cloud svg, .sun-sun svg { overflow: visible; }
+.sun-stars, .sun-sky-dawn, .sun-sky-day, .sun-cloud, .sun-ridge-warm, .sun-ridge-day, .sun-front-day, .sun-sun { position: absolute; }
+.scene-sunrise > svg { position: absolute; left: -24px; top: -24px; width: 1968px; height: 1128px; }
+/* With animations off (the picker's still) they sit at a dawn; the cycle below overrides them. */
+.sun-stars { opacity: 0.5; }
+.sun-sky-dawn { opacity: 1; }
+.sun-sky-day { opacity: 0; }
+.sun-sun { -webkit-transform: translateY(560px); transform: translateY(560px); }
+.sun-cloud { opacity: 0.55; }
+.sun-ridge-warm { opacity: 0.7; }
+.sun-ridge-day, .sun-front-day { opacity: 0; }
+.scene-sunrise .anim {
+  -webkit-animation-duration: 120s; animation-duration: 120s;
+  -webkit-animation-iteration-count: infinite; animation-iteration-count: infinite;
+  -webkit-animation-direction: alternate; animation-direction: alternate;
+  -webkit-animation-timing-function: linear; animation-timing-function: linear;
+}
+.sun-stars { -webkit-animation-name: sun-stars; animation-name: sun-stars; }
+.sun-sky-dawn { -webkit-animation-name: sun-dawn; animation-name: sun-dawn; }
+.sun-sky-day { -webkit-animation-name: sun-day; animation-name: sun-day; }
+.sun-sun { -webkit-animation-name: sun-climb; animation-name: sun-climb; -webkit-animation-timing-function: ease-in-out; animation-timing-function: ease-in-out; }
+.sun-cloud-a { -webkit-animation-name: sun-cloud-a; animation-name: sun-cloud-a; }
+.sun-cloud-b { -webkit-animation-name: sun-cloud-b; animation-name: sun-cloud-b; }
+.sun-ridge-warm { -webkit-animation-name: sun-warm; animation-name: sun-warm; }
+.sun-ridge-day { -webkit-animation-name: sun-day; animation-name: sun-day; }
+.sun-front-day { -webkit-animation-name: sun-day-soft; animation-name: sun-day-soft; }
+@-webkit-keyframes sun-stars {
+  0% { opacity: 1; }
+  30% { opacity: 0; }
+  100% { opacity: 0; }
+}
+@keyframes sun-stars {
+  0% { opacity: 1; }
+  30% { opacity: 0; }
+  100% { opacity: 0; }
+}
+@-webkit-keyframes sun-dawn {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  62% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
+@keyframes sun-dawn {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  62% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
+@-webkit-keyframes sun-day {
+  0% { opacity: 0; }
+  35% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes sun-day {
+  0% { opacity: 0; }
+  35% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@-webkit-keyframes sun-day-soft {
+  0% { opacity: 0; }
+  35% { opacity: 0; }
+  100% { opacity: 0.85; }
+}
+@keyframes sun-day-soft {
+  0% { opacity: 0; }
+  35% { opacity: 0; }
+  100% { opacity: 0.85; }
+}
+@-webkit-keyframes sun-warm {
+  0% { opacity: 0; }
+  30% { opacity: 0.8; }
+  62% { opacity: 0.3; }
+  100% { opacity: 0; }
+}
+@keyframes sun-warm {
+  0% { opacity: 0; }
+  30% { opacity: 0.8; }
+  62% { opacity: 0.3; }
+  100% { opacity: 0; }
+}
+@-webkit-keyframes sun-climb {
+  0% { -webkit-transform: translateY(880px); transform: translateY(880px); }
+  100% { -webkit-transform: translateY(250px); transform: translateY(250px); }
+}
+@keyframes sun-climb {
+  0% { -webkit-transform: translateY(880px); transform: translateY(880px); }
+  100% { -webkit-transform: translateY(250px); transform: translateY(250px); }
+}
+@-webkit-keyframes sun-cloud-a {
+  0% { opacity: 0; -webkit-transform: translateX(0); transform: translatetranslateX(0)(0); }
+  35% { opacity: 0; -webkit-transform: translateX(60px); transform: translatetranslateX(60px)(60px); }
+  70% { opacity: 0.95; -webkit-transform: translateX(160px); transform: translatetranslateX(160px)(160px); }
+  100% { opacity: 0.95; -webkit-transform: translateX(240px); transform: translatetranslateX(240px)(240px); }
+}
+@keyframes sun-cloud-a {
+  0% { opacity: 0; -webkit-transform: translateX(0); transform: translatetranslateX(0)(0); }
+  35% { opacity: 0; -webkit-transform: translateX(60px); transform: translatetranslateX(60px)(60px); }
+  70% { opacity: 0.95; -webkit-transform: translateX(160px); transform: translatetranslateX(160px)(160px); }
+  100% { opacity: 0.95; -webkit-transform: translateX(240px); transform: translatetranslateX(240px)(240px); }
+}
+@-webkit-keyframes sun-cloud-b {
+  0% { opacity: 0; -webkit-transform: translateX(0); transform: translatetranslateX(0)(0); }
+  45% { opacity: 0; -webkit-transform: translateX(-60px); transform: translatetranslateX(-60px)(-60px); }
+  75% { opacity: 0.9; -webkit-transform: translateX(-140px); transform: translatetranslateX(-140px)(-140px); }
+  100% { opacity: 0.9; -webkit-transform: translateX(-220px); transform: translatetranslateX(-220px)(-220px); }
+}
+@keyframes sun-cloud-b {
+  0% { opacity: 0; -webkit-transform: translateX(0); transform: translatetranslateX(0)(0); }
+  45% { opacity: 0; -webkit-transform: translateX(-60px); transform: translatetranslateX(-60px)(-60px); }
+  75% { opacity: 0.9; -webkit-transform: translateX(-140px); transform: translatetranslateX(-140px)(-140px); }
+  100% { opacity: 0.9; -webkit-transform: translateX(-220px); transform: translatetranslateX(-220px)(-220px); }
+}
+
 /* A Warning in force (alerts.js), under the corner clock of every scene. */
 .scene-alert {
   position: absolute;

@@ -7,11 +7,12 @@
   var LIST = [
     { id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }, { id: 'rain', name: 'Rain' },
     { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' },
-    { id: 'worldclock', name: 'World clock' }, { id: 'moon', name: 'Moon phase' }
+    { id: 'worldclock', name: 'World clock' }, { id: 'moon', name: 'Moon phase' },
+    { id: 'sunrise', name: 'Sunrise' }
   ];
   // id -> function (root, still) that fills the scene. Every animated element carries the
   // class 'anim', so one CSS rule can pause them all.
-  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon };
+  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon, sunrise: buildSunrise };
   var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
   var showing = null, exitCb = null, timers = [], stopBuilt = null;
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
@@ -433,6 +434,46 @@
     }
     update();
     if (!still) { timers.push(setInterval(update, 10 * 60 * 1000)); addClock(m); }
+  }
+
+  /* ---------- Sunrise timelapse: night to day and back, forever, every layer on the same slow cycle ---------- */
+  function buildSunrise(root, still) {
+    var s = div('scene-sunrise', root), i, r;
+    // Stars: fade out as the sky brightens.
+    var stars = svgBox('sun-stars anim', s, -24, -24, 1968, 1128);
+    r = rng(23);
+    for (i = 0; i < 170; i++) svgEl('circle', { cx: r() * 1968, cy: r() * 800, r: 0.9 + r() * 1.6, fill: '#ffffff', opacity: 0.35 + r() * 0.55 }, stars.svg);
+    // The dawn: flat bands of colour rising from the horizon.
+    var dawn = svgBox('sun-sky-dawn anim', s, -24, -24, 1968, 1128);
+    [[330, 100, '#3b3a7a'], [430, 100, '#8a5a9c'], [530, 110, '#e0705f'], [640, 488, '#f3a36b']].forEach(function (b) {
+      svgEl('rect', { x: 0, y: b[0] + 24, width: 1968, height: b[1], fill: b[2] }, dawn.svg);
+    });
+    // The day: blue, with a paler band of haze at the horizon.
+    var day = svgBox('sun-sky-day anim', s, -24, -24, 1968, 1128);
+    svgEl('rect', { x: 0, y: 0, width: 1968, height: 1128, fill: '#5f93d8' }, day.svg);
+    svgEl('rect', { x: 0, y: 624, width: 1968, height: 504, fill: '#8dbdee' }, day.svg);
+    // The sun climbs from behind the ridges.
+    var sun = svgBox('sun-sun anim', s, 980, 0, 240, 240);
+    svgEl('circle', { cx: 120, cy: 120, r: 112, fill: '#fff0b8', opacity: 0.3 }, sun.svg);
+    svgEl('circle', { cx: 120, cy: 120, r: 70, fill: '#ffe08a' }, sun.svg);
+    // Two clouds that come in with the day.
+    [['a', 300, 230, 420, 120, [[60, 80, 50], [150, 60, 62], [250, 78, 54], [330, 84, 38]]],
+     ['b', 1250, 360, 360, 100, [[50, 66, 40], [130, 50, 52], [220, 66, 44], [290, 70, 30]]]].forEach(function (c) {
+      var b = svgBox('sun-cloud sun-cloud-' + c[0] + ' anim', s, c[1], c[2], c[3], c[4]);
+      c[5].forEach(function (k) { svgEl('circle', { cx: k[0], cy: k[1], r: k[2], fill: '#f4f8ff' }, b.svg); });
+    });
+    // Ridges: dark at night, warmed at dawn, lit by day (a copy per light, faded in over the dark one).
+    var back = 'M-24 830 L180 700 L360 780 L620 640 L900 770 L1180 660 L1460 790 L1700 690 L1944 790 L1944 1104 L-24 1104 Z';
+    var front = 'M-24 910 L260 840 L520 900 L820 820 L1100 915 L1400 850 L1700 925 L1944 870 L1944 1104 L-24 1104 Z';
+    svgEl('path', { d: back, fill: '#1d2850' }, svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'sun-ridge-back' }, s));
+    [['sun-ridge-warm', '#c9785f'], ['sun-ridge-day', '#6f8fb5']].forEach(function (o) {
+      var b = svgBox(o[0] + ' anim', s, -24, -24, 1968, 1128);
+      svgEl('path', { d: back, fill: o[1], transform: 'translate(24 24)' }, b.svg);
+    });
+    svgEl('path', { d: front, fill: '#0e1330' }, svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'sun-ridge-front' }, s));
+    var fd = svgBox('sun-front-day anim', s, -24, -24, 1968, 1128);
+    svgEl('path', { d: front, fill: '#2f4d4a', transform: 'translate(24 24)' }, fd.svg);
+    if (!still) addClock(s);
   }
 
   /* ---------- Engine ---------- */

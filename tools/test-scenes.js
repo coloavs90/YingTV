@@ -338,7 +338,7 @@ check('no weather: one status line says so, cards stay blank with no icon', asyn
 });
 
 check('new scenes start, flat, one animation per element', async (page) => {
-  for (const id of ['rain', 'aquarium', 'aurora', 'worldclock', 'moon']) {
+  for (const id of ['rain', 'aquarium', 'aurora', 'worldclock', 'moon', 'sunrise']) {
     const r = await page.evaluate((i) => {
       YingScenes.start(i);
       const sc = document.getElementById('scene');
@@ -2596,6 +2596,41 @@ check('moon: text is at least 24px, and the scene moves on to the next phase whi
   await page.clock.fastForward(11 * 60 * 1000);
   const m = await moonLook(page);
   if (m.name !== 'Last quarter') throw new Error('still ' + m.name);
+});
+
+/* ---------- More scenes: sunrise timelapse ---------- */
+
+check('sunrise: every layer runs the same slow cycle, back and forth, so sky, sun and clouds stay in step', async (page) => {
+  await page.evaluate(() => YingScenes.start('sunrise'));
+  const r = await page.evaluate(() => [].map.call(document.querySelectorAll('#scene .anim'), (e) => {
+    const c = getComputedStyle(e); return [c.animationDuration || c.webkitAnimationDuration, c.animationDirection || c.webkitAnimationDirection, c.animationIterationCount, c.animationDelay];
+  }));
+  if (r.length < 6) throw new Error('only ' + r.length + ' animated layers');
+  const durations = new Set(r.map((x) => x[0])), dirs = new Set(r.map((x) => x[1])), delays = new Set(r.map((x) => x[3]));
+  if (durations.size !== 1 || parseFloat([...durations][0]) < 60) throw new Error('durations: ' + [...durations]);
+  if (dirs.size !== 1 || [...dirs][0] !== 'alternate') throw new Error('directions: ' + [...dirs]);
+  if (delays.size !== 1 || parseFloat([...delays][0]) !== 0) throw new Error('delays differ: ' + [...delays]);
+  if (r.some((x) => x[2] !== 'infinite')) throw new Error('not looping');
+});
+
+check('sunrise: the sun is drawn behind the ridges, and the ridges behind nothing but the clock', async (page) => {
+  await page.evaluate(() => YingScenes.start('sunrise'));
+  const r = await page.evaluate(() => {
+    const kids = [].slice.call(document.querySelector('#scene .scene-sunrise').children);
+    const at = (cls) => kids.findIndex((e) => e.classList.contains(cls));
+    return { sun: at('sun-sun'), back: at('sun-ridge-back'), front: at('sun-ridge-front'), clock: at('scene-clock'), sky: at('sun-sky-day') };
+  });
+  if (!(r.sky >= 0 && r.sky < r.sun && r.sun < r.back && r.back < r.front)) throw new Error('order: ' + JSON.stringify(r));
+});
+
+check('sunrise: the picker still shows a dawn, not a black night', async (page) => {
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const r = await page.evaluate(() => {
+    const card = document.querySelector('[data-nav-id="scene:sunrise"]');
+    const dawn = card.querySelector('.sun-sky-dawn'), day = card.querySelector('.sun-sky-day');
+    return { dawn: parseFloat(getComputedStyle(dawn).opacity), day: parseFloat(getComputedStyle(day).opacity) };
+  });
+  if (!(r.dawn > 0.8 && r.day < 0.2)) throw new Error(JSON.stringify(r));
 });
 
 (async () => {
