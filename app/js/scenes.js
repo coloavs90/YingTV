@@ -34,10 +34,11 @@
 
   /* ---------- Corner clock ---------- */
   function addClock(root) {
-    var c = div('scene-clock', root);
+    var c = div('scene-clock', root), a = div('scene-alert', root);   // a Warning in force shows under the clock
     function update() {
       var d = new Date();
       c.textContent = window.YingSettings.timeText(d.getHours(), d.getMinutes());
+      a.textContent = window.YingWeather ? window.YingWeather.warningLine() : '';
     }
     update();
     timers.push(setInterval(update, 10000));

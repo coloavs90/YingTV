@@ -14,7 +14,8 @@
 
   var S = window.YingSettings;
   var byCity = {};              // cityKey -> Alert[] (as last read; filtered by time when asked)
-  var lastOkMs = 0, startMs = Date.now(), lastAttempt = 0;
+  var okAt = {};                // cityKey -> when that city's alerts were last read successfully
+  var startMs = Date.now(), lastAttempt = 0;
   var timer = null, requestId = 0, listeners = [];
 
   function enabled() { return S.get().alerts === true; }
@@ -40,21 +41,34 @@
     try {
       var features = json && json.features;
       if (!Array.isArray(features)) return out;
+      // An Update names the message it replaces; both can be in the answer. Count only the newer.
+      var replaced = {}, seen = {};
+      features.forEach(function (f) {
+        var refs = f && f.properties && f.properties.references;
+        if (Array.isArray(refs)) refs.forEach(function (r) { if (r) { if (r['@id']) replaced[r['@id']] = true; if (r.identifier) replaced[r.identifier] = true; } });
+      });
       features.forEach(function (f) {
         var p = f && f.properties;
         if (!p || typeof p.event !== 'string' || !p.event) return;
         if (p.status && p.status !== 'Actual') return;
         if (p.messageType === 'Cancel') return;
+        if ((f.id && replaced[f.id]) || (p.id && replaced[p.id])) return;
+        var until = Date.parse(p.ends);
+        until = isFinite(until) ? until : null;
         var end = Date.parse(p.ends || p.expires);
         end = isFinite(end) ? end : null;
         if (end !== null && end <= nowMs) return;
+        var twin = p.event + '|' + end;   // the same event ending together (overlapping zones) is one alert
+        if (seen[twin]) return;
+        seen[twin] = true;
         out.push({
           id: String(f.id || p.id || p.event + '|' + end),
           event: p.event,
           tier: tierOf(p.event),
           severity: SEVERITY[String(p.severity || '').toLowerCase()] || 0,
           headline: typeof p.headline === 'string' && p.headline ? p.headline : p.event,
-          ends: end
+          ends: end,       // when to stop showing it (the end, else the message's expiry)
+          until: until     // when the NWS says it ends: the only time ever shown as "until"
         });
       });
       out.sort(rank);
@@ -85,10 +99,17 @@
     return best ? { alert: best.alert, city: best.city, more: count - 1 } : null;
   }
 
-  function lastOk() { return lastOkMs; }
+  // When the least recently checked city was last read: 0 if any city has never been read.
+  function lastOk() {
+    var oldest = Infinity;
+    cities().forEach(function (c) { oldest = Math.min(oldest, okAt[keyOf(c)] || 0); });
+    return isFinite(oldest) ? oldest : 0;
+  }
+
+  // True when some city's alerts have not been read for 20 minutes (counting from start-up if never).
   function stale(nowMs) {
     if (!enabled() || !cities().length) return false;
-    return (typeof nowMs === 'number' ? nowMs : Date.now()) - (lastOkMs || startMs) > STALE_MS;
+    return (typeof nowMs === 'number' ? nowMs : Date.now()) - (lastOk() || startMs) > STALE_MS;
   }
 
   function notify() { listeners.forEach(function (fn) { try { fn(); } catch (e) { /* keep going */ } }); }
@@ -96,12 +117,20 @@
   function loadCache() {
     try {
       var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-      if (c && c.byCity && typeof c.ts === 'number') { byCity = c.byCity; lastOkMs = c.ts; }
+      if (c && c.byCity && typeof c.ts === 'number') {
+        byCity = c.byCity;
+        okAt = c.okAt && typeof c.okAt === 'object' ? c.okAt : {};
+        Object.keys(byCity).forEach(function (k) { if (typeof okAt[k] !== 'number') okAt[k] = c.ts; });   // saved before per-city times
+        return true;
+      }
     } catch (e) { /* ignore */ }
+    return false;
   }
 
   function saveCache() {
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: lastOkMs, byCity: byCity })); } catch (e) { /* ignore */ }
+    var newest = 0;
+    Object.keys(okAt).forEach(function (k) { newest = Math.max(newest, okAt[k]); });
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: newest, okAt: okAt, byCity: byCity })); } catch (e) { /* ignore */ }
   }
 
   function schedule(ms) {
@@ -117,15 +146,21 @@
     clearTimeout(timer);
     var list = cities().slice();
     if (!enabled() || !list.length) return;
-    var id = ++requestId, pending = list.length, anyOk = false, next = {};
+    var id = ++requestId, pending = list.length, anyOk = false, next = {}, okNow = {};
     lastAttempt = Date.now();
     list.forEach(function (c) { next[keyOf(c)] = byCity[keyOf(c)]; });   // a failed city keeps what it had
 
     function done() {
       if (--pending > 0 || id !== requestId) return;
       byCity = {};
-      Object.keys(next).forEach(function (k) { if (next[k]) byCity[k] = next[k]; });
-      if (anyOk) { lastOkMs = Date.now(); saveCache(); }
+      var nextOk = {};
+      list.forEach(function (c) {
+        var k = keyOf(c);
+        if (next[k]) byCity[k] = next[k];
+        if (okNow[k] || okAt[k]) nextOk[k] = okNow[k] || okAt[k];
+      });
+      okAt = nextOk;
+      if (anyOk) saveCache();
       notify();
       schedule(REFRESH_MS);
     }
@@ -139,11 +174,12 @@
       xhr.onload = function () {
         if (id !== requestId) return end();
         if (xhr.status === 200) {
-          try { next[keyOf(c)] = parse(JSON.parse(xhr.responseText), Date.now()); anyOk = true; } catch (e) { /* keep the old ones */ }
-        } else if (xhr.status === 400 || xhr.status === 404) {
+          try { next[keyOf(c)] = parse(JSON.parse(xhr.responseText), Date.now()); okNow[keyOf(c)] = Date.now(); anyOk = true; } catch (e) { /* keep the old ones */ }
+        } else if (xhr.status === 404) {
           next[keyOf(c)] = [];   // a place the NWS does not cover: no alerts, and that is an answer
+          okNow[keyOf(c)] = Date.now();
           anyOk = true;
-        }
+        }   // anything else (a 400 included) is a failure: the old alerts stay, and the check does not count
         end();
       };
       xhr.onerror = xhr.ontimeout = end;
@@ -156,7 +192,7 @@
   }
 
   function init() {
-    loadCache();
+    if (loadCache()) notify();   // what was known before the TV went off: shown at once
     refresh();
     S.onChange(function (now, prev) {
       if (now.alerts !== prev.alerts || sig(now.cities) !== sig(prev.cities)) {

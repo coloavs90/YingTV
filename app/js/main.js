@@ -42,17 +42,7 @@
   }
 
   /* ---------- The warning line in ambient mode ---------- */
-  // "Tornado Warning · Golden · until 4:00 PM · +2 more": the most serious Warning in any city.
-  function alertLineText() {
-    var t = window.YingAlerts.topWarning(S.get().cities);
-    if (!t) return '';
-    var text = t.alert.event + ' \u00b7 ' + t.city.name.split(',')[0];
-    if (t.alert.ends) text += ' \u00b7 ' + window.YingWeather.untilText(t.city, t.alert.ends);
-    if (t.more) text += ' \u00b7 +' + t.more + ' more';
-    return text;
-  }
-
-  function setAlertLine() { document.getElementById('alert-line').textContent = alertLineText(); }
+  function setAlertLine() { document.getElementById('alert-line').textContent = window.YingWeather.warningLine(); }
 
   /* ---------- Diagnostics (press Up 5 times quickly on the top row) ---------- */
   function openDiag() {

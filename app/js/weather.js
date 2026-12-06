@@ -139,11 +139,12 @@
     if (!r || !r.hourly || !r.hourly.time || !r.current || isPrecip(r.current.weather_code)) return null;
     var off = r.utc_offset_seconds || 0, now = typeof nowMs === 'number' ? nowMs : Date.now();
     var hr = r.hourly;
+    if (!Array.isArray(hr.time) || !Array.isArray(hr.precipitation_probability) || !Array.isArray(hr.weather_code)) return null;
     for (var i = 0; i < hr.time.length; i++) {
       var t = localToEpoch(hr.time[i], off);
       if (!isFinite(t) || t + HOUR_MS <= now) continue;
       if (t >= now + RAIN_WINDOW_MS) break;
-      if (hr.precipitation_probability[i] >= RAIN_CHANCE && isPrecip(hr.weather_code[i])) {
+      if (typeof hr.precipitation_probability[i] === 'number' && hr.precipitation_probability[i] >= RAIN_CHANCE && isPrecip(hr.weather_code[i])) {
         return { word: precipWord(hr.weather_code[i]), at: t, now: t <= now };
       }
     }
@@ -162,13 +163,13 @@
   // [{ label: '3 PM' or '15:00', temp (converted), rain: percent or null }]. [] without hourly data.
   function hours(city, nowMs, count) {
     var r = city && data[cityKey(city)], out = [];
-    if (!r || !r.hourly || !r.hourly.time) return out;
+    if (!r || !r.hourly || !Array.isArray(r.hourly.time) || !Array.isArray(r.hourly.temperature_2m)) return out;
     var off = r.utc_offset_seconds || 0, now = typeof nowMs === 'number' ? nowMs : Date.now(), hr = r.hourly;
     for (var i = 0; i < hr.time.length && out.length < count; i++) {
       var t = localToEpoch(hr.time[i], off);
-      if (!isFinite(t) || t + HOUR_MS <= now) continue;
+      if (!isFinite(t) || t + HOUR_MS <= now || typeof hr.temperature_2m[i] !== 'number') continue;
       var hh = new Date(t + off * 1000).getUTCHours();
-      var rain = hr.precipitation_probability ? hr.precipitation_probability[i] : null;
+      var rain = Array.isArray(hr.precipitation_probability) ? hr.precipitation_probability[i] : null;
       out.push({
         label: S.get().clock === '24' ? (hh < 10 ? '0' : '') + hh + ':00' : ((hh % 12) || 12) + ' ' + (hh < 12 ? 'AM' : 'PM'),
         temp: S.temp(hr.temperature_2m[i]),
@@ -181,6 +182,7 @@
   /* ---------- Alerts (alerts.js): what a city's card, the status line and the forecast screen show ---------- */
 
   var TIER_VALUE = { warning: 3, watch: 2, advisory: 1 };
+  var TIER_WORD = { warning: 'Warning', watch: 'Watch', advisory: 'Advisory' };
   var shownSig = '';   // which alerts the cards were last drawn with
 
   function alertsFor(city) { return window.YingAlerts ? window.YingAlerts.forCity(city) : []; }
@@ -196,6 +198,17 @@
     var e = new Date(endsMs + off * 1000), n = new Date((typeof nowMs === 'number' ? nowMs : Date.now()) + off * 1000);
     var sameDay = e.getUTCFullYear() === n.getUTCFullYear() && e.getUTCMonth() === n.getUTCMonth() && e.getUTCDate() === n.getUTCDate();
     return 'until ' + (sameDay ? '' : WEEKDAYS[e.getUTCDay()] + ' ') + S.timeText(e.getUTCHours(), e.getUTCMinutes());
+  }
+
+  // "Tornado Warning · Golden · until 4:00 PM · +2 more": the most serious Warning in any city, or ''.
+  // Ambient mode and the full-screen scenes show it under the clock.
+  function warningLine() {
+    var t = window.YingAlerts && window.YingAlerts.topWarning(cities());
+    if (!t) return '';
+    var text = t.alert.event + ' \u00b7 ' + t.city.name.split(',')[0];
+    if (t.alert.until) text += ' \u00b7 ' + untilText(t.city, t.alert.until);
+    if (t.more) text += ' \u00b7 +' + t.more + ' more';
+    return text;
   }
 
   // The most serious alert among the cities on the page that is not showing: { alert, city } or null.
@@ -309,7 +322,7 @@
     var off = offPageAlert();
     if (off) {   // a city on the other page is under an alert: the page showing says so
       statusEl.parentNode.classList.toggle('no-data', !lastOk);
-      statusEl.textContent = off.alert.event + ' in ' + off.city.name;
+      statusEl.textContent = TIER_WORD[off.alert.tier] + ' in ' + off.city.name.split(',')[0];
       statusEl.className = 'weather-status alert-' + off.alert.tier;
       return;
     }
@@ -360,7 +373,7 @@
           box.appendChild(h('div', { class: 'fc-alert' }, [
             h('span', { class: 'wx-chip ' + a.tier }, h('span', { class: 'wx-chip-name', text: a.event })),
             h('span', { class: 'fc-ahead', text: a.headline }),
-            h('span', { class: 'fc-awhen', text: a.ends ? untilText(city, a.ends) : '' })
+            h('span', { class: 'fc-awhen', text: a.until ? untilText(city, a.until) : '' })
           ]));
         });
         if (al.length > 3) box.appendChild(h('div', { class: 'fc-alert-more', text: '+' + (al.length - 3) + ' more' }));
@@ -532,6 +545,7 @@
     rainText: rainText,
     hours: hours,
     untilText: untilText,
+    warningLine: warningLine,
     PAGE_SIZE: PAGE_SIZE,
     page: function () { return page; },
     setPage: function (n) { setPage(n); onRender(); }

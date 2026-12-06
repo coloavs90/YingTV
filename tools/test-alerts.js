@@ -94,6 +94,29 @@ test('parse: drops Cancel, non-Actual, expired; keeps a feature with no end; fal
   eq(r.filter((a) => a.event === 'Winter Storm Watch')[0].ends, NOW + HOUR);
 });
 
+test('parse: "until" is the NWS end time only; expires is just when the alert stops being shown', async () => {
+  const { A } = world();
+  const r = A.parse(coll([
+    feat({ event: 'Flood Warning', expires: iso(NOW + HOUR) }),
+    feat({ event: 'Tornado Warning', ends: iso(NOW + 2 * HOUR), expires: iso(NOW + HOUR) })]), NOW);
+  const f = (e) => r.filter((a) => a.event === e)[0];
+  eq(f('Flood Warning').until, null); eq(f('Flood Warning').ends, NOW + HOUR);
+  eq(f('Tornado Warning').until, NOW + 2 * HOUR); eq(f('Tornado Warning').ends, NOW + 2 * HOUR);
+});
+
+test('parse: an Update replaces the message it references; the same event ending together counts once', async () => {
+  const { A } = world();
+  const orig = feat({ id: 'https://api.weather.gov/alerts/urn:oid:1', event: 'Winter Storm Warning', ends: iso(NOW + HOUR) });
+  const upd = feat({ id: 'https://api.weather.gov/alerts/urn:oid:2', event: 'Winter Storm Warning', ends: iso(NOW + 2 * HOUR) });
+  upd.properties.references = [{ '@id': 'https://api.weather.gov/alerts/urn:oid:1', identifier: 'urn:oid:1' }];
+  eq(A.parse(coll([orig, upd]), NOW).map((a) => a.ends), [NOW + 2 * HOUR]);
+  const twin = feat({ id: 'x:1', event: 'Heat Advisory', ends: iso(NOW + HOUR) }), twin2 = feat({ id: 'x:2', event: 'Heat Advisory', ends: iso(NOW + HOUR) });
+  eq(A.parse(coll([twin, twin2]), NOW).length, 1);
+  const refsByIdentifier = feat({ id: 'y:2', event: 'Flood Watch', ends: iso(NOW + 2 * HOUR) });
+  refsByIdentifier.properties.references = [{ identifier: 'y:1' }];
+  eq(A.parse(coll([feat({ id: 'y:1', event: 'Flood Watch', ends: iso(NOW + HOUR) }), refsByIdentifier]), NOW).length, 1);
+});
+
 test('parse: malformed input returns []', async () => {
   const { A } = world();
   eq(A.parse('garbage', NOW), []);
@@ -120,15 +143,58 @@ test('refresh: alerts off -> nothing is requested, forCity is empty', async () =
   eq(w.A.forCity(w.settings.cities[0], NOW), []);
 });
 
-test('refresh: one city failing leaves the other; a 404 means none and counts as checked', async () => {
+test('refresh: one city failing leaves the other; a 404 means none for that city', async () => {
   const w = world({ routes: (u) => /30\.2672/.test(u) ? 'error' : { status: 404, body: { title: 'Unexpected Problem' } } });
   const austin = w.settings.cities[0], denver = w.settings.cities[1];
   w.A.init();
   await sleep(20);
   eq(w.A.forCity(denver, Date.now()), []);
-  if (!w.A.lastOk()) throw new Error('a 404 answer should count as a check');
-  // Austin failed: its earlier alerts (from the cache) would remain; here there are none, and nothing threw.
-  eq(w.A.forCity(austin, Date.now()), []);
+  eq(w.A.forCity(austin, Date.now()), []);   // Austin failed: nothing threw
+});
+
+test('stale: every city has to have been checked: one failing city makes alerts stale while another succeeds', async () => {
+  const w = world({ routes: (u) => /30\.2672/.test(u) ? 'error' : { status: 200, body: coll([]) } });
+  w.A.init();
+  await sleep(20);
+  eq(w.A.lastOk(), 0);                       // Austin has never been checked
+  eq(w.A.stale(Date.now() + 19 * MIN), false);
+  eq(w.A.stale(Date.now() + 21 * MIN), true);
+});
+
+test('stale: all cities answering (a 404 counts as an answer) keeps it fresh and gives the oldest check time', async () => {
+  const w = world({ routes: (u) => /30\.2672/.test(u) ? { status: 404, body: {} } : { status: 200, body: coll([]) } });
+  w.A.init();
+  await sleep(20);
+  const ok = w.A.lastOk();
+  if (!ok) throw new Error('no check recorded');
+  eq(w.A.stale(ok + 19 * MIN), false);
+  eq(w.A.stale(ok + 21 * MIN), true);
+});
+
+test('refresh: a 400 is a failure, not "no alerts"', async () => {
+  const w = world({ routes: () => ({ status: 400, body: { title: 'Bad Request' } }) });
+  w.A.init();
+  await sleep(20);
+  eq(w.A.lastOk(), 0);
+  eq(w.A.stale(Date.now() + 21 * MIN), true);
+});
+
+test('cache: a cache saved before per-city times counts as checked at its saved time', async () => {
+  const now = Date.now();
+  const w = world({ cache: { ts: now - 5 * MIN, byCity: { '30.267,-97.743': [], '39.739,-104.990': [] } }, routes: () => 'error' });
+  w.A.init();
+  await sleep(20);
+  eq(w.A.lastOk(), now - 5 * MIN);
+});
+
+test('init: cached alerts reach listeners at once, before any request answers', async () => {
+  const now = Date.now();
+  const cache = { ts: now, okAt: { '30.267,-97.743': now, '39.739,-104.990': now }, byCity: { '30.267,-97.743': [{ id: 'a', event: 'Flood Warning', tier: 'warning', severity: 3, headline: 'h', ends: now + HOUR, until: now + HOUR }] } };
+  const w = world({ cache });
+  let seen = null;
+  w.A.onUpdate(() => { seen = w.A.forCity(w.settings.cities[0], now).length; });
+  w.A.init();
+  eq(seen, 1);   // synchronously, with the XHR stand-in not yet answered
 });
 
 test('refresh: a failed city keeps its previous alerts', async () => {
@@ -179,7 +245,7 @@ test('topWarning: highest severity, ties to the earlier city, counts the rest', 
   eq(none.A.topWarning(none.settings.cities, now), null);
 });
 
-test('stale: more than 20 minutes after the last good check', async () => {
+test('stale: more than 20 minutes after the last good check (one city)', async () => {
   const w = world();
   w.A.init();
   await sleep(20);

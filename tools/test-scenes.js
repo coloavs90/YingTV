@@ -2211,13 +2211,30 @@ check('status line: a warning on a city on page two is announced on page one, an
   await loadWxA(page, calm(), (pt) => pt === PHOENIX ? [nwsFeat('Flash Flood Warning', 'Severe', '2026-12-05T18:30:00Z')] : [], { cities: CITIES6 });
   const read = () => page.evaluate(() => { const e = document.getElementById('weather-status'); return { t: e.textContent, c: e.className }; });
   let st = await read();
-  if (st.t !== 'Flash Flood Warning in Phoenix, AZ' || !/alert-warning/.test(st.c)) throw new Error('status: ' + JSON.stringify(st));
+  if (st.t !== 'Warning in Phoenix' || !/alert-warning/.test(st.c)) throw new Error('status: ' + JSON.stringify(st));
   // No network from here on: the alert still leaves at its end time.
   await page.unroute(/api\.weather\.gov/);
   await page.route(/api\.weather\.gov/, (r) => r.abort());
   await page.clock.fastForward(31 * 60 * 1000);
   st = await read();
   if (/Phoenix/.test(st.t)) throw new Error('alert outlived its end: ' + st.t);
+});
+
+const footFit = (page) => page.evaluate(() => { const f = document.querySelector('.weather-foot'), s = document.getElementById('weather-status'); return { t: s.textContent, sw: f.scrollWidth, cw: f.clientWidth, ellipsis: getComputedStyle(f).textOverflow }; });
+const citiesNamed = (name) => CITIES6.map((c) => c.name === 'Phoenix, AZ' ? { name, lat: 33.4484, lon: -112.074 } : c);
+
+check('status line: "Warning in Colorado Springs" fits the footer beside the page dots', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === PHOENIX ? [nwsFeat('Severe Thunderstorm Warning', 'Severe', END)] : [], { cities: citiesNamed('Colorado Springs, CO') });
+  const r = await footFit(page);
+  if (r.t !== 'Warning in Colorado Springs') throw new Error('text: ' + r.t);
+  if (r.sw > r.cw + 1) throw new Error('does not fit: ' + JSON.stringify(r));
+});
+
+check('status line: a very long city name is cut with an ellipsis, not mid-letter', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === PHOENIX ? [nwsFeat('Severe Thunderstorm Warning', 'Severe', END)] : [], { cities: citiesNamed('Winston-Salem-Greensboro Triad, NC') });
+  const r = await footFit(page);
+  if (r.t !== 'Warning in Winston-Salem-Greensboro Triad') throw new Error('text: ' + r.t);
+  if (r.ellipsis !== 'ellipsis') throw new Error('no ellipsis: ' + JSON.stringify(r));
 });
 
 check('status line: no announcement when the warning is on the visible page, or alerts are off', async (page) => {
@@ -2360,6 +2377,70 @@ check('ambient: the longest line fits without being cut', async (page) => {
     return [l.scrollWidth, l.clientWidth];
   });
   if (r[0] > r[1] + 1) throw new Error('cut: ' + r);
+});
+
+/* ---------- Review fixes: end times, scenes, start-up and bad data ---------- */
+
+check('an alert with no NWS end time shows no "until" (its expiry only decides when it goes)', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [{ id: 'f', properties: { event: 'Flood Warning', severity: 'Severe', status: 'Actual', messageType: 'Alert', ends: null, expires: END, headline: 'Flood Warning until further notice' } }] : []);
+  if (!await chipOf(page, 0)) throw new Error('no chip');
+  const line = await page.evaluate(() => YingWeather.warningLine());
+  if (line !== 'Flood Warning \u00b7 Golden') throw new Error('line: ' + line);
+  await openFc(page);
+  const w = await page.evaluate(() => document.querySelector('.fc-awhen').textContent);
+  if (w) throw new Error('until shown: ' + w);
+});
+
+check('scene: a warning shows under the corner clock, in any scene', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : []);
+  await page.evaluate(() => YingScenes.start('snow'));
+  const r = await page.evaluate(() => { const e = document.querySelector('#scene .scene-alert'); if (!e) return null; const b = e.getBoundingClientRect(); return { t: e.textContent, size: parseFloat(getComputedStyle(e).fontSize), right: b.right, bottom: b.bottom, shown: e.offsetHeight > 0 }; });
+  if (!r || r.t !== 'Tornado Warning \u00b7 Golden \u00b7 until 4:00 PM' || !r.shown) throw new Error('scene alert: ' + JSON.stringify(r));
+  if (r.size < 24 || r.right > 1920 || r.bottom > 1080) throw new Error('layout: ' + JSON.stringify(r));
+});
+
+check('scene: no warning, no line', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Heat Advisory', 'Minor', END)] : []);
+  await page.evaluate(() => YingScenes.start('snow'));
+  const r = await page.evaluate(() => { const e = document.querySelector('#scene .scene-alert'); return e && { t: e.textContent, shown: e.offsetHeight > 0 }; });
+  if (r && (r.t || r.shown)) throw new Error('line with no warning: ' + JSON.stringify(r));
+});
+
+check('ambient set to a scene: the warning still shows', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : [], { idleMinutes: 2, ambientShows: 'fire' });
+  await page.clock.fastForward(3 * 60 * 1000);
+  await page.waitForFunction(() => YingScenes.current() === 'fire');
+  const t = await page.evaluate(() => { const e = document.querySelector('#scene .scene-alert'); return e && e.textContent; });
+  if (!/Tornado Warning/.test(t || '')) throw new Error('scene alert: ' + t);
+});
+
+check('cached alerts are on the cards at start-up, before any request answers', async (page) => {
+  const city = { name: 'Golden, CO', lat: 39.75, lon: -105.25 }, key = '39.750,-105.250';
+  const wx = wxFixture({ offset: DEN });
+  const ts = Date.parse('2026-12-05T17:55:00Z');
+  await page.addInitScript(([w, a, s]) => {
+    localStorage.setItem('yingtv.settings.v1', s);
+    localStorage.setItem('yingtv.weather.v3', w);
+    localStorage.setItem('yingtv.alerts.v1', a);
+  }, [JSON.stringify({ ts, data: { [key]: wx } }),
+    JSON.stringify({ ts, okAt: { [key]: ts }, byCity: { [key]: [{ id: 'a', event: 'Tornado Warning', tier: 'warning', severity: 4, headline: 'h', ends: Date.parse(END), until: Date.parse(END) }] } }),
+    JSON.stringify({ cities: [city], idleMinutes: 0 })]);
+  await page.unroute(/open-meteo\.com/);
+  await page.route(/open-meteo\.com|api\.weather\.gov/, () => {});   // nothing ever answers
+  await page.clock.install({ time: new Date('2026-12-05T18:00:00Z') });
+  await page.goto(URL);
+  await page.waitForFunction(() => document.querySelector('.wx .wx-chip'), null, { timeout: 3000 });
+});
+
+check('hourly data with missing or empty arrays never breaks the cards or the forecast screen', async (page) => {
+  const fix = wxFixture({ offset: DEN });
+  fix.hourly = { time: ['2026-12-05T11:00', '2026-12-05T12:00', '2026-12-05T13:00'], temperature_2m: [null, 5, 6] };   // no probability, no codes, one null
+  await loadWx(page, fix);
+  const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.wx'), (c) => c.querySelector('.temp').textContent + '|' + c.querySelector('.cond').textContent));
+  if (t.length !== 3 || t.some((x) => !/^\d+°?F?\|Clear$/.test(x.replace('°', '')))) throw new Error('cards: ' + t);
+  await openFc(page);
+  const n = await page.evaluate(() => document.querySelectorAll('.fc-hours .fc-hour').length);
+  if (n !== 2) throw new Error('strip columns (the null hour is skipped): ' + n);
 });
 
 (async () => {

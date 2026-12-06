@@ -108,7 +108,7 @@ html, body {
 }
 .weather-cards { -webkit-flex: 1; flex: 1; }
 .wx-row { margin-bottom: 16px; }
-.weather-foot { font-size: 24px; height: 28px; line-height: 28px; color: #ffffff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.7), 0 1px 10px rgba(0, 0, 0, 0.6); white-space: nowrap; overflow: hidden; }
+.weather-foot { font-size: 24px; height: 28px; line-height: 28px; color: #ffffff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.7), 0 1px 10px rgba(0, 0, 0, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .weather-foot .dots { margin-right: 18px; }
 .weather-hint { display: none; color: #d8ecff; }
 .wx-focus .weather-hint { display: inline; }
@@ -871,6 +871,19 @@ html, body {
   color: #eef2f7;
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5);
 }
+
+/* A Warning in force (alerts.js), under the corner clock of every scene. */
+.scene-alert {
+  position: absolute;
+  right: 72px; bottom: 6px;
+  max-width: 1100px;
+  padding: 0 26px;
+  font-size: 28px; font-weight: 600; line-height: 36px;
+  color: #ff9a9e;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8);
+}
+.scene-alert:empty { display: none; }
 
 /* ---------- Calendar address (a real text box for the TV's keyboard) ---------- */
 .panel.cal { top: 150px; bottom: auto; }
