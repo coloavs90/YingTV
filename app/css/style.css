@@ -150,6 +150,17 @@ html, body {
   font-size: 24px; color: #b9c4d2; white-space: nowrap;
 }
 .wx .meta .cond { overflow: hidden; text-overflow: ellipsis; margin-right: 12px; }
+/* An alert's chip: the event's name on its tier's color; text is never the only signal here (the name is always there). */
+.wx-chip { display: -webkit-inline-flex; display: inline-flex; max-width: 100%; vertical-align: top; box-sizing: border-box; padding: 0 12px; border-radius: 15px; font-size: 24px; line-height: 30px; white-space: nowrap; overflow: hidden; }
+.wx-chip-name { -webkit-flex: 0 1 auto; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wx-chip-more { -webkit-flex: none; flex: none; }
+.wx-chip.warning { background-color: #c8323a; color: #ffffff; }
+.wx-chip.watch { background-color: #e08a2e; color: #1a1206; }
+.wx-chip.advisory { background-color: #f4c27a; color: #1a1206; }
+.wx .meta .cond.has-chip { -webkit-flex: 0 1 auto; flex: 0 1 auto; min-width: 0; }
+.weather-status.alert-warning { color: #ff9a9e; font-weight: 600; }
+.weather-status.alert-watch { color: #ffbe73; font-weight: 600; }
+.weather-status.alert-advisory { color: #f4c27a; }
 .wx .hi { color: #f4c27a; }
 .wx .lo { color: #9ccaff; }
 .wx .sep { color: #6b788a; margin: 0 6px; }
@@ -517,6 +528,13 @@ html, body {
 
 /* ---------- 5-day forecast ---------- */
 .panel.fc { left: 200px; right: 200px; top: 190px; bottom: auto; }
+.panel.fc.with-alerts { top: 56px; }
+.fc-alerts { margin: 0 10px 14px; }
+.fc-alert { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: 8px; }
+.fc-alert .wx-chip { -webkit-flex: none; flex: none; max-width: 420px; }
+.fc-ahead { -webkit-flex: 1 1 0%; flex: 1 1 0%; min-width: 0; margin: 0 18px; font-size: 24px; color: #c3cddb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-awhen { -webkit-flex: none; flex: none; font-size: 24px; color: #95a3b6; }
+.fc-alert-more { font-size: 24px; color: #95a3b6; }
 .fc-head {
   display: -webkit-flex; display: flex;
   -webkit-align-items: center; align-items: center;

@@ -178,6 +178,39 @@
     return out;
   }
 
+  /* ---------- Alerts (alerts.js): what a city's card, the status line and the forecast screen show ---------- */
+
+  var TIER_VALUE = { warning: 3, watch: 2, advisory: 1 };
+  var shownSig = '';   // which alerts the cards were last drawn with
+
+  function alertsFor(city) { return window.YingAlerts ? window.YingAlerts.forCity(city) : []; }
+
+  function alertSig() {
+    return cities().map(function (c) { return alertsFor(c).map(function (a) { return a.id; }).join(','); }).join('|');
+  }
+
+  // "until 4:00 PM", or "until Sun 6:00 PM" on another day; in the city's own time zone.
+  function untilText(city, endsMs, nowMs) {
+    var r = city && data[cityKey(city)];
+    var off = r && typeof r.utc_offset_seconds === 'number' ? r.utc_offset_seconds : -new Date().getTimezoneOffset() * 60;
+    var e = new Date(endsMs + off * 1000), n = new Date((typeof nowMs === 'number' ? nowMs : Date.now()) + off * 1000);
+    var sameDay = e.getUTCFullYear() === n.getUTCFullYear() && e.getUTCMonth() === n.getUTCMonth() && e.getUTCDate() === n.getUTCDate();
+    return 'until ' + (sameDay ? '' : WEEKDAYS[e.getUTCDay()] + ' ') + S.timeText(e.getUTCHours(), e.getUTCMinutes());
+  }
+
+  // The most serious alert among the cities on the page that is not showing: { alert, city } or null.
+  function offPageAlert() {
+    var best = null;
+    cities().forEach(function (c, i) {
+      if (Math.floor(i / PAGE_SIZE) === page) return;
+      var a = alertsFor(c)[0];
+      if (!a) return;
+      var v = TIER_VALUE[a.tier] * 10 + a.severity;
+      if (!best || v > best.v) best = { alert: a, city: c, v: v };
+    });
+    return best;
+  }
+
   /* ---------- Cards ---------- */
 
   // The time right now in a city with the given UTC offset, as the clock setting writes it.
@@ -195,6 +228,8 @@
     [].forEach.call(cardsEl.querySelectorAll('.cond'), function (el) {
       if (typeof el.yingIdx === 'number') el.textContent = rainText(cities()[el.yingIdx]) || el.yingBase;
     });
+    if (alertSig() !== shownSig) render();   // an alert has ended (or begun), even with no network
+    else if (window.YingAlerts && window.YingAlerts.stale()) renderStatus();
   }
 
   function tempEl(c, cls) {
@@ -218,10 +253,12 @@
       row.classList.toggle('pg-off', Math.floor(i / PAGE_SIZE) !== page);
     });
     dotsEl.textContent = pages() > 1 ? (page ? '\u25cb \u25cf' : '\u25cf \u25cb') : '';
+    if (statusEl) renderStatus();
   }
 
   function render() {
     var list = cities();
+    shownSig = alertSig();
     cardsEl.innerHTML = '';
     cardsEl.parentNode.style.display = list.length ? '' : 'none';
     list.forEach(function (city, i) {
@@ -245,8 +282,17 @@
       } else {
         var d = describe(r.current.weather_code);
         card.appendChild(h('div', { class: 'mid' }, [tempEl(r.current.temperature_2m), h('span', { html: icon(d[1], r.current.is_day) })]));
-        var condEl = h('span', { class: 'cond', text: rainText(city) || d[0] });
-        condEl.yingIdx = i; condEl.yingBase = d[0];   // tickLocal keeps the rain text current
+        var al = alertsFor(city), condEl;
+        if (al.length) {
+          // An alert takes the condition's place (the card keeps its size), then the rain line.
+          condEl = h('span', { class: 'cond has-chip' }, h('span', { class: 'wx-chip ' + al[0].tier }, [
+            h('span', { class: 'wx-chip-name', text: al[0].event }),
+            al.length > 1 ? h('span', { class: 'wx-chip-more', text: ' +' + (al.length - 1) }) : null   // never cut: the name gives way
+          ]));
+        } else {
+          condEl = h('span', { class: 'cond', text: rainText(city) || d[0] });
+          condEl.yingIdx = i; condEl.yingBase = d[0];   // tickLocal keeps the rain text current
+        }
         card.appendChild(h('div', { class: 'meta' }, [condEl, hiLo(r, todayIndex(r))]));
       }
       // One card per row: Up and Down move between them.
@@ -260,6 +306,13 @@
 
   function renderStatus() {
     var when = lastOk ? S.dateTimeText(new Date(lastOk)) : '';
+    var off = offPageAlert();
+    if (off) {   // a city on the other page is under an alert: the page showing says so
+      statusEl.parentNode.classList.toggle('no-data', !lastOk);
+      statusEl.textContent = off.alert.event + ' in ' + off.city.name;
+      statusEl.className = 'weather-status alert-' + off.alert.tier;
+      return;
+    }
     // With no data at all, the status stays up even while a card is highlighted (style.css).
     statusEl.parentNode.classList.toggle('no-data', !lastOk);
     if (!cities().length) {
@@ -299,6 +352,20 @@
         h('span', { text: 'Now ' + S.temp(r.current.temperature_2m) + S.unit() + ' · ' + now[0] }),
         h('span', { class: 'fc-sun', text: 'Sunrise ' + localClock(r.daily.sunrise[t]) + '  ·  Sunset ' + localClock(r.daily.sunset[t]) })
       ]));
+      var al = alertsFor(city);
+      panel.classList.toggle('with-alerts', al.length > 0);
+      if (al.length) {
+        var box = h('div', { class: 'fc-alerts' });
+        al.slice(0, 3).forEach(function (a) {
+          box.appendChild(h('div', { class: 'fc-alert' }, [
+            h('span', { class: 'wx-chip ' + a.tier }, h('span', { class: 'wx-chip-name', text: a.event })),
+            h('span', { class: 'fc-ahead', text: a.headline }),
+            h('span', { class: 'fc-awhen', text: a.ends ? untilText(city, a.ends) : '' })
+          ]));
+        });
+        if (al.length > 3) box.appendChild(h('div', { class: 'fc-alert-more', text: '+' + (al.length - 3) + ' more' }));
+        panel.appendChild(box);
+      }
       var days = h('div', { class: 'fc-days' });
       for (var k = t; k < r.daily.time.length && k < t + 5; k++) {
         var d = describe(r.daily.weather_code[k]), lbl = dayLabel(r.daily.time[k], k === t);
@@ -325,7 +392,10 @@
         })));
       }
     }
-    panel.appendChild(h('p', { class: 'fc-foot', text: (many ? '◀ ▶ other cities  ·  ' : '') + 'Back to close' }));
+    if (!r || !r.daily || !r.current) panel.classList.remove('with-alerts');
+    var YA = window.YingAlerts, foot = (many ? '◀ ▶ other cities  ·  ' : '') + 'Back to close';
+    if (YA && YA.stale()) foot += '  ·  Alerts not checked' + (YA.lastOk() ? ' since ' + S.dateTimeText(new Date(YA.lastOk())) : '');
+    panel.appendChild(h('p', { class: 'fc-foot', text: foot }));
 
     function step(dir) { if (many) { cur = (i + dir + list.length) % list.length; forecastBody(panel, cur); } }
   }
@@ -443,6 +513,9 @@
       loadCache();
       render();
       refresh();
+      if (window.YingAlerts) window.YingAlerts.onUpdate(function () {
+        if (alertSig() !== shownSig) render(); else if (redrawForecast) redrawForecast();
+      });
       S.onChange(function (now, prev) {
         if (citiesSig(now.cities) !== citiesSig(prev.cities)) { lastFailed = false; render(); refresh(); }
         else if (now.units !== prev.units || now.clock !== prev.clock) render();
@@ -458,6 +531,7 @@
     rainSoon: rainSoon,
     rainText: rainText,
     hours: hours,
+    untilText: untilText,
     PAGE_SIZE: PAGE_SIZE,
     page: function () { return page; },
     setPage: function (n) { setPage(n); onRender(); }
