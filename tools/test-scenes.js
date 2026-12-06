@@ -338,7 +338,7 @@ check('no weather: one status line says so, cards stay blank with no icon', asyn
 });
 
 check('new scenes start, flat, one animation per element', async (page) => {
-  for (const id of ['rain', 'aquarium', 'aurora', 'worldclock', 'moon', 'sunrise']) {
+  for (const id of ['rain', 'aquarium', 'aurora', 'worldclock', 'moon', 'sunrise', 'lofi']) {
     const r = await page.evaluate((i) => {
       YingScenes.start(i);
       const sc = document.getElementById('scene');
@@ -2631,6 +2631,40 @@ check('sunrise: the picker still shows a dawn, not a black night', async (page) 
     return { dawn: parseFloat(getComputedStyle(dawn).opacity), day: parseFloat(getComputedStyle(day).opacity) };
   });
   if (!(r.dawn > 0.8 && r.day < 0.2)) throw new Error(JSON.stringify(r));
+});
+
+check('lofi: the window frame sits over the city, and the room items move on their own', async (page) => {
+  await page.evaluate(() => YingScenes.start('lofi'));
+  const r = await page.evaluate(() => {
+    const root = document.querySelector('#scene .scene-lofi');
+    if (!root) return { missing: true };
+    const kids = [].slice.call(root.children);
+    const at = (cls) => kids.findIndex((e) => e.classList.contains(cls));
+    const anims = [].slice.call(root.querySelectorAll('.anim')).map((e) => e.className.baseVal || e.className);
+    const has = (c) => anims.some((a) => a.indexOf(c) >= 0);
+    return { city: at('lofi-city'), rain: at('lofi-rain'), frame: at('lofi-frame'), clock: at('scene-clock'),
+      n: anims.length, lamp: has('lofi-lamp'), steam: has('lofi-steam'), plant: has('lofi-plant'), lights: has('lofi-lights'), rainAnim: has('lofi-rain') };
+  });
+  if (r.missing) throw new Error('no .scene-lofi');
+  if (!(r.city >= 0 && r.city < r.rain && r.rain < r.frame)) throw new Error('order: ' + JSON.stringify(r));
+  if (!(r.n >= 5 && r.lamp && r.steam && r.plant && r.lights && r.rainAnim && r.clock >= 0)) throw new Error(JSON.stringify(r));
+});
+
+check('lofi: the animations are slow, none under two seconds', async (page) => {
+  await page.evaluate(() => YingScenes.start('lofi'));
+  const d = await page.evaluate(() => [].slice.call(document.querySelectorAll('#scene .scene-lofi .anim')).map((e) =>
+    parseFloat(getComputedStyle(e).animationDuration)));
+  if (!d.length || d.some((x) => !(x >= 2))) throw new Error(JSON.stringify(d));
+});
+
+check('lofi: the picker still shows the room lamp lit', async (page) => {
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const r = await page.evaluate(() => {
+    const card = document.querySelector('[data-nav-id="scene:lofi"]');
+    const lamp = card && card.querySelector('.lofi-lamp');
+    return lamp ? parseFloat(getComputedStyle(lamp).opacity) : -1;
+  });
+  if (!(r > 0.5)) throw new Error('lamp opacity ' + r);
 });
 
 (async () => {

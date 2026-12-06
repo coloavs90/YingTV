@@ -8,11 +8,12 @@
     { id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }, { id: 'rain', name: 'Rain' },
     { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' },
     { id: 'worldclock', name: 'World clock' }, { id: 'moon', name: 'Moon phase' },
-    { id: 'sunrise', name: 'Sunrise' }
+    { id: 'sunrise', name: 'Sunrise' },
+    { id: 'lofi', name: 'Rainy window' }
   ];
   // id -> function (root, still) that fills the scene. Every animated element carries the
   // class 'anim', so one CSS rule can pause them all.
-  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon, sunrise: buildSunrise };
+  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon, sunrise: buildSunrise, lofi: buildLofi };
   var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
   var showing = null, exitCb = null, timers = [], stopBuilt = null;
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
@@ -473,6 +474,68 @@
     svgEl('path', { d: front, fill: '#0e1330' }, svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'sun-ridge-front' }, s));
     var fd = svgBox('sun-front-day anim', s, -24, -24, 1968, 1128);
     svgEl('path', { d: front, fill: '#2f4d4a', transform: 'translate(24 24)' }, fd.svg);
+    if (!still) addClock(s);
+  }
+
+  /* ---------- Rainy window: a quiet night room, rain on the glass, a warm lamp, a mug and a plant ---------- */
+  function buildLofi(root, still) {
+    var s = div('scene-lofi', root), i, r = rng(41), k;
+    var WX = 460, WY = 150, WW = 1000, WH = 550;
+    // The night city beyond the glass (static).
+    var city = svgBox('lofi-city', s, WX, WY, WW, WH);
+    svgEl('rect', { x: 0, y: 0, width: WW, height: WH, fill: '#1b2350' }, city.svg);
+    var far = [[0, 330, 120], [110, 280, 90], [190, 350, 140], [320, 250, 100], [410, 320, 130], [530, 270, 110], [630, 340, 120], [740, 260, 100], [830, 310, 170]];
+    far.forEach(function (b) { svgEl('rect', { x: b[0], y: b[1], width: b[2], height: WH - b[1], fill: '#262f66' }, city.svg); });
+    var near = [[-10, 400, 170], [150, 360, 130], [270, 430, 150], [410, 380, 120], [520, 440, 160], [670, 370, 140], [800, 420, 210]];
+    near.forEach(function (b) { svgEl('rect', { x: b[0], y: b[1], width: b[2], height: WH - b[1], fill: '#141a3d' }, city.svg); });
+    // Lit windows in two groups that flicker out of step.
+    ['a', 'b'].forEach(function (g) {
+      var L = svgBox('lofi-lights lofi-lights-' + g + ' anim', s, WX, WY, WW, WH);
+      for (i = 0; i < 26; i++) {
+        var nb = near[Math.floor(r() * near.length)], fb = far[Math.floor(r() * far.length)], pick = r() < 0.5 ? nb : fb;
+        svgEl('rect', { x: pick[0] + 14 + Math.floor(r() * Math.max(1, (pick[2] - 40) / 24)) * 24, y: pick[1] + 18 + Math.floor(r() * 5) * 28, width: 12, height: 16, fill: r() < 0.7 ? '#ffd98a' : '#9fd0ff' }, L.svg);
+      }
+    });
+    // Rain running down the glass: tall strip that slides one window-height, then repeats.
+    var rain = svgBox('lofi-rain', s, WX, WY, WW, WH);   // the pane: clips the strip that slides inside it
+    rain.div.removeChild(rain.svg);
+    var fall = div('lofi-rain-fall anim', rain.div);
+    var strip = svgEl('svg', { viewBox: '0 0 ' + WW + ' ' + (WH * 2), 'aria-hidden': 'true' }, fall);
+    strip.style.width = WW + 'px'; strip.style.height = (WH * 2) + 'px';
+    for (i = 0; i < 60; i++) {
+      var x = Math.floor(r() * WW), y = r() * WH, len = 30 + r() * 60;
+      [0, WH].forEach(function (o) { svgEl('line', { x1: x, y1: y + o, x2: x - 6, y2: y + o + len, stroke: '#cfe3ff', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: 0.25 + r() * 0.3 }, strip); });
+    }
+    // Window frame, sill, desk, lamp, mug, plant pot (one static svg over the glass).
+    var room = svgBox('lofi-frame', s, 0, 0, 1920, 1080);
+    var f = room.svg;
+    [[WX - 40, WY - 40, WW + 80, 40], [WX - 40, WY + WH, WW + 80, 40], [WX - 40, WY, 40, WH], [WX + WW, WY, 40, WH], [WX + WW / 2 - 12, WY, 24, WH]].forEach(function (b) {
+      svgEl('rect', { x: b[0], y: b[1], width: b[2], height: b[3], fill: '#3a2c3f' }, f);
+    });
+    svgEl('rect', { x: WX - 80, y: WY + WH + 40, width: WW + 160, height: 24, fill: '#4a3a4d' }, f);
+    svgEl('rect', { x: 0, y: 830, width: 1920, height: 250, fill: '#2b1f2e' }, f);
+    svgEl('rect', { x: 0, y: 822, width: 1920, height: 12, fill: '#41304a' }, f);
+    // Lamp
+    svgEl('rect', { x: 1595, y: 600, width: 12, height: 226, fill: '#5a4660' }, f);
+    svgEl('rect', { x: 1560, y: 812, width: 82, height: 14, fill: '#5a4660' }, f);
+    svgEl('path', { d: 'M1540 600 L1662 600 L1630 530 L1572 530 Z', fill: '#e9b45c' }, f);
+    // Mug
+    svgEl('rect', { x: 880, y: 770, width: 84, height: 66, fill: '#e8dccb' }, f);
+    svgEl('path', { d: 'M964 785 L990 785 L990 815 L964 815', fill: 'none', stroke: '#e8dccb', 'stroke-width': 9 }, f);
+    // Pot on the sill
+    svgEl('path', { d: 'M520 700 L600 700 L588 634 L532 634 Z'.replace('700', '694').replace('700', '694'), fill: '#a8604a' }, f);
+    // Lamp glow (breathes), steam, plant leaves.
+    var glow = svgBox('lofi-lamp anim', s, 1351, 400, 500, 500);
+    svgEl('circle', { cx: 250, cy: 250, r: 240, fill: '#ffcf7a', opacity: 0.16 }, glow.svg);
+    svgEl('circle', { cx: 250, cy: 250, r: 130, fill: '#ffcf7a', opacity: 0.2 }, glow.svg);
+    [['a', 893], ['b', 925]].forEach(function (o) {
+      var st = svgBox('lofi-steam lofi-steam-' + o[0] + ' anim', s, o[1], 660, 40, 110);
+      svgEl('path', { d: 'M20 108 C4 84 36 64 20 40 C8 22 28 10 20 0', fill: 'none', stroke: '#f1e6d8', 'stroke-width': 7, 'stroke-linecap': 'round' }, st.svg);
+    });
+    var plant = svgBox('lofi-plant anim', s, 480, 480, 160, 220);
+    [[80, 200, 80, 40, '#4f8a5f'], [80, 200, 20, 90, '#3f7550'], [80, 200, 140, 90, '#5c9a6b'], [80, 200, 50, 20, '#3f7550'], [80, 200, 112, 28, '#4f8a5f']].forEach(function (l) {
+      svgEl('path', { d: 'M' + l[0] + ' ' + l[1] + ' Q' + ((l[0] + l[2]) / 2 + 14) + ' ' + ((l[1] + l[3]) / 2 - 10) + ' ' + l[2] + ' ' + l[3] + ' Q' + ((l[0] + l[2]) / 2 - 14) + ' ' + ((l[1] + l[3]) / 2 + 10) + ' ' + l[0] + ' ' + l[1] + ' Z', fill: l[4] }, plant.svg);
+    });
     if (!still) addClock(s);
   }
 

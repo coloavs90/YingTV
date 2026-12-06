@@ -1014,6 +1014,64 @@ html, body {
   100% { opacity: 0.9; -webkit-transform: translateX(-220px); transform: translatetranslateX(-220px)(-220px); }
 }
 
+/* ---------- Rainy window ---------- */
+.scene-lofi { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #1a1424; }
+.scene-lofi svg { display: block; }
+.scene-lofi > div { position: absolute; }
+.lofi-city, .lofi-lights, .lofi-rain { overflow: hidden; }
+.lofi-lamp { opacity: 0.8; }
+.lofi-plant { -webkit-transform-origin: 50% 100%; transform-origin: 50% 100%; }
+.lofi-steam { opacity: 0.5; }
+.lofi-lights-a { -webkit-animation: lofi-twinkle 7s ease-in-out infinite alternate; animation: lofi-twinkle 7s ease-in-out infinite alternate; }
+.lofi-lights-b { -webkit-animation: lofi-twinkle 11s ease-in-out infinite alternate; animation: lofi-twinkle 11s ease-in-out infinite alternate; -webkit-animation-delay: -4s; animation-delay: -4s; }
+.lofi-rain-fall { -webkit-animation: lofi-rain 3.4s linear infinite; animation: lofi-rain 3.4s linear infinite; }
+.lofi-lamp.anim { -webkit-animation: lofi-glow 6s ease-in-out infinite alternate; animation: lofi-glow 6s ease-in-out infinite alternate; }
+.lofi-steam-a { -webkit-animation: lofi-steam 5s ease-in-out infinite; animation: lofi-steam 5s ease-in-out infinite; }
+.lofi-steam-b { -webkit-animation: lofi-steam 7s ease-in-out infinite; animation: lofi-steam 7s ease-in-out infinite; -webkit-animation-delay: -3s; animation-delay: -3s; }
+.lofi-plant.anim { -webkit-animation: lofi-sway 9s ease-in-out infinite alternate; animation: lofi-sway 9s ease-in-out infinite alternate; }
+@-webkit-keyframes lofi-twinkle {
+  0% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+@keyframes lofi-twinkle {
+  0% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+@-webkit-keyframes lofi-rain {
+  0% { -webkit-transform: translateY(-550px); transform: translateY(-550px); }
+  100% { -webkit-transform: translateY(0); transform: translateY(0); }
+}
+@keyframes lofi-rain {
+  0% { -webkit-transform: translateY(-550px); transform: translateY(-550px); }
+  100% { -webkit-transform: translateY(0); transform: translateY(0); }
+}
+@-webkit-keyframes lofi-glow {
+  0% { opacity: 0.6; }
+  100% { opacity: 1; }
+}
+@keyframes lofi-glow {
+  0% { opacity: 0.6; }
+  100% { opacity: 1; }
+}
+@-webkit-keyframes lofi-steam {
+  0% { opacity: 0; -webkit-transform: translateY(24px); transform: translateY(24px); }
+  30% { opacity: 0.6; }
+  100% { opacity: 0; -webkit-transform: translateY(-30px); transform: translateY(-30px); }
+}
+@keyframes lofi-steam {
+  0% { opacity: 0; -webkit-transform: translateY(24px); transform: translateY(24px); }
+  30% { opacity: 0.6; }
+  100% { opacity: 0; -webkit-transform: translateY(-30px); transform: translateY(-30px); }
+}
+@-webkit-keyframes lofi-sway {
+  0% { -webkit-transform: rotate(-2.5deg); transform: rotate(-2.5deg); }
+  100% { -webkit-transform: rotate(2.5deg); transform: rotate(2.5deg); }
+}
+@keyframes lofi-sway {
+  0% { -webkit-transform: rotate(-2.5deg); transform: rotate(-2.5deg); }
+  100% { -webkit-transform: rotate(2.5deg); transform: rotate(2.5deg); }
+}
+
 /* A Warning in force (alerts.js), under the corner clock of every scene. */
 .scene-alert {
   position: absolute;
