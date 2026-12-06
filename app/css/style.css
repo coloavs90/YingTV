@@ -281,6 +281,10 @@ html, body {
 .next-line { display: none; margin-top: 14px; font-size: 34px; font-weight: 300; color: #ffffff; max-width: 1100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ambient .next-line { display: block; }
 .next-line:empty { display: none; }
+/* A Warning in force for any city (alerts.js), in ambient mode only: above the next event, in red. */
+.alert-line { display: none; margin-top: 14px; font-size: 30px; font-weight: 600; color: #ff9a9e; text-shadow: 0 0 2px rgba(0, 0, 0, 0.7), 0 1px 10px rgba(0, 0, 0, 0.6); max-width: 1100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ambient .alert-line { display: block; }
+.alert-line:empty { display: none; }
 
 /* The next 7 days: the same day groups, larger */
 .week .daygrp { margin-bottom: 18px; }

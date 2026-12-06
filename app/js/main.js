@@ -37,9 +37,22 @@
 
   function tick() {
     var d = renderClock();
-    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); window.YingWeather.tick(); updateSky(); window.YingAgenda.renderPanel(); if (ambient) document.getElementById('next-line').textContent = window.YingAgenda.nextLine(); }
+    if (d.getMinutes() !== lastMinute) { lastMinute = d.getMinutes(); window.YingWeather.tick(); updateSky(); window.YingAgenda.renderPanel(); if (ambient) { document.getElementById('next-line').textContent = window.YingAgenda.nextLine(); setAlertLine(); } }
     setTimeout(tick, 1000 - d.getMilliseconds() + 20);
   }
+
+  /* ---------- The warning line in ambient mode ---------- */
+  // "Tornado Warning · Golden · until 4:00 PM · +2 more": the most serious Warning in any city.
+  function alertLineText() {
+    var t = window.YingAlerts.topWarning(S.get().cities);
+    if (!t) return '';
+    var text = t.alert.event + ' \u00b7 ' + t.city.name.split(',')[0];
+    if (t.alert.ends) text += ' \u00b7 ' + window.YingWeather.untilText(t.city, t.alert.ends);
+    if (t.more) text += ' \u00b7 +' + t.more + ' more';
+    return text;
+  }
+
+  function setAlertLine() { document.getElementById('alert-line').textContent = alertLineText(); }
 
   /* ---------- Diagnostics (press Up 5 times quickly on the top row) ---------- */
   function openDiag() {
@@ -79,6 +92,7 @@
     }
     ambient = true;
     document.getElementById('next-line').textContent = window.YingAgenda.nextLine();
+    setAlertLine();
     root.classList.add('ambient');
     drift();
   }
@@ -139,6 +153,7 @@
       onRender: function () { if (homeScope) N.refresh(homeScope); updateSky(); }
     });
     window.YingAlerts.init();
+    window.YingAlerts.onUpdate(function () { if (ambient) setAlertLine(); });
     document.getElementById('settings-btn').yingSelect = function () { window.YingSettingsUI.open(); };
     document.getElementById('scenes-btn').yingSelect = function () { window.YingSettingsUI.openScenePicker(); };
 

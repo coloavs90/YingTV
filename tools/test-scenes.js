@@ -2289,6 +2289,79 @@ check('no alerts anywhere: the weather column reads exactly as it does with aler
   if (on !== await read()) throw new Error('differs: ' + JSON.stringify(on));
 });
 
+/* ---------- Weather alerts in ambient mode ---------- */
+
+// Loads with alerts, then lets the idle timer put the screen into ambient mode.
+async function ambientWith(page, nws, minutesAfter) {
+  await loadWxA(page, calm(), nws, { idleMinutes: 2 });
+  await page.clock.fastForward((minutesAfter || 3) * 60 * 1000);
+  await page.waitForFunction(() => document.documentElement.classList.contains('ambient'));
+}
+const alertLine = (page) => page.evaluate(() => { const e = document.getElementById('alert-line'); return e && { text: e.textContent, shown: e.offsetHeight > 0, color: getComputedStyle(e).color, inClock: !!document.querySelector('.clock').contains(e), above: e.compareDocumentPosition(document.getElementById('next-line')) & 4 }; });
+
+check('ambient: a warning shows one red line above the next-event line, inside the drifting clock', async (page) => {
+  await ambientWith(page, (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : []);
+  const l = await alertLine(page);
+  if (!l || l.text !== 'Tornado Warning · Golden · until 4:00 PM') throw new Error('line: ' + JSON.stringify(l));
+  if (!l.shown || !l.inClock || !l.above) throw new Error('placement: ' + JSON.stringify(l));
+  if (l.color === 'rgb(255, 255, 255)') throw new Error('not coloured: ' + l.color);
+});
+
+check('ambient: several warnings -> the most severe plus "+N more"', async (page) => {
+  await ambientWith(page, (pt) => pt === GOLDEN ? [nwsFeat('Flood Warning', 'Severe', END), nwsFeat('Tornado Warning', 'Extreme', END)] : /28\.9342/.test(pt) ? [nwsFeat('Severe Thunderstorm Warning', 'Severe', END)] : []);
+  const l = await alertLine(page);
+  if (!l || l.text !== 'Tornado Warning · Golden · until 4:00 PM · +2 more') throw new Error('line: ' + JSON.stringify(l));
+});
+
+check('ambient: watches and advisories alone show no line', async (page) => {
+  await ambientWith(page, (pt) => pt === GOLDEN ? [nwsFeat('Flash Flood Watch', 'Severe', END), nwsFeat('Heat Advisory', 'Minor', END)] : []);
+  const l = await alertLine(page);
+  if (!l || l.text || l.shown) throw new Error('line: ' + JSON.stringify(l));
+});
+
+check('ambient: the line leaves at the alert\'s end minute with no network', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', '2026-12-05T18:30:00Z')] : [], { idleMinutes: 2 });
+  await page.unroute(/api\.weather\.gov/);
+  await page.route(/api\.weather\.gov/, (r) => r.abort());
+  await page.clock.fastForward(3 * 60 * 1000);
+  await page.waitForFunction(() => document.documentElement.classList.contains('ambient'));
+  if (!(await alertLine(page)).text) throw new Error('no line before the end');
+  await page.clock.fastForward(28 * 60 * 1000);
+  const l = await alertLine(page);
+  if (l.text || l.shown) throw new Error('still there: ' + JSON.stringify(l));
+});
+
+check('ambient: a warning that arrives while ambient appears, and alerts off clears it', async (page) => {
+  let on = false;
+  await loadWxA(page, calm(), (pt) => on && pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : [], { idleMinutes: 2 });
+  await page.clock.fastForward(3 * 60 * 1000);
+  await page.waitForFunction(() => document.documentElement.classList.contains('ambient'));
+  if ((await alertLine(page)).text) throw new Error('line with no alert');
+  on = true;
+  await page.clock.fastForward(6 * 60 * 1000);   // past the next five-minute check
+  await page.waitForFunction(() => /Tornado/.test(document.getElementById('alert-line').textContent));
+  await page.evaluate(() => YingSettings.change((s) => { s.alerts = false; }));
+  if ((await alertLine(page)).text) throw new Error('line stayed after switching alerts off');
+});
+
+check('the alert line is not visible outside ambient mode', async (page) => {
+  await loadWxA(page, calm(), (pt) => pt === GOLDEN ? [nwsFeat('Tornado Warning', 'Extreme', END)] : []);
+  await page.evaluate(() => { document.getElementById('alert-line').textContent = 'Tornado Warning · Golden · until 4:00 PM'; });
+  const l = await alertLine(page);
+  if (l.shown) throw new Error('shown on the home screen');
+});
+
+check('ambient: the longest line fits without being cut', async (page) => {
+  await loadWxA(page, calm(), () => []);
+  const r = await page.evaluate(() => {
+    document.documentElement.classList.add('ambient');
+    const l = document.getElementById('alert-line');
+    l.textContent = 'Severe Thunderstorm Warning · The Villages · until Sun 11:59 PM · +2 more';
+    return [l.scrollWidth, l.clientWidth];
+  });
+  if (r[0] > r[1] + 1) throw new Error('cut: ' + r);
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
