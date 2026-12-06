@@ -18,7 +18,7 @@
     [].forEach.call(appsRow.children, function (row, i) {
       row.classList.toggle('pg-off', Math.floor(i / ROWS) !== page);
     });
-    dotsEl.textContent = pages() > 1 ? (page ? '○ ●' : '● ○') : '';
+    dotsEl.textContent = pages() > 1 ? (page ? '○ ●  ▲' : '● ○  ▼') : '';   // the arrow: Up/Down changes page
   }
 
   function render() {
