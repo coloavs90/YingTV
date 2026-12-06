@@ -2667,6 +2667,112 @@ check('lofi: the picker still shows the room lamp lit', async (page) => {
   if (!(r > 0.5)) throw new Error('lamp opacity ' + r);
 });
 
+const timerText = (page) => page.evaluate(() => document.querySelector('#scene .timer-time').textContent);
+const fakeNow = (page) => page.evaluate(() => {
+  window.__t = Date.now();
+  Date.now = () => window.__t;
+  window.__adv = (ms) => { window.__t += ms; };
+});
+
+check('timer: starts at ten minutes with a corner clock, and is in the Scenes picker but not the ambient one', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  const r = await page.evaluate(() => ({ t: document.querySelector('#scene .timer-time').textContent, clock: !!document.querySelector('#scene .scene-clock') }));
+  if (r.t !== '10:00' || !r.clock) throw new Error(JSON.stringify(r));
+  await page.evaluate(() => { YingScenes.stop(); YingSettingsUI.openScenePicker(); });
+  if (!(await page.$('[data-nav-id="scene:timer"]'))) throw new Error('not in the Scenes picker');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => YingSettingsUI.open());
+  await page.evaluate(() => document.querySelector('[data-nav-id="ambshow"]').click());
+  await page.waitForTimeout(200);
+  const amb = await page.evaluate(() => [].slice.call(document.querySelectorAll('[data-nav-id^="scene:"]')).map((e) => e.getAttribute('data-nav-id')));
+  if (amb.indexOf('scene:snow') < 0) throw new Error('ambient picker did not open: ' + JSON.stringify(amb));
+  if (amb.indexOf('scene:timer') >= 0) throw new Error('ambient picker has the timer');
+});
+
+check('timer: Up/Down change minutes by one, Left/Right by five, within 1 to 99', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  const press = async (k, n) => { for (let i = 0; i < (n || 1); i++) await page.keyboard.press(k); };
+  await press('ArrowUp');
+  if (await timerText(page) !== '11:00') throw new Error('up: ' + await timerText(page));
+  await press('ArrowDown', 2);
+  if (await timerText(page) !== '9:00') throw new Error('down: ' + await timerText(page));
+  await press('ArrowRight');
+  if (await timerText(page) !== '14:00') throw new Error('right: ' + await timerText(page));
+  await press('ArrowLeft', 2);
+  if (await timerText(page) !== '4:00') throw new Error('left: ' + await timerText(page));
+  await press('ArrowLeft');
+  if (await timerText(page) !== '1:00') throw new Error('floor: ' + await timerText(page));
+  await press('ArrowDown');
+  if (await timerText(page) !== '1:00') throw new Error('floor holds: ' + await timerText(page));
+  await press('ArrowRight', 30);
+  if (await timerText(page) !== '99:00') throw new Error('ceiling: ' + await timerText(page));
+  if (await page.evaluate(() => YingScenes.current()) !== 'timer') throw new Error('a key closed the timer');
+});
+
+check('timer: OK starts, counts down, pauses and resumes from where it stopped', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  await fakeNow(page);
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => window.__adv(61000));
+  await page.waitForTimeout(500);
+  if (await timerText(page) !== '8:59') throw new Error('running: ' + await timerText(page));
+  await page.keyboard.press('Enter');   // pause
+  await page.evaluate(() => window.__adv(120000));
+  await page.waitForTimeout(500);
+  if (await timerText(page) !== '8:59') throw new Error('paused moved: ' + await timerText(page));
+  await page.keyboard.press('Enter');   // resume
+  await page.evaluate(() => window.__adv(60000));
+  await page.waitForTimeout(500);
+  if (await timerText(page) !== '7:59') throw new Error('resumed: ' + await timerText(page));
+});
+
+check('timer: while it runs, the arrow keys leave the time alone', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  await fakeNow(page);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(400);
+  if (await timerText(page) !== '10:00') throw new Error(await timerText(page));
+  if (await page.evaluate(() => YingScenes.current()) !== 'timer') throw new Error('closed');
+});
+
+check("timer: at zero it says Time's up, flashes, survives a failing beep, and OK sets it again", async (page) => {
+  await page.evaluate(() => { window.AudioContext = window.webkitAudioContext = function () { throw new Error('no audio'); }; });
+  await page.evaluate(() => YingScenes.start('timer'));
+  await fakeNow(page);
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown');   // 1:00
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => window.__adv(60500));
+  await page.waitForTimeout(500);
+  const r = await page.evaluate(() => ({ t: document.querySelector('#scene .timer-time').textContent, flash: !!document.querySelector('#scene .timer-flash.anim') }));
+  if (!/Time.s up/.test(r.t) || !r.flash) throw new Error(JSON.stringify(r));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  const r2 = await page.evaluate(() => ({ t: document.querySelector('#scene .timer-time').textContent, flash: !!document.querySelector('#scene .timer-flash') }));
+  if (r2.t !== '1:00' || r2.flash) throw new Error('reset: ' + JSON.stringify(r2));
+  if (errs.length) throw new Error(errs.join('; '));
+});
+
+check('timer: Back closes it, and so does any other button; the countdown stops with it', async (page) => {
+  await page.evaluate(() => YingScenes.start('timer'));
+  await page.keyboard.press('Escape');
+  if (await page.evaluate(() => YingScenes.current()) !== null) throw new Error('Back left it open');
+  await page.evaluate(() => YingScenes.start('timer'));
+  await page.keyboard.press('Digit1');
+  if (await page.evaluate(() => YingScenes.current()) !== null) throw new Error('another key left it open');
+  await page.evaluate(() => YingScenes.start('snow'));
+  await page.keyboard.press('ArrowUp');
+  if (await page.evaluate(() => YingScenes.current()) !== null) throw new Error('arrow should still close other scenes');
+});
+
+check('timer: the picker still shows ten minutes on the face', async (page) => {
+  await page.evaluate(() => YingSettingsUI.openScenePicker());
+  const t = await page.evaluate(() => { const c = document.querySelector('[data-nav-id="scene:timer"] .timer-time'); return c && c.textContent; });
+  if (t !== '10:00') throw new Error(String(t));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;

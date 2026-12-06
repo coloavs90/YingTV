@@ -35,7 +35,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🎆 **Seasonal touches** | Snow on the far peaks in winter, fireworks on the nights of July 4th and New Year's Eve, and a countdown under the date to the next big holiday ("Christmas in 20 days"). One switch in Settings turns them off. |
 | ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, seasonal touches, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
 | 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
-| 🔥 **Scenes** | Five silent, full-screen scenes for when guests are over: snowfall, a fireplace, rain, an aquarium and the northern lights. Start one from **Scenes**, or let ambient mode show it. |
+| 🔥 **Scenes** | Silent, full-screen scenes for when guests are over: snowfall, a fireplace, rain, an aquarium, the northern lights, a world clock, the moon's phase, a sunrise timelapse and a rainy window. Start one from **Scenes**, or let ambient mode show it. **Kitchen timer** is the one you drive: Up/Down set minutes, OK starts and pauses, Back closes. |
 | 🖼️ **Photo albums** | Paste a Google Photos album's share link and it becomes a scene: a full-screen slideshow, a photo every 15 seconds, in order or shuffled. |
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
 | 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc, settings included. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
@@ -165,7 +165,7 @@ app/                     the TV app (this folder becomes the .wgt)
   js/weather.js          Open-Meteo, 30-min refresh, offline cache, 5-day forecast, rain timing
   js/alerts.js           US National Weather Service alerts: fetching, ranking, expiry
   js/seasons.js          winter snowcaps, holiday fireworks and countdown
-  js/scenes.js           full-screen scenes (snowfall, fireplace, rain, aquarium, aurora)
+  js/scenes.js           full-screen scenes (snowfall, fireplace, rain, aquarium, aurora, world clock, moon, sunrise, rainy window, kitchen timer)
   js/photos.js           Google Photos albums: reading a shared album, the slideshow
   js/launcher.js         app tiles, installed-app list, first-launch tiles, launching, diagnostics
   js/settings-ui.js      Settings screen, city search, "Add an app"

@@ -150,8 +150,9 @@
     N.onAnyKey(function (e) {
       // A key held through a scene start or stop must not leak into the next screen.
       if (e && e.repeat && window.YingScenes && Date.now() - window.YingScenes.lastChange < 300) return true;
-      // Any key closes a running scene and does nothing else.
+      // Any key closes a running scene and does nothing else, except the timer's own.
       if (window.YingScenes && window.YingScenes.current()) {
+        if (window.YingScenes.key(e)) { resetIdle(); return true; }
         window.YingScenes.stop();
         resetIdle();
         return true;

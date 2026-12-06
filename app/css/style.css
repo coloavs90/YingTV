@@ -1072,6 +1072,24 @@ html, body {
   100% { -webkit-transform: rotate(2.5deg); transform: rotate(2.5deg); }
 }
 
+/* ---------- Kitchen timer ---------- */
+.scene-timer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #141a2e; }
+.scene-timer > div { position: absolute; }
+.scene-timer svg { display: block; }
+.timer-time { left: 0; width: 1920px; top: 370px; text-align: center; font-size: 190px; font-weight: 300; line-height: 230px; color: #f4efe6; }
+.timer-time.done { font-size: 120px; color: #f3a36b; }
+.timer-hint { left: 0; width: 1920px; top: 850px; text-align: center; font-size: 34px; color: #aab4cc; }
+.timer-flash { left: 0; top: 0; width: 1920px; height: 1080px; background: #f3a36b; opacity: 0;
+  -webkit-animation: timer-flash 1.2s ease-in-out infinite alternate; animation: timer-flash 1.2s ease-in-out infinite alternate; }
+@-webkit-keyframes timer-flash {
+  0% { opacity: 0; }
+  100% { opacity: 0.3; }
+}
+@keyframes timer-flash {
+  0% { opacity: 0; }
+  100% { opacity: 0.3; }
+}
+
 /* A Warning in force (alerts.js), under the corner clock of every scene. */
 .scene-alert {
   position: absolute;

@@ -758,7 +758,7 @@
      starting a scene, and offers the plain clock first. */
   function openScenePicker(forAmbient) {
     var current = S.get().ambientShows;
-    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.list());
+    var items = (forAmbient ? [{ id: 'clock', name: 'Clock' }] : []).concat(window.YingScenes.list().filter(function (x) { return !(forAmbient && x.interactive); }));
     var initial = null, rows = [], i;
     var cards = items.map(function (sc) {
       var chosen = forAmbient && sc.id === current;

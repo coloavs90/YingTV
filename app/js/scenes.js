@@ -9,13 +9,14 @@
     { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' },
     { id: 'worldclock', name: 'World clock' }, { id: 'moon', name: 'Moon phase' },
     { id: 'sunrise', name: 'Sunrise' },
-    { id: 'lofi', name: 'Rainy window' }
+    { id: 'lofi', name: 'Rainy window' },
+    { id: 'timer', name: 'Kitchen timer', interactive: true }   // takes the arrow keys and OK; not for ambient mode
   ];
   // id -> function (root, still) that fills the scene. Every animated element carries the
   // class 'anim', so one CSS rule can pause them all.
-  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon, sunrise: buildSunrise, lofi: buildLofi };
+  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon, sunrise: buildSunrise, lofi: buildLofi, timer: buildTimer };
   var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
-  var showing = null, exitCb = null, timers = [], stopBuilt = null;
+  var showing = null, exitCb = null, timers = [], stopBuilt = null, keyHandler = null;
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
   var DRIFT_PX = 12;
 
@@ -539,6 +540,78 @@
     if (!still) addClock(s);
   }
 
+  /* ---------- Kitchen timer: the one scene you drive (arrows set minutes, OK starts), Back closes it ---------- */
+  function buildTimer(root, still) {
+    var t = div('scene-timer', root);
+    var CIRC = 2 * Math.PI * 300;
+    var ring = svgBox('timer-ring', t, 660, 160, 600, 600);
+    svgEl('circle', { cx: 300, cy: 300, r: 300 - 14, fill: 'none', stroke: '#2a3552', 'stroke-width': 28 }, ring.svg);
+    var arc = svgEl('circle', { cx: 300, cy: 300, r: 300 - 14, fill: 'none', stroke: '#f3a36b', 'stroke-width': 28, 'stroke-linecap': 'round',
+      transform: 'rotate(-90 300 300)', 'stroke-dasharray': CIRC, 'stroke-dashoffset': 0 }, ring.svg);
+    var face = div('timer-time', t);
+    var hint = div('timer-hint', t);
+    var setMs = 10 * 60000, left = setMs, endAt = 0, running = false, done = false;
+
+    function fmt(ms) {
+      var sec = Math.ceil(ms / 1000), m = Math.floor(sec / 60), r = sec % 60;
+      return m + ':' + (r < 10 ? '0' : '') + r;
+    }
+    function beep() {
+      try {   // best effort: some TVs have no WebAudio, or block it until a keypress
+        var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 880; g.gain.value = 0.2;
+        o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.4);
+        setTimeout(function () { try { ctx.close(); } catch (e) {} }, 800);
+      } catch (e) { /* silent: the flashing says it */ }
+    }
+    function paint() {
+      face.textContent = done ? "Time's up" : fmt(left);
+      face.className = 'timer-time' + (done ? ' done' : '');
+      arc.setAttribute('stroke-dashoffset', String(CIRC * (1 - (done ? 0 : left / setMs))));
+      hint.textContent = done ? 'OK to set it again · Back to close'
+        : running ? 'OK to pause · Back to close'
+        : left < setMs ? 'OK to continue · Back to close'
+        : 'Up/Down: minutes · Left/Right: 5 minutes · OK to start';
+    }
+    function flash(on) {
+      var f = t.querySelector('.timer-flash');
+      if (on && !f) div('timer-flash anim', t);
+      if (!on && f) t.removeChild(f);
+    }
+    function tick() {
+      if (!running) return;
+      left = endAt - Date.now();
+      if (left <= 0) {
+        left = 0; running = false; done = true; flash(true); beep();
+      }
+      paint();
+    }
+    function nowSet(ms) { setMs = ms; left = ms; paint(); }
+
+    if (!still) keyHandler = function (code) {
+      var idle = !running && !done && left === setMs, min = Math.round(setMs / 60000);
+      if (code === 13) {
+        if (done) { done = false; flash(false); nowSet(setMs); }
+        else if (running) { left = endAt - Date.now(); running = false; paint(); }
+        else { endAt = Date.now() + left; running = true; paint(); }
+        return true;
+      }
+      if (code >= 37 && code <= 40) {
+        if (idle) {
+          var d = code === 38 ? 1 : code === 40 ? -1 : code === 39 ? 5 : -5;
+          nowSet(Math.max(1, Math.min(99, min + d)) * 60000);
+        }
+        return true;
+      }
+      return false;   // Back and everything else close the scene
+    };
+    paint();
+    if (!still) {
+      timers.push(setInterval(tick, 250));
+      addClock(t);
+    }
+  }
+
   /* ---------- Engine ---------- */
   function screenSaver(on) {   // keep the TV's own screensaver off while a scene shows
     try {
@@ -601,6 +674,7 @@
     showing = null; exitCb = null;
     while (timers.length) clearInterval(timers.pop());
     if (stopBuilt) { stopBuilt(); stopBuilt = null; }
+    keyHandler = null;
     document.removeEventListener('visibilitychange', onVisibility);
     screenSaver(true);
     root.className = '';
@@ -619,6 +693,7 @@
     window.YingScenes.lastChange = Date.now();
     var root = document.getElementById('scene');
     root.innerHTML = '';
+    keyHandler = null;
     var stopper = build(root);
     stopBuilt = typeof stopper === 'function' ? stopper : null;
     root.className = 'on';
@@ -659,6 +734,8 @@
     list: list,
     start: start,
     stop: stop,
+    // A scene that is driven by keys (the timer) takes them here; false means close the scene.
+    key: function (e) { return !!(showing && keyHandler && keyHandler(e.keyCode)); },
     lastChange: 0,   // ms timestamp of the last start/stop; main uses it to ignore held keys
     current: function () { return showing; }
   };
