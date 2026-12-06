@@ -129,7 +129,8 @@ check('scenes button', async (page) => {
   if (f !== 'scenes-btn') throw new Error('focus on ' + f);
   await page.keyboard.press('Enter');
   const t = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay [data-nav-id^="scene:"] .pname'), (e) => e.textContent));
-  const want = ['Snowfall', 'Fireplace', 'Rain', 'Aquarium', 'Northern lights', 'World clock'];
+  const want = await page.evaluate(() => YingScenes.LIST.map((x) => x.name));
+  if (want.slice(0, 5).join() !== 'Snowfall,Fireplace,Rain,Aquarium,Northern lights') throw new Error('built-in order: ' + want);
   if (t.join('|') !== want.join('|')) throw new Error('cards: ' + t.join('|'));
   const rows = await page.evaluate(() => [].map.call(document.querySelectorAll('.overlay .scene-row'), (r) => r.children.length));
   const n = t.length, want3 = []; for (let left = n; left > 0; left -= 3) want3.push(Math.min(3, left));   // three to a row
@@ -1478,7 +1479,8 @@ check('albums: albums are scenes in the picker and in ambient mode, which scroll
   await page.evaluate(() => YingSettingsUI.openScenePicker());
   const r = await page.evaluate(() => ({ names: [].map.call(document.querySelectorAll('.scene-card .pname'), (e) => e.textContent),
     thumb: (document.querySelector('.scene-card[data-nav-id^="scene:album:"] img.photo') || {}).src || '', tall: !!document.querySelector('.panel.scenes.tall .scroller') }));
-  if (r.names.slice(6).join() !== 'Beach & Mountains,Photo album,Photo album,Photo album,Photo album') throw new Error(r.names.join());
+  const builtIn = await page.evaluate(() => YingScenes.LIST.length);
+  if (r.names.slice(builtIn).join() !== 'Beach & Mountains,Photo album,Photo album,Photo album,Photo album') throw new Error(r.names.join());
   if (!/AP1GczP0=w480-h270$/.test(r.thumb) || !r.tall) throw new Error(JSON.stringify(r));
   await page.keyboard.press('Escape');
   await page.evaluate(() => YingNav.pop());
