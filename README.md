@@ -28,6 +28,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🌅 **Sky that follows the day** | Night, dawn, daytime blue and a dusk glow, timed from real sunrise and sunset for your first city. Or keep the starry night sky all the time. |
 | 🕒 **Clock & date** | Large and easy to read across the room. 12‑ or 24‑hour. |
 | ⛅ **Weather for up to 6 places** | Stacked under the clock, three at a time: press **Down** on the third for the rest. Current temperature, conditions and high/low from [Open-Meteo](https://open-meteo.com) (free, no API key), in °F or °C. Refreshes every 30 minutes and keeps showing the last good data when offline. |
+| 🌧️ **Rain timing and alerts** | When it's dry now but rain, snow or storms are likely in the next 12 hours, the card says so ("Rain at 3:00 PM"), and the forecast screen adds an hourly strip. A city under a US National Weather Service alert shows a colored chip with its name (red Warning, orange Watch, yellow Advisory); a Warning also shows under the clock in ambient mode. Turn alerts off in Settings. Not an emergency system: it makes no sound and can't wake the TV, so keep NOAA Weather Radio or your phone's emergency alerts on. |
 | 📅 **5-day forecast** | Highlight a city and press **OK**: five days of highs, lows, conditions and chance of rain or snow, plus sunrise and sunset. **◀ ▶** switches cities. |
 | 📆 **Calendar** | The right-hand column of the home screen, laid out like a phone calendar (each event a colored card under its day), lists what's coming from your Google Calendars, holidays and your teams' games (with the TV channel, and the live score while a game is on). **OK** opens the next 7 days; ambient mode shows the next event under the clock. Add calendars in Settings with the remote (team schedules come from ESPN). |
 | ▶️ **Any app as a tile** | Six tiles in the middle of the screen, up to 12 on two pages. On first launch YingTV fills them from what's installed on the TV: YouTube, YouTube TV and Jellyfin if you have them, then popular apps such as Netflix and Prime Video. **Add an app** lists everything installed on the TV, so you can pin Netflix, Plex, Moonlight, Spotify or anything else. No app IDs needed. About 20 well-known apps get a drawn icon; others use the TV's own icon or a colored letter. |
@@ -39,7 +40,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
 | 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc, settings included. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
 | 🩺 **Built-in diagnostics** | Press **Up five times** at the top of the screen to see installed apps, their IDs and the TV's Tizen version. |
-| 🔒 **Private** | No analytics, ads, web fonts or third-party code. Network requests go only to Open‑Meteo (weather), and, if you add them, Google Calendar, ESPN and Google Photos. |
+| 🔒 **Private** | No analytics, ads, web fonts or third-party code. Network requests go only to Open‑Meteo (weather), the US National Weather Service (alerts, unless you turn them off), and, if you add them, Google Calendar, ESPN and Google Photos. |
 
 <a name="install"></a>
 ## 🚀 Install on your TV in 5 steps
@@ -161,7 +162,8 @@ app/                     the TV app (this folder becomes the .wgt)
   js/settings.js         saved settings and their defaults
   js/nav.js              remote navigation shared by every screen
   js/scenery.js          layered mountain SVG, sky through the day
-  js/weather.js          Open-Meteo, 30-min refresh, offline cache, 5-day forecast
+  js/weather.js          Open-Meteo, 30-min refresh, offline cache, 5-day forecast, rain timing
+  js/alerts.js           US National Weather Service alerts: fetching, ranking, expiry
   js/seasons.js          winter snowcaps, holiday fireworks and countdown
   js/scenes.js           full-screen scenes (snowfall, fireplace, rain, aquarium, aurora)
   js/photos.js           Google Photos albums: reading a shared album, the slideshow
@@ -208,9 +210,9 @@ Publishing a GitHub release runs [`.github/workflows/release.yml`](.github/workf
 
 ## 🔒 Privacy
 
-- Without calendars or photo albums, the **only** network requests go to Open‑Meteo: `api.open-meteo.com` for the weather, and `geocoding-api.open-meteo.com` only while you search for a city in Settings. Both `config.xml` (`<access>`) and the page's Content‑Security‑Policy enforce this.
+- Without calendars or photo albums, the **only** network requests go to Open‑Meteo (`api.open-meteo.com` for the weather, and `geocoding-api.open-meteo.com` only while you search for a city in Settings) and the US National Weather Service (`api.weather.gov`, one request per city every 5 minutes, sending only that city's coordinates; **Settings → Weather alerts → Off** stops it). Both `config.xml` (`<access>`) and the page's Content‑Security‑Policy enforce this.
 - Calendars you add are read from Google Calendar and ESPN. Photo albums you add are read from their share page (`photos.app.goo.gl`, `photos.google.com`), and the photos load from `lh3.googleusercontent.com`.
-- Older TVs that can't validate modern HTTPS certificates retry the same request over plain HTTP. Nothing else is ever contacted.
+- Older TVs that can't validate modern HTTPS certificates retry the weather request over plain HTTP (they get no alerts). Nothing else is ever contacted.
 - No analytics, ads, cookies, web fonts or third‑party scripts. Settings and weather are stored locally on the TV.
 
 ## ❓ FAQ
