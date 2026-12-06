@@ -337,7 +337,7 @@ check('no weather: one status line says so, cards stay blank with no icon', asyn
 });
 
 check('new scenes start, flat, one animation per element', async (page) => {
-  for (const id of ['rain', 'aquarium', 'aurora', 'worldclock']) {
+  for (const id of ['rain', 'aquarium', 'aurora', 'worldclock', 'moon']) {
     const r = await page.evaluate((i) => {
       YingScenes.start(i);
       const sc = document.getElementById('scene');
@@ -2516,6 +2516,84 @@ check('world clock: the times move on with the minute', async (page) => {
   await page.clock.fastForward(61 * 1000);
   const c = await worldCards(page);
   if (c[0].time !== '11:01 AM') throw new Error('time: ' + c[0].time);
+});
+
+/* ---------- More scenes: moon phase ---------- */
+
+check('moon: the phase for known dates (a mean-cycle estimate, good to about a day)', async (page) => {
+  const r = await page.evaluate(() => {
+    const P = (iso) => YingScenes.moonPhase(Date.parse(iso));
+    return { full: P('2026-12-24T01:28:00Z'), nw: P('2026-12-09T23:51:00Z'), q1: P('2026-12-17T00:00:00Z'), q3: P('2026-12-31T12:00:00Z'),
+      a: P('2026-12-17T00:00:00Z').fraction, b: P('2027-01-15T12:41:00Z').fraction };
+  });
+  if (r.full.fraction < 0.98 || r.full.name !== 'Full moon') throw new Error('full: ' + JSON.stringify(r.full));
+  if (r.nw.fraction > 0.02 || r.nw.name !== 'New moon') throw new Error('new: ' + JSON.stringify(r.nw));
+  if (!r.q1.waxing || r.q1.name !== 'First quarter' || Math.abs(r.q1.fraction - 0.5) > 0.1) throw new Error('first quarter: ' + JSON.stringify(r.q1));
+  if (r.q3.waxing || r.q3.name !== 'Last quarter') throw new Error('last quarter: ' + JSON.stringify(r.q3));
+  if (r.q1.daysToFull < 6 || r.q1.daysToFull > 8) throw new Error('days to full from the 17th: ' + r.q1.daysToFull);
+});
+
+check('moon: the eight names, in order, across one cycle', async (page) => {
+  const names = await page.evaluate(() => { const o = []; for (let d = 0; d < 29.53; d += 0.25) { const n = YingScenes.moonPhase(Date.parse('2026-12-09T23:51:00Z') + d * 86400000).name; if (o[o.length - 1] !== n) o.push(n); } return o; });
+  const want = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+  if (names[names.length - 1] === 'New moon') names.pop();   // the cycle comes round to the new moon again
+  if (names.join() !== want.join()) throw new Error(names.join());
+});
+
+async function moonAt(page, iso) {
+  await page.clock.install({ time: new Date(iso) });
+  await page.reload();
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingScenes.start('moon'));
+}
+const moonLook = (page) => page.evaluate(() => {
+  const sc = document.getElementById('scene'), disc = sc.querySelector('.moon-disc'), lit = sc.querySelector('.moon-lit');
+  const d = disc.getBBox(), l = lit && lit.getAttribute('d') ? lit.getBBox() : null;
+  return { name: sc.querySelector('.moon-name').textContent, info: sc.querySelector('.moon-info').textContent,
+    cx: d.x + d.width / 2, litCx: l && l.width > 1 ? l.x + l.width / 2 : null, litW: l ? l.width : 0, discW: d.width };
+});
+
+check('moon: a waxing moon is lit on the right, a waning one on the left; full is whole, new is dark', async (page) => {
+  await moonAt(page, '2026-12-14T00:00:00Z');   // waxing crescent
+  let m = await moonLook(page);
+  if (m.name !== 'Waxing crescent' || !(m.litCx > m.cx) || !(m.litW <= m.discW * 0.5 + 1)) throw new Error('waxing: ' + JSON.stringify(m));
+  await moonAt(page, '2026-12-21T00:00:00Z');   // waxing gibbous
+  m = await moonLook(page);
+  if (m.name !== 'Waxing gibbous' || !(m.litCx > m.cx) || !(m.litW > m.discW * 0.5 + 1)) throw new Error('gibbous: ' + JSON.stringify(m));
+  await moonAt(page, '2026-12-28T00:00:00Z');   // waning gibbous
+  m = await moonLook(page);
+  if (m.name !== 'Waning gibbous' || !(m.litCx < m.cx) || !(m.litW > m.discW * 0.5 + 1)) throw new Error('waning gibbous: ' + JSON.stringify(m));
+  await moonAt(page, '2027-01-04T00:00:00Z');   // waning crescent
+  m = await moonLook(page);
+  if (m.name !== 'Waning crescent' || !(m.litCx < m.cx) || !(m.litW <= m.discW * 0.5 + 1)) throw new Error('waning: ' + JSON.stringify(m));
+  await moonAt(page, '2026-12-24T01:28:00Z');
+  m = await moonLook(page);
+  if (m.name !== 'Full moon' || Math.abs(m.litW - m.discW) > 4) throw new Error('full: ' + JSON.stringify(m));
+  await moonAt(page, '2026-12-09T23:51:00Z');
+  m = await moonLook(page);
+  if (m.name !== 'New moon' || m.litCx !== null) throw new Error('new: ' + JSON.stringify(m));
+});
+
+check('moon: the info line says how lit it is and when the next full or new moon comes', async (page) => {
+  await moonAt(page, '2026-12-17T00:00:00Z');
+  let m = await moonLook(page);
+  if (!/^\d+% lit · Full moon in 7 days$/.test(m.info)) throw new Error('waxing info: ' + m.info);
+  await moonAt(page, '2026-12-28T00:00:00Z');
+  m = await moonLook(page);
+  if (!/^\d+% lit · New moon in \d+ days$/.test(m.info)) throw new Error('waning info: ' + m.info);
+  await moonAt(page, '2026-12-23T12:00:00Z');
+  m = await moonLook(page);
+  if (!/Full moon (tomorrow|today)$/.test(m.info)) throw new Error('near info: ' + m.info);
+});
+
+check('moon: text is at least 24px, and the scene moves on to the next phase while it runs', async (page) => {
+  await moonAt(page, '2026-12-17T00:00:00Z');
+  const small = await page.evaluate(() => [].filter.call(document.querySelectorAll('#scene .moon-name, #scene .moon-info'), (e) => parseFloat(getComputedStyle(e).fontSize) < 24).length);
+  if (small) throw new Error('small text');
+  await page.clock.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+  await page.clock.fastForward(11 * 60 * 1000);
+  const m = await moonLook(page);
+  if (m.name !== 'Last quarter') throw new Error('still ' + m.name);
 });
 
 (async () => {

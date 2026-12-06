@@ -7,11 +7,11 @@
   var LIST = [
     { id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }, { id: 'rain', name: 'Rain' },
     { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' },
-    { id: 'worldclock', name: 'World clock' }
+    { id: 'worldclock', name: 'World clock' }, { id: 'moon', name: 'Moon phase' }
   ];
   // id -> function (root, still) that fills the scene. Every animated element carries the
   // class 'anim', so one CSS rule can pause them all.
-  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock };
+  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon };
   var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
   var showing = null, exitCb = null, timers = [], stopBuilt = null;
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
@@ -370,6 +370,71 @@
     if (!still) { timers.push(setInterval(update, 10000)); addClock(w); }
   }
 
+  /* ---------- Moon phase: worked out from the date, so it needs no network ---------- */
+  var SYNODIC = 29.530588853;                 // days from new moon to new moon
+  var NEW_MOON_REF = Date.UTC(2000, 0, 6, 18, 14);   // a known new moon; the mean cycle is good to about a day
+  var PHASE_NAMES = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+
+  // ms -> { p (0 new .. 0.5 full .. 1), fraction lit (0..1), waxing, name, daysToFull, daysToNew }
+  function moonPhase(ms) {
+    var age = (((ms - NEW_MOON_REF) / 86400000) % SYNODIC + SYNODIC) % SYNODIC, p = age / SYNODIC;
+    return {
+      p: p,
+      fraction: (1 - Math.cos(2 * Math.PI * p)) / 2,
+      waxing: p < 0.5,
+      name: PHASE_NAMES[Math.floor(p * 8 + 0.5) % 8],
+      daysToFull: ((0.5 - p + 1) % 1) * SYNODIC,
+      daysToNew: ((1 - p) % 1) * SYNODIC
+    };
+  }
+
+  // The lit part of a disc at (cx, cy) with radius r, as an SVG path ('' when it is new moon):
+  // the outer half-circle on the lit side, then the terminator, an ellipse half as wide as the phase says.
+  function moonLitPath(m, cx, cy, r) {
+    if (m.fraction < 0.004) return '';
+    var rx = r * Math.abs(Math.cos(2 * Math.PI * m.p)), crescent = m.p < 0.25 || m.p > 0.75;
+    var top = cx + ' ' + (cy - r), bottom = cx + ' ' + (cy + r);
+    var outerSweep = m.waxing ? 1 : 0;
+    var termSweep = m.waxing ? (crescent ? 0 : 1) : (crescent ? 1 : 0);
+    return 'M' + top + ' A' + r + ' ' + r + ' 0 0 ' + outerSweep + ' ' + bottom + ' A' + rx.toFixed(1) + ' ' + r + ' 0 0 ' + termSweep + ' ' + top + ' Z';
+  }
+
+  var moonClipId = 0;
+  function buildMoon(root, still) {
+    var m = div('scene-moon', root), CX = 960, CY = 380, R = 240;
+    var bg = svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'moon-bg' }, m);
+    svgEl('rect', { x: -24, y: -24, width: 1968, height: 1128, fill: '#070b17' }, bg);
+    var r = rng(41), i;
+    for (i = 0; i < 150; i++) svgEl('circle', { cx: r() * 1968 - 24, cy: r() * 1128 - 24, r: 0.8 + r() * 1.4, fill: '#ffffff', opacity: 0.25 + r() * 0.5 }, bg);
+    ['twinkle-a', 'twinkle-b'].forEach(function (cls, n) {
+      var b = svgBox('stars anim ' + cls, m, 0, 0, 1920, 1080), rr = rng(90 + n);
+      for (i = 0; i < 28; i++) svgEl('circle', { cx: rr() * 1920, cy: rr() * 1060, r: 1.8 + rr() * 1.4, fill: '#ffffff' }, b.svg);
+    });
+    var halo = svgBox('moon-halo anim', m, CX - 340, CY - 340, 680, 680);
+    svgEl('circle', { cx: 340, cy: 340, r: 330, fill: '#141e38' }, halo.svg);
+    var art = svgEl('svg', { viewBox: '0 0 1920 1080', 'aria-hidden': 'true', 'class': 'moon-art' }, m);
+    svgEl('circle', { cx: CX, cy: CY, r: R, fill: '#1b2538', 'class': 'moon-disc' }, art);   // the dark side, faintly there
+    var clipId = 'moon-clip-' + (++moonClipId);
+    var clip = svgEl('clipPath', { id: clipId }, art), clipPath = svgEl('path', { d: '' }, clip);
+    var lit = svgEl('path', { d: '', fill: '#ece7d3', 'class': 'moon-lit' }, art);
+    var marks = svgEl('g', { 'clip-path': 'url(#' + clipId + ')' }, art);
+    [[-90, -70, 62], [70, -120, 44], [40, 40, 78], [-110, 90, 40], [120, 110, 36], [-30, 150, 30], [-160, -10, 28]].forEach(function (c) {
+      svgEl('circle', { cx: CX + c[0], cy: CY + c[1], r: c[2], fill: '#cfc8ae' }, marks);
+    });
+    var name = div('moon-name', m), info = div('moon-info', m);
+
+    function update() {
+      var ph = moonPhase(Date.now()), d = moonLitPath(ph, CX, CY, R);
+      lit.setAttribute('d', d); clipPath.setAttribute('d', d);
+      name.textContent = ph.name;
+      var days = Math.round(ph.waxing ? ph.daysToFull : ph.daysToNew);
+      info.textContent = Math.round(ph.fraction * 100) + '% lit \u00b7 ' + (ph.waxing ? 'Full moon ' : 'New moon ') +
+        (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days');
+    }
+    update();
+    if (!still) { timers.push(setInterval(update, 10 * 60 * 1000)); addClock(m); }
+  }
+
   /* ---------- Engine ---------- */
   function screenSaver(on) {   // keep the TV's own screensaver off while a scene shows
     try {
@@ -485,6 +550,7 @@
 
   window.YingScenes = {
     still: still,
+    moonPhase: moonPhase,
     LIST: LIST,
     list: list,
     start: start,

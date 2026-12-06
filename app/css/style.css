@@ -887,6 +887,17 @@ html, body {
 @-webkit-keyframes world-turn { from { -webkit-transform: rotate(0deg); transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); transform: rotate(360deg); } }
 @keyframes world-turn { from { -webkit-transform: rotate(0deg); transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); transform: rotate(360deg); } }
 
+/* ---------- Moon phase ---------- */
+.scene-moon { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #070b17; box-shadow: 0 0 0 24px #070b17; }
+.moon-bg { position: absolute; left: -24px; top: -24px; width: 1968px; height: 1128px; }
+.moon-art { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.scene-moon svg { display: block; }
+.moon-halo { position: absolute; -webkit-animation: moon-halo 9s ease-in-out infinite alternate; animation: moon-halo 9s ease-in-out infinite alternate; }
+.moon-name { position: absolute; left: 0; top: 690px; width: 1920px; text-align: center; font-size: 68px; font-weight: 300; color: #eef2f7; }
+.moon-info { position: absolute; left: 0; top: 790px; width: 1920px; text-align: center; font-size: 38px; color: #95a3b6; }
+@-webkit-keyframes moon-halo { from { opacity: 0.35; } to { opacity: 0.9; } }
+@keyframes moon-halo { from { opacity: 0.35; } to { opacity: 0.9; } }
+
 /* A Warning in force (alerts.js), under the corner clock of every scene. */
 .scene-alert {
   position: absolute;
