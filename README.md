@@ -3,7 +3,7 @@
 # 🏔️ YingTV
 
 **A calm, mountain‑themed home launcher for Samsung Tizen TVs.**
-Clock, weather and your favorite apps: one screen, readable from the couch, no ads, no tracking.
+Clock, weather, your calendar and your favorite apps, plus silent scenes and tonight's night sky: one screen, readable from the couch, no ads, no tracking.
 
 [![Install on your TV](https://img.shields.io/badge/⬇_Install_on_your_TV-5_steps,_about_15_min-2ea44f?style=for-the-badge)](#install)
 [![Live demo](https://img.shields.io/badge/▶_Live_demo-try_it_in_your_browser-8fc3ff?style=for-the-badge)](https://coloavs90.github.io/YingTV/app/)
@@ -143,7 +143,7 @@ YingTV is a standard Tizen web app (`.wgt`). It's written so that TVs back to 20
 
 ## 🛠️ Make it yours
 
-Most things are in **Settings** on the TV: cities, °F/°C, 12/24‑hour, the sky, seasonal touches, ambient mode, and which app tiles appear in what order. Settings are saved on each TV.
+Most things are in **Settings** on the TV: cities, °F/°C, 12/24‑hour, the sky, seasonal touches, weather alerts, ambient mode, calendars, photo albums, and which app tiles appear in what order. Settings are saved on each TV.
 
 To change what a **fresh install** starts with, or to go further:
 
@@ -154,6 +154,7 @@ To change what a **fresh install** starts with, or to go further:
 | Drawn icons for other apps (matched by name) | `KNOWN_ICONS` in [`app/js/launcher.js`](app/js/launcher.js) |
 | Colors and sizes | [`app/css/style.css`](app/css/style.css) (the palette is listed at the top) |
 | The landscape and sky colors | Layers and `PHASES` in [`app/js/scenery.js`](app/js/scenery.js) |
+| Night sky: planets, meteor showers, launch sites | `PLANETS` and `SHOWERS` in [`app/js/sky.js`](app/js/sky.js); `SITES` in [`app/js/launches.js`](app/js/launches.js) |
 
 <details>
 <summary><b>Project layout</b></summary>
