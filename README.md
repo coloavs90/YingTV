@@ -35,12 +35,13 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 | 🎆 **Seasonal touches** | Snow on the far peaks in winter, fireworks on the nights of July 4th and New Year's Eve, and a countdown under the date to the next big holiday ("Christmas in 20 days"). One switch in Settings turns them off. |
 | ⚙️ **Settings on the TV** | Cities, °F/°C, 12/24‑hour, sky, seasonal touches, ambient mode and which tiles appear, in what order. All with the remote; no code to edit. |
 | 🌙 **Ambient mode** | After a few minutes without a button press, the tiles fade away and leave just the clock over the landscape. The clock drifts slowly so nothing sits still for hours. Any button brings everything back. |
-| 🔥 **Scenes** | Silent, full-screen scenes for when guests are over: snowfall, a fireplace, rain, an aquarium, the northern lights, a world clock, the moon's phase, a sunrise timelapse and a rainy window. Start one from **Scenes**, or let ambient mode show it. **Kitchen timer** is the one you drive: Up/Down set minutes, OK starts and pauses, Back closes. |
+| 🌌 **Night sky** | A scene for tonight over your first city: when it gets dark and whether it'll be clear, which planets are up, when they rise and set and which way to look, the next meteor shower and the Moon's phase. All worked out on the TV from the date. Alongside it, the next rocket launches from US sites (Florida, California, Texas, Virginia, Alaska) with a countdown, and a note when one should be visible from your city. |
+| 🔥 **Scenes** | Silent, full-screen scenes for when guests are over: snowfall, a fireplace, rain, an aquarium, the northern lights, a world clock, the moon's phase, tonight's night sky, a sunrise timelapse and a rainy window. Start one from **Scenes**, or let ambient mode show it. **Kitchen timer** is the one you drive: Up/Down set minutes, OK starts and pauses, Back closes. |
 | 🖼️ **Photo albums** | Paste a Google Photos album's share link and it becomes a scene: a full-screen slideshow, a photo every 15 seconds, in order or shuffled. |
 | 🎮 **Remote-first** | Full D‑pad navigation with a clear glow-and-lift focus state. **Back** never exits or does anything surprising. |
 | 🧪 **Browser preview** | Runs in any browser with the arrow keys, Enter and Esc, settings included. [Try it now →](https://coloavs90.github.io/YingTV/app/) |
 | 🩺 **Built-in diagnostics** | Press **Up five times** at the top of the screen to see installed apps, their IDs and the TV's Tizen version. |
-| 🔒 **Private** | No analytics, ads, web fonts or third-party code. Network requests go only to Open‑Meteo (weather), the US National Weather Service (alerts, unless you turn them off), and, if you add them, Google Calendar, ESPN and Google Photos. |
+| 🔒 **Private** | No analytics, ads, web fonts or third-party code. Network requests go only to Open‑Meteo (weather), the US National Weather Service (alerts, unless you turn them off), The Space Devs' Launch Library (rocket launches, only while the Night sky scene is showing) and, if you add them, Google Calendar, ESPN and Google Photos. |
 
 <a name="install"></a>
 ## 🚀 Install on your TV in 5 steps
@@ -113,6 +114,9 @@ In YingTV, open **Settings** (under the app tiles) to pick your cities, units an
     <td width="50%"><img src="docs/screenshots/week.png" alt="The next 7 days: each day with its events as colored cards, or Nothing planned"><br><sub><b>Next 7 days:</b> press OK on the Up next panel.</sub></td>
   </tr>
   <tr>
+    <td colspan="2"><img src="docs/screenshots/night-sky.png" alt="The Night sky scene for Golden, Colorado: dark hours, Venus, Jupiter, Mars and Saturn with when and where to look, the Geminids and the Moon on the left, and the next four rocket launches from US sites on the right"><br><sub><b>Night sky:</b> tonight's planets, meteors and Moon for your first city, and the next US rocket launches.</sub></td>
+  </tr>
+  <tr>
     <td colspan="2"><img src="docs/screenshots/scenes.png" alt="The Scenes picker: Snowfall, Fireplace, Rain, Aquarium and Northern lights, each with a small preview"><br><sub><b>Scenes:</b> snowfall, a fireplace, rain, an aquarium and the northern lights, all silent. Start one from <b>Scenes</b>, or let ambient mode show it.</sub></td>
   </tr>
 </table>
@@ -165,7 +169,9 @@ app/                     the TV app (this folder becomes the .wgt)
   js/weather.js          Open-Meteo, 30-min refresh, offline cache, 5-day forecast, rain timing
   js/alerts.js           US National Weather Service alerts: fetching, ranking, expiry
   js/seasons.js          winter snowcaps, holiday fireworks and countdown
-  js/scenes.js           full-screen scenes (snowfall, fireplace, rain, aquarium, aurora, world clock, moon, sunrise, rainy window, kitchen timer)
+  js/scenes.js           full-screen scenes (snowfall, fireplace, rain, aquarium, aurora, world clock, moon, night sky, sunrise, rainy window, kitchen timer)
+  js/sky.js              tonight's sky: planet positions, rise and set, dark hours, meteor showers
+  js/launches.js         upcoming US rocket launches from Launch Library 2, cached
   js/photos.js           Google Photos albums: reading a shared album, the slideshow
   js/launcher.js         app tiles, installed-app list, first-launch tiles, launching, diagnostics
   js/settings-ui.js      Settings screen, city search, "Add an app"
@@ -211,8 +217,9 @@ Publishing a GitHub release runs [`.github/workflows/release.yml`](.github/workf
 ## 🔒 Privacy
 
 - Without calendars or photo albums, the **only** network requests go to Open‑Meteo (`api.open-meteo.com` for the weather, and `geocoding-api.open-meteo.com` only while you search for a city in Settings) and the US National Weather Service (`api.weather.gov`, one request per city every 5 minutes, sending only that city's coordinates; **Settings → Weather alerts → Off** stops it). Both `config.xml` (`<access>`) and the page's Content‑Security‑Policy enforce this.
+- The **Night sky** scene works out the planets, meteors and Moon on the TV. Only its launch list uses the network: while the scene is showing, at most once every 3 hours, it asks The Space Devs' Launch Library (`ll.thespacedevs.com`) for upcoming US launches. That request carries no location or other details about you. If you never open the scene (or pick it for ambient mode), YingTV never contacts them.
 - Calendars you add are read from Google Calendar and ESPN. Photo albums you add are read from their share page (`photos.app.goo.gl`, `photos.google.com`), and the photos load from `lh3.googleusercontent.com`.
-- Older TVs that can't validate modern HTTPS certificates retry the weather request over plain HTTP (they get no alerts). Nothing else is ever contacted.
+- Older TVs that can't validate modern HTTPS certificates retry the weather request over plain HTTP (they get no alerts). Nothing beyond the hosts above is ever contacted.
 - No analytics, ads, cookies, web fonts or third‑party scripts. Settings and weather are stored locally on the TV.
 
 ## ❓ FAQ

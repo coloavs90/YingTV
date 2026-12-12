@@ -25,6 +25,9 @@ jobs:
       - name: Weather alerts tests
         run: node tools/test-alerts.js
 
+      - name: Night sky tests
+        run: node tools/test-sky.js
+
       - name: Shell installer (bash -n, ShellCheck)
         run: |
           bash -n installer/install-yingtv.sh

@@ -2804,6 +2804,74 @@ check('timer: the picker still shows ten minutes on the face', async (page) => {
   if (t !== '10:00') throw new Error(String(t));
 });
 
+/* ---------- Night sky ---------- */
+const LAUNCH_FIXTURE = require('fs').readFileSync(path.resolve(__dirname, 'fixtures/launches-upcoming.json'), 'utf8');
+
+async function nightSky(page, opts) {
+  opts = opts || {};
+  await page.unroute(/thespacedevs\.com/);
+  await page.route(/thespacedevs\.com/, (r) => opts.offline ? r.abort()
+    : r.fulfill({ status: 200, contentType: 'application/json', body: LAUNCH_FIXTURE, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.clock.setFixedTime(new Date('2026-12-12T19:30:00-07:00'));
+  await page.evaluate(() => localStorage.removeItem('yingtv.launches.v1'));
+  await page.reload();
+  await page.waitForSelector('.tile.app');
+  await page.evaluate(() => YingScenes.start('nightsky'));
+  if (!opts.offline) await page.waitForSelector('.ns-launches .ns-row:not(.ns-empty)');
+  else await page.waitForTimeout(300);
+  return page.evaluate(() => ({
+    title: document.querySelector('.ns-title').textContent,
+    sub: document.querySelector('.ns-sub').textContent,
+    planets: [].map.call(document.querySelectorAll('.ns-planets .ns-name'), (e) => e.textContent),
+    upNow: [].map.call(document.querySelectorAll('.ns-planets .ns-tag'), (e) => e.textContent),
+    launches: [].map.call(document.querySelectorAll('.ns-launches .ns-row'), (e) => e.textContent),
+    lines: [].map.call(document.querySelectorAll('.ns-foot .ns-line'), (e) => e.textContent),
+    clock: !!document.querySelector('#scene .scene-clock')
+  }));
+}
+
+check('night sky: tonight over the first city, planets, meteors and the Moon', async (page) => {
+  const r = await nightSky(page);
+  if (r.title !== 'Tonight over Golden') throw new Error('title: ' + r.title);
+  if (!/^Dark 5:06 PM to 6:43 AM/.test(r.sub)) throw new Error('sub: ' + r.sub);
+  if (r.planets.join() !== 'Venus,Jupiter,Mars,Saturn') throw new Error('planets: ' + r.planets);
+  if (r.upNow.length !== 1 || !/^Up now · south/.test(r.upNow[0])) throw new Error('up now: ' + r.upNow);
+  if (!/^The Geminids peak tomorrow night · up to 120 an hour$/.test(r.lines[0])) throw new Error('meteors: ' + r.lines[0]);
+  if (!/^Moon: /.test(r.lines[1])) throw new Error('moon: ' + r.lines[1]);
+  if (!r.clock) throw new Error('no corner clock');
+});
+
+check('night sky: US launches, soonest first, with a countdown for the next one', async (page) => {
+  const r = await nightSky(page);
+  if (r.launches.length !== 4) throw new Error(r.launches.length + ' launches: ' + r.launches.join(' / '));
+  if (!/^Tomorrow · 5:11 PMin 21 h 41 min/.test(r.launches[0]) || !/Falcon 9 · USSF-321/.test(r.launches[0]) || !/Vandenberg, CA · Go for launch/.test(r.launches[0]))
+    throw new Error('first: ' + r.launches[0]);
+  if (!/around 10 AM/.test(r.launches[1])) throw new Error('second (hour precision): ' + r.launches[1]);
+});
+
+check('night sky: a nearby launch says it can be seen and where to look', async (page) => {
+  await page.evaluate(() => YingSettings.change((s) => { s.cities = [{ name: 'The Villages, FL', lat: 28.9342, lon: -81.9598 }]; }));
+  const r = await nightSky(page);
+  const cape = r.launches.find((t) => /Amazon Leo/.test(t));
+  if (!cape || !/Visible from The Villages: look east/.test(cape)) throw new Error('Cape launch: ' + cape);
+  if (r.launches.some((t) => /Vandenberg/.test(t) && /Visible/.test(t))) throw new Error('California launch marked visible from Florida');
+});
+
+check('night sky: offline, the launch list says it needs a connection; planets still show', async (page) => {
+  const r = await nightSky(page, { offline: true });
+  if (r.planets.length !== 4) throw new Error('planets: ' + r.planets);
+  if (r.launches.length !== 1 || !/internet connection/.test(r.launches[0])) throw new Error('launches: ' + r.launches);
+});
+
+check('night sky: no redraws after it closes', async (page) => {
+  await nightSky(page);
+  await page.evaluate(() => YingScenes.stop());
+  const err = await page.evaluate(() => { try { YingLaunches.ensure(); return ''; } catch (e) { return e.message; } });
+  if (err) throw new Error(err);
+  const left = await page.evaluate(() => document.querySelectorAll('#scene *').length);
+  if (left) throw new Error(left + ' elements left in #scene');
+});
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
@@ -2813,6 +2881,7 @@ check('timer: the picker still shows ten minutes on the face', async (page) => {
     const page = await ctx.newPage();
     await page.route(/open-meteo\.com/, (r) => r.abort());
     await page.route(/api\.weather\.gov/, (r) => r.abort());   // nothing in the suite may reach the real NWS
+    await page.route(/thespacedevs\.com/, (r) => r.abort());     // nor the real Launch Library (a check may route it first)
     try {
       await page.goto(URL);
       await page.waitForSelector('.tile.app');
