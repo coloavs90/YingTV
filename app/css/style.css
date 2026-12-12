@@ -141,6 +141,9 @@ html, body {
   -webkit-align-items: center; align-items: center;
   -webkit-justify-content: space-between; justify-content: space-between;
 }
+.btn-group .pill + .pill { margin-left: 16px; }
+.settings-row .pill { padding: 14px 22px 14px 18px; }   /* three across the column, with room between */
+.settings-row .pill svg { margin-right: 10px; }
 .wx .temp { font-size: 72px; font-weight: 300; line-height: 1; letter-spacing: -1px; }
 .wx .temp sup { font-size: 34px; vertical-align: top; position: relative; top: 8px; margin-left: 2px; color: #b9c4d2; }
 .wx .ico { width: 80px; height: 80px; }
@@ -297,7 +300,7 @@ html, body {
 .week .ev .sub { font-size: 26px; line-height: 32px; }
 .week .none { margin: 0; font-size: 28px; line-height: 92px; color: #95a3b6; }
 
-/* ---------- Scenes and Settings, under the tiles: Scenes at the left, Settings at the right ---------- */
+/* ---------- Under the tiles: Scenes and Night sky at the left, Settings at the right ---------- */
 .settings-row {
   margin-top: auto;
   display: -webkit-flex; display: flex;
@@ -323,7 +326,7 @@ html, body {
   -webkit-transition: -webkit-transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
   transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
-#ui .pill:not(.focused) { background-color: rgba(23, 33, 49, 0.8); }   /* Scenes and Settings, see-through like the tiles */
+#ui .pill:not(.focused) { background-color: rgba(23, 33, 49, 0.8); }   /* Scenes, Night sky and Settings, see-through like the tiles */
 .pill.focused, .btn.focused, .key.focused, .result.focused {
   background-color: #2b3f5c;
   border-color: #ffffff;
@@ -900,6 +903,30 @@ html, body {
 .moon-info { position: absolute; left: 0; top: 790px; width: 1920px; text-align: center; font-size: 38px; color: #95a3b6; }
 @-webkit-keyframes moon-halo { from { opacity: 0.35; } to { opacity: 0.9; } }
 @keyframes moon-halo { from { opacity: 0.35; } to { opacity: 0.9; } }
+
+/* ---------- Night sky ---------- */
+.scene-nightsky { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #060a16; box-shadow: 0 0 0 24px #060a16; color: #eef2f7; text-align: left; }
+.scene-nightsky svg { display: block; }
+.ns-bg { position: absolute; left: -24px; top: -24px; width: 1968px; height: 1128px; }
+.ns-head { position: absolute; left: 120px; top: 80px; width: 1680px; }
+.ns-title { font-size: 64px; font-weight: 300; line-height: 76px; }
+.ns-sub { margin-top: 6px; font-size: 32px; line-height: 40px; color: #95a3b6; }
+.ns-col { position: absolute; top: 248px; }
+.ns-left { left: 120px; width: 900px; }
+.ns-right { left: 1140px; width: 660px; }
+.ns-label { margin-bottom: 18px; font-size: 24px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: #7f8da3; }
+.ns-row { margin-bottom: 18px; }
+.ns-top { white-space: nowrap; }
+.ns-name { display: inline-block; vertical-align: middle; font-size: 40px; line-height: 48px; font-weight: 600; }
+.ns-when { font-size: 34px; }
+.ns-tag { display: inline-block; vertical-align: middle; margin-left: 18px; padding: 2px 16px 4px; border-radius: 18px; background: rgba(143, 195, 255, 0.16); font-size: 24px; line-height: 32px; color: #b9dbff; }
+.ns-detail { font-size: 30px; line-height: 38px; color: #d6deea; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-hint { font-size: 25px; line-height: 32px; color: #7f8da3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-seen { font-size: 25px; line-height: 32px; color: #ffd27a; }
+.ns-empty { font-size: 30px; line-height: 40px; color: #95a3b6; white-space: normal; }
+.ns-foot { position: absolute; left: 120px; top: 872px; width: 960px; }
+.ns-line { font-size: 30px; line-height: 42px; color: #c3cddb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-line:empty { display: none; }
 
 /* ---------- Sunrise ---------- */
 .scene-sunrise { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0b1230; }

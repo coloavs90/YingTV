@@ -21,6 +21,7 @@
     <access origin="https://a.espncdn.com" subdomains="false"/>
     <access origin="https://photos.app.goo.gl" subdomains="false"/>
     <access origin="https://photos.google.com" subdomains="false"/>
+    <access origin="https://ll.thespacedevs.com" subdomains="false"/>   <!-- rocket launches (Night sky scene) -->
     <access origin="https://lh3.googleusercontent.com" subdomains="false"/>
 
     <tizen:privilege name="http://tizen.org/privilege/internet"/>

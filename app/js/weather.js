@@ -30,7 +30,7 @@
       '&longitude=' + list.map(function (c) { return c.lon; }).join(',') +
       '&current=temperature_2m,weather_code,is_day' +
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset' +
-      '&hourly=temperature_2m,precipitation_probability,weather_code' +
+      '&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover' +
       '&timezone=auto&forecast_days=5';
   }
 
@@ -175,6 +175,20 @@
         temp: S.temp(hr.temperature_2m[i]),
         rain: typeof rain === 'number' ? rain : null
       });
+    }
+    return out;
+  }
+
+  /* Cloud cover over a stretch of tonight (the Night sky scene): the hours from `fromMs` to `toMs`
+     that the forecast covers, as [{ t (ms), cover (percent) }]. [] without the data (an older cache). */
+  function clouds(city, fromMs, toMs) {
+    var r = city && data[cityKey(city)], out = [];
+    if (!r || !r.hourly || !Array.isArray(r.hourly.time) || !Array.isArray(r.hourly.cloud_cover)) return out;
+    var off = r.utc_offset_seconds || 0, hr = r.hourly;
+    for (var i = 0; i < hr.time.length; i++) {
+      var t = localToEpoch(hr.time[i], off);
+      if (!isFinite(t) || t + HOUR_MS <= fromMs || t >= toMs || typeof hr.cloud_cover[i] !== 'number') continue;
+      out.push({ t: t, cover: hr.cloud_cover[i] });
     }
     return out;
   }
@@ -546,6 +560,7 @@
     rainSoon: rainSoon,
     rainText: rainText,
     hours: hours,
+    clouds: clouds,
     untilText: untilText,
     offsetFor: function (city) { var r = city && data[cityKey(city)]; return r && typeof r.utc_offset_seconds === 'number' ? r.utc_offset_seconds : null; },
     warningLine: warningLine,

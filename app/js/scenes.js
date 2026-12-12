@@ -8,13 +8,14 @@
     { id: 'snow', name: 'Snowfall' }, { id: 'fire', name: 'Fireplace' }, { id: 'rain', name: 'Rain' },
     { id: 'aquarium', name: 'Aquarium' }, { id: 'aurora', name: 'Northern lights' },
     { id: 'worldclock', name: 'World clock' }, { id: 'moon', name: 'Moon phase' },
+    { id: 'nightsky', name: 'Night sky' },
     { id: 'sunrise', name: 'Sunrise' },
     { id: 'lofi', name: 'Rainy window' },
     { id: 'timer', name: 'Kitchen timer', interactive: true }   // takes the arrow keys and OK; not for ambient mode
   ];
   // id -> function (root, still) that fills the scene. Every animated element carries the
   // class 'anim', so one CSS rule can pause them all.
-  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon, sunrise: buildSunrise, lofi: buildLofi, timer: buildTimer };
+  var builders = { snow: buildSnow, fire: buildFire, rain: buildRain, aquarium: buildAquarium, aurora: buildAurora, worldclock: buildWorldClock, moon: buildMoon, nightsky: buildNightSky, sunrise: buildSunrise, lofi: buildLofi, timer: buildTimer };
   var OVER_SCENERY = { snow: true, rain: true };   // drawn over the home screen's mountains
   var showing = null, exitCb = null, timers = [], stopBuilt = null, keyHandler = null;
   var DRIFT_MS = 3 * 60 * 1000;   // same burn-in drift interval as AMBIENT_DRIFT_MS in main.js
@@ -436,6 +437,170 @@
     }
     update();
     if (!still) { timers.push(setInterval(update, 10 * 60 * 1000)); addClock(m); }
+  }
+
+  /* ---------- Night sky: tonight's planets, meteors and the Moon for the first city (sky.js),
+     and upcoming launches from US sites (launches.js) ---------- */
+  var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MAX_PLANETS = 4, MAX_LAUNCHES = 4;
+  var ROW_H = 136, SEEN_H = 32, LAUNCH_ROOM = 4 * 136 + 2 * 32;   // px, as style.css lays out .ns-row and .ns-seen
+
+  function clockText(ms) { var d = new Date(ms); return window.YingSettings.timeText(d.getHours(), d.getMinutes()); }
+  function shortDate(ms) { var d = new Date(ms); return MONTH_NAMES[d.getMonth()].slice(0, 3) + ' ' + d.getDate(); }
+  function cityName(c) { return c.name.split(',')[0]; }
+
+  // "Clear skies", "Cloudy, clearing around 11 PM", "Clear until 10 PM, then cloudy": from the
+  // hourly cloud cover over what is left of the dark hours. '' without a forecast for them.
+  function cloudText(hours) {
+    if (!hours.length) return '';
+    var sum = 0, i;
+    hours.forEach(function (h) { sum += h.cover; });
+    var avg = sum / hours.length;
+    if (hours[0].cover >= 70) for (i = 1; i < hours.length; i++) if (hours[i].cover < 30) return 'Cloudy, clearing around ' + clockText(hours[i].t);
+    if (hours[0].cover < 30) for (i = 1; i < hours.length; i++) if (hours[i].cover >= 70) return 'Clear until ' + clockText(hours[i].t) + ', then cloudy';
+    return avg < 25 ? 'Clear skies' : avg <= 60 ? 'Partly cloudy' : 'Cloudy: the stars may be hidden';
+  }
+
+  // "Geminids peak tomorrow night \u00b7 up to 120 an hour in a dark sky": the shower worth mentioning.
+  function meteorText(nowMs) {
+    var m = window.YingSky.meteorShower(nowMs), when;
+    if (!m) return '';
+    var n = m.daysToPeak;
+    if (!m.active) return 'Next: the ' + m.name + ', peaking the night of ' + shortDate(m.peak);
+    when = n === 0 ? 'peak tonight' : n === 1 ? 'peak tomorrow night' : n > 1 ? 'peak in ' + n + ' nights, ' + shortDate(m.peak) : 'past their peak, a few still fall';
+    var line = 'The ' + m.name + ' ' + (n < 0 ? 'are ' : '') + when;
+    if (n >= 0 && n <= 3) line += ' \u00b7 up to ' + m.rate + ' an hour';   // the Moon line says how bright the sky is
+    return line;
+  }
+
+  function moonText(nowMs) {
+    var ph = moonPhase(nowMs);
+    return 'Moon: ' + ph.name.toLowerCase() + ', ' + Math.round(ph.fraction * 100) + '% lit' +
+      (ph.fraction > 0.7 ? ' \u00b7 bright moonlight hides faint stars' : ph.fraction < 0.25 ? ' \u00b7 dark skies' : '');
+  }
+
+  // "Today \u00b7 5:11 PM", "Sat, Dec 13 \u00b7 around 5 PM", "Sometime in December": as exact as the date is.
+  function launchWhen(l, nowMs) {
+    var d = new Date(l.net), today = new Date(nowMs), tomorrow = new Date(nowMs + 86400000);
+    function same(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+    var day = same(d, today) ? 'Today' : same(d, tomorrow) ? 'Tomorrow' : DAY_NAMES[d.getDay()] + ', ' + shortDate(l.net);
+    if (l.precision === 'time') return day + ' \u00b7 ' + clockText(l.net);
+    if (l.precision === 'hour') {
+      var h = d.getHours(), t = window.YingSettings.get().clock === '24' ? (h < 10 ? '0' : '') + h + ':00' : ((h % 12) || 12) + ' ' + (h < 12 ? 'AM' : 'PM');
+      return day + ' \u00b7 around ' + t;
+    }
+    if (l.precision === 'day') return day;
+    if (l.precision === 'week') return 'Week of ' + shortDate(l.net);
+    return 'Sometime in ' + MONTH_NAMES[d.getMonth()];
+  }
+
+  function countdown(l, nowMs) {
+    if (l.precision !== 'time' || l.done) return '';
+    var mins = Math.round((l.net - nowMs) / 60000);
+    if (mins < 0 || mins > 48 * 60) return '';
+    return mins < 60 ? 'in ' + mins + ' min' : 'in ' + Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min';
+  }
+
+  // "Visible from The Villages: look east" for a launch nearby; for one farther off, only at night.
+  function launchSeen(l, city) {
+    if (!city || !isFinite(l.lat) || !isFinite(l.lon) || l.done || (l.precision !== 'time' && l.precision !== 'hour')) return '';
+    var Y = window.YingSky, km = Y.distanceKm(city.lat, city.lon, l.lat, l.lon);
+    var dir = Y.direction(Y.bearing(city.lat, city.lon, l.lat, l.lon));
+    if (km < 250) return 'Visible from ' + cityName(city) + ': look ' + dir;
+    var dark = Y.sunAlt(l.net, city.lat, city.lon) < -6;
+    if (km < 900 && dark) return 'Night launch: may be seen low in the ' + dir + ' from ' + cityName(city);
+    return '';
+  }
+
+  function buildNightSky(root, still) {
+    var w = div('scene-nightsky', root), i, r = rng(57);
+    var bg = svgEl('svg', { viewBox: '-24 -24 1968 1128', 'aria-hidden': 'true', 'class': 'ns-bg' }, w);
+    svgEl('rect', { x: -24, y: -24, width: 1968, height: 1128, fill: '#060a16' }, bg);
+    for (i = 0; i < 190; i++) svgEl('circle', { cx: r() * 1968 - 24, cy: r() * 1000 - 24, r: 0.7 + r() * 1.3, fill: '#ffffff', opacity: 0.2 + r() * 0.45 }, bg);
+    svgEl('path', { d: 'M-24 1128 L-24 1010 L160 968 L330 1000 L520 944 L700 990 L880 952 L1080 1004 L1260 958 L1440 996 L1620 950 L1800 984 L1944 962 L1944 1128 Z', fill: '#0c1324' }, bg);
+    var b = svgBox('stars anim twinkle-a', w, 0, 0, 1920, 1080), rr = rng(58);
+    for (i = 0; i < 24; i++) svgEl('circle', { cx: rr() * 1920, cy: rr() * 920, r: 1.6 + rr() * 1.2, fill: '#ffffff' }, b.svg);
+
+    var head = div('ns-head', w), title = div('ns-title', head), sub = div('ns-sub', head);
+    var left = div('ns-col ns-left', w), right = div('ns-col ns-right', w);
+    div('ns-label', left).textContent = 'Planets';
+    var planetsEl = div('ns-planets', left);
+    var foot = div('ns-foot', w), meteorEl = div('ns-line', foot), moonEl = div('ns-line', foot);
+    div('ns-label', right).textContent = 'Rocket launches from the US';
+    var launchesEl = div('ns-launches', right);
+
+    var night = null, nightAt = 0, nightCity = '';
+
+    function row(parent, cls) { return div('ns-row ' + (cls || ''), parent); }
+
+    function drawPlanets(city, now) {
+      planetsEl.innerHTML = '';
+      if (!city) { row(planetsEl, 'ns-empty').textContent = 'Add a city in Settings to see tonight\u2019s sky.'; return; }
+      var key = city.lat + ',' + city.lon;
+      if (!night || key !== nightCity || now - nightAt > 10 * 60000 || now > night.start + 86400000) {
+        night = window.YingSky.tonight(now, city.lat, city.lon); nightAt = now; nightCity = key;
+      }
+      var list = night.planets.slice(0, MAX_PLANETS);
+      if (!list.length) { row(planetsEl, 'ns-empty').textContent = 'No bright planets are up while it\u2019s dark tonight.'; return; }
+      list.forEach(function (p) {
+        var e = row(planetsEl), top = div('ns-top', e);
+        div('ns-name', top).textContent = p.name;
+        if (p.now) div('ns-tag', top).textContent = 'Up now \u00b7 ' + window.YingSky.direction(p.now.az) + ', ' + window.YingSky.height(p.now.alt);
+        div('ns-detail', e).textContent = window.YingSky.when(p, night, window.YingSettings.timeText);
+        div('ns-hint', e).textContent = p.hint;
+      });
+    }
+
+    function drawLaunches(city, now) {
+      launchesEl.innerHTML = '';
+      var L = window.YingLaunches, list = L ? L.upcoming(now).slice(0, MAX_LAUNCHES) : [];
+      if (!list.length) {
+        row(launchesEl, 'ns-empty').textContent = L && L.fetchedAt() ? 'None scheduled from US sites in the next few weeks.' : 'Launch times need an internet connection. Checking\u2026';
+        return;
+      }
+      var room = LAUNCH_ROOM;
+      list.forEach(function (l) {
+        var seen = launchSeen(l, city), need = ROW_H + (seen ? SEEN_H : 0);
+        if (need > room) return;   // keep clear of the corner clock
+        room -= need;
+        var e = row(launchesEl), top = div('ns-top', e);
+        div('ns-name ns-when', top).textContent = launchWhen(l, now);
+        var cd = countdown(l, now);
+        if (cd) div('ns-tag', top).textContent = cd;
+        div('ns-detail', e).textContent = l.rocket + (l.mission && l.mission !== l.rocket ? ' \u00b7 ' + l.mission : '');
+        div('ns-hint', e).textContent = l.site + (l.status ? ' \u00b7 ' + l.status : '');
+        if (seen) div('ns-seen', e).textContent = seen;
+      });
+    }
+
+    function update() {
+      var now = Date.now(), city = window.YingSettings.get().cities[0] || null;
+      title.textContent = city ? 'Tonight over ' + cityName(city) : 'Tonight\u2019s sky';
+      drawPlanets(city, now);
+      var parts = [];
+      if (night && night.darkStart !== null) parts.push('Dark ' + clockText(night.darkStart) + ' to ' + clockText(night.darkEnd));
+      if (city && night && night.darkStart !== null && window.YingWeather && window.YingWeather.clouds) {
+        var c = cloudText(window.YingWeather.clouds(city, Math.max(now, night.darkStart), night.darkEnd));
+        if (c) parts.push(c);
+      }
+      sub.textContent = parts.join(' \u00b7 ');
+      meteorEl.textContent = meteorText(now);
+      moonEl.textContent = moonText(now);
+      drawLaunches(city, now);
+    }
+
+    update();
+    if (!still) {
+      timers.push(setInterval(update, 60000));
+      if (window.YingLaunches) {
+        var off = window.YingLaunches.onUpdate(update);
+        window.YingLaunches.ensure();
+        addClock(w);
+        return off;   // stop() calls it: no redraws once the scene is gone
+      }
+      addClock(w);
+    }
   }
 
   /* ---------- Sunrise timelapse: night to day and back, forever, every layer on the same slow cycle ---------- */

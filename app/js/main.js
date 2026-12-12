@@ -146,6 +146,7 @@
     window.YingAlerts.onUpdate(function () { if (ambient) setAlertLine(); });
     document.getElementById('settings-btn').yingSelect = function () { window.YingSettingsUI.open(); };
     document.getElementById('scenes-btn').yingSelect = function () { window.YingSettingsUI.openScenePicker(); };
+    document.getElementById('nightsky-btn').yingSelect = function () { window.YingScenes.start('nightsky'); };
 
     N.onAnyKey(function (e) {
       // A key held through a scene start or stop must not leak into the next screen.
