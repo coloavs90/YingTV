@@ -1637,7 +1637,7 @@ check('home: three columns — clock and weather left, apps middle, calendar rig
     t.forEach((o, j) => { if (j > i && b.l < o.r && o.l < b.r && b.t < o.b && o.t < b.b) throw new Error(i + ' overlaps ' + j); });
   });
   if (new Set(t.map((b) => b.l)).size !== 2 || new Set(t.map((b) => b.t)).size !== 3) throw new Error('not 2 x 3: ' + JSON.stringify(t));
-  const btns = await shown(page, '#scenes-btn, #settings-btn');
+  const btns = await shown(page, '#scenes-btn, #nightsky-btn, #settings-btn');
   btns.forEach((b) => { if (b.t < Math.max.apply(null, t.map((x) => x.b)) || b.b > 1005 || b.l < 625 || b.r > 1290) throw new Error('button at ' + JSON.stringify(b)); });
   const sc = (await shown(page, '#scenes-btn'))[0], se = (await shown(page, '#settings-btn'))[0];
   if (sc.l > se.l) throw new Error('Scenes should be left of Settings');
@@ -1761,8 +1761,30 @@ check('remote: six apps — Down from either bottom tile reaches its button', as
   await focusId(page, 'tile:id:a5');
   await expectAt(page, ['ArrowDown'], 'settings');
   await expectAt(page, ['ArrowUp'], 'tile:id:a5');
-  await expectAt(page, ['ArrowDown', 'ArrowLeft'], 'scenes', 'Left from Settings');
-  await expectAt(page, ['ArrowRight'], 'settings', 'Right from Scenes');
+  await expectAt(page, ['ArrowDown', 'ArrowLeft'], 'nightsky', 'Left from Settings');
+  await expectAt(page, ['ArrowLeft'], 'scenes', 'Left from Night sky');
+  await expectAt(page, ['ArrowRight'], 'nightsky', 'Right from Scenes');
+  await expectAt(page, ['ArrowRight'], 'settings', 'Right from Night sky');
+  await expectAt(page, ['ArrowLeft', 'ArrowUp'], 'tile:id:a4', 'Up from Night sky: the left column');
+});
+
+check('home: the Night sky button sits between Scenes and Settings and opens the scene', async (page) => {
+  await home3(page, { n: 6 });
+  const b = await page.evaluate(() => ['scenes-btn', 'nightsky-btn', 'settings-btn'].map((id) => {
+    const r = document.getElementById(id).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, text: document.getElementById(id).textContent };
+  }));
+  if (b[1].text !== 'Night sky') throw new Error('label: ' + b[1].text);
+  if (!(b[0].r < b[1].l && b[1].r < b[2].l)) throw new Error('order: ' + JSON.stringify(b));
+  if (b[1].l - b[0].r > 40) throw new Error('Night sky should sit next to Scenes: gap ' + (b[1].l - b[0].r));
+  if (new Set(b.map((x) => Math.round(x.t))).size !== 1) throw new Error('not one row: ' + JSON.stringify(b));
+  await focusId(page, 'nightsky');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  if (await page.evaluate(() => YingScenes.current()) !== 'nightsky') throw new Error('scene: ' + await page.evaluate(() => YingScenes.current()));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  const after = await page.evaluate(() => ({ cur: YingScenes.current(), f: (document.querySelector('.focused') || { getAttribute: () => null }).getAttribute('data-nav-id') }));
+  if (after.cur !== null || after.f !== 'nightsky') throw new Error('after closing: ' + JSON.stringify(after));
 });
 
 check('remote: across the columns', async (page) => {

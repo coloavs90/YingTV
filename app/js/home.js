@@ -129,7 +129,7 @@
       edge('up');
       return true;
     }
-    // Down: the next row (turning the page after the third), else Scenes or Settings below.
+    // Down: the next row (turning the page after the third), else the buttons below: Scenes under the left column, Settings under the right.
     if (r + 1 < all.length) {
       if ((r + 1) % ROWS === 0) setAppPage(page + 1);
       return go(tileAt(all[r + 1], c));
@@ -137,10 +137,13 @@
     return go(byId(c ? 'settings' : 'scenes'));
   }
 
+  // The buttons under the tiles, left to right. Left of the first is the weather, right of the last the calendar.
+  var BUTTONS = ['scenes', 'nightsky', 'settings'];
+
   function buttonKey(cur, code) {
-    var settings = cur.id === 'settings-btn';
-    if (code === K.LEFT) return settings ? go(byId('scenes')) : toWeather();
-    if (code === K.RIGHT) return settings ? go(calendar()) : go(byId('settings'));
+    var i = BUTTONS.indexOf(cur.getAttribute('data-nav-id')), settings = i === BUTTONS.length - 1;
+    if (code === K.LEFT) return i ? go(byId(BUTTONS[i - 1])) : toWeather();
+    if (code === K.RIGHT) return settings ? go(calendar()) : go(byId(BUTTONS[i + 1]));
     if (code === K.UP) {
       var vis = visibleRows(), bottom = vis[vis.length - 1];
       return go(bottom && tileAt(bottom, settings ? 1 : 0));
@@ -153,7 +156,7 @@
     if (!cur || [K.LEFT, K.UP, K.RIGHT, K.DOWN].indexOf(code) < 0) return false;
     if (cur.classList.contains('wx')) return cityKey(cur, code);
     if (appsRow.contains(cur)) return tileKey(cur, code);
-    if (cur.id === 'scenes-btn' || cur.id === 'settings-btn') return buttonKey(cur, code);
+    if (cur.id === 'scenes-btn' || cur.id === 'nightsky-btn' || cur.id === 'settings-btn') return buttonKey(cur, code);
     if (cur === calendar()) {
       if (code === K.LEFT) return toGrid();
       if (code === K.UP) edge('up');

@@ -143,7 +143,7 @@ Changes save as soon as you make them. Press **Back** to return to the home scre
 ## Using YingTV
 
 - The home screen has three columns: the clock and weather on the left, your apps in the middle, the calendar on the right. **Arrow buttons** move between them. **OK** opens the highlighted tile.
-- **Down** from the third city shows cities 4–6; **Down** from the bottom row of apps shows apps 7–12 (when you have more than six), and from there on to **Scenes** and **Settings**. **Up** goes back.
+- **Down** from the third city shows cities 4–6; **Down** from the bottom row of apps shows apps 7–12 (when you have more than six), and from there on to **Scenes**, **Night sky** and **Settings**. **Up** goes back.
 - Highlight a **weather card** and press **OK** for that city's 5‑day forecast. **◀ ▶** shows the other cities.
 - **Back** never closes YingTV or does anything surprising. It closes whatever is open; on the home screen it moves the highlight back to the first app.
 - After a few minutes without a button press, YingTV fades to just the clock and the mountains. Press any button to bring everything back. (That first press only wakes the screen.)
