@@ -14,7 +14,7 @@ Clock, weather and your favorite apps: one screen, readable from the couch, no a
 ![No tracking](https://img.shields.io/badge/tracking-none-2ea44f?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)
 
-<img src="docs/screenshots/home.png" alt="YingTV home screen in the afternoon, in three columns: a large clock with weather cards for three cities stacked under it, six app tiles in the middle with Scenes and Settings below, and a space on the right for a calendar, over layered mountains under a blue daytime sky" width="100%">
+<img src="docs/screenshots/home.png" alt="YingTV home screen in the afternoon, in three columns: a large clock with weather cards for three cities stacked under it, six app tiles in the middle with Scenes, Night sky and Settings below, and a space on the right for a calendar, in front of snow-capped mountains under a blue daytime sky" width="100%">
 
 </div>
 
@@ -102,7 +102,7 @@ In YingTV, open **Settings** (under the app tiles) to pick your cities, units an
     <td width="50%"><img src="docs/screenshots/forecast.png" alt="5-day forecast for Golden, Colorado"><br><sub><b>5-day forecast:</b> press OK on any weather card.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings screen with temperature, clock, sky, ambient mode and weather cities"><br><sub><b>Settings:</b> everything is changed with the remote.</sub></td>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings screen: temperature, clock, seasonal touches, weather alerts, sky and ambient mode"><br><sub><b>Settings:</b> everything is changed with the remote.</sub></td>
     <td width="50%"><img src="docs/screenshots/add-app.png" alt="The Add an app picker listing apps installed on the TV"><br><sub><b>Add an app:</b> pick from what's installed on the TV.</sub></td>
   </tr>
   <tr>
@@ -117,7 +117,7 @@ In YingTV, open **Settings** (under the app tiles) to pick your cities, units an
     <td colspan="2"><img src="docs/screenshots/night-sky.png" alt="The Night sky scene for Golden, Colorado: dark hours, Venus, Jupiter, Mars and Saturn with when and where to look, the Geminids and the Moon on the left, and the next four rocket launches from US sites on the right"><br><sub><b>Night sky:</b> tonight's planets, meteors and Moon for your first city, and the next US rocket launches.</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/screenshots/scenes.png" alt="The Scenes picker: Snowfall, Fireplace, Rain, Aquarium and Northern lights, each with a small preview"><br><sub><b>Scenes:</b> snowfall, a fireplace, rain, an aquarium and the northern lights, all silent. Start one from <b>Scenes</b>, or let ambient mode show it.</sub></td>
+    <td colspan="2"><img src="docs/screenshots/scenes.png" alt="The Scenes picker: Snowfall, Fireplace, Rain, Aquarium, Northern lights and World clock, each with a small preview, and more below"><br><sub><b>Scenes:</b> snowfall, a fireplace, rain, an aquarium, the northern lights, a world clock and more, all silent. Start one from <b>Scenes</b>, or let ambient mode show it.</sub></td>
   </tr>
 </table>
 
@@ -187,6 +187,8 @@ Install with Tizen Studio.command   advanced route: build and install with Tizen
 build.sh                 builds a signed dist/YingTV.wgt (needs Tizen Studio)
 Preview in Browser.command
 tools/make_icon.js       draws app/icon.png; tools/fonts/ holds the Antonio font it uses
+tools/screenshots.js     retakes docs/screenshots from made-up weather and calendars (node tools/screenshots.js)
+tools/test-*.js          tests; tools/fixtures/ holds the sample data they use
 .github/                 issue templates; check.yml (syntax checks); release.yml (release files)
 docs/screenshots/        images for this page
 ```
